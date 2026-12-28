@@ -1,0 +1,141 @@
+@import "tailwindcss";
+/* Shared density. Message text follows the reader's own size setting. */
+:root {
+  --ui: 13px;
+  --bar: 42px;
+  --side: 206px;
+  --row: 27px;
+  --control: 25px;
+  --radius: 6px;
+  --card: 10px;
+}
+body {
+  font-family: "Malgun Gothic", sans-serif;
+  color: #122e30;
+  background: #f1f6f5;
+  margin: 0;
+  letter-spacing: -0.035em;
+  font-size: var(--ui);
+}
+main {
+  display: grid;
+  grid-template-columns: 43% 57%;
+  margin: clamp(14px, 6vh, 80px) auto;
+  max-width: 740px;
+  width: 94%;
+  min-height: 430px;
+  background: white;
+  box-shadow: 0 14px 70px #163f3714;
+  border-radius: 12px;
+  overflow: hidden;
+}
+aside {
+  background: radial-gradient(circle at 100% 30%, #20695e, #103f39 80%);
+  color: white;
+  padding: 26px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+h2 {
+  font-size: clamp(18px, 2.4vw, 23px);
+  font-weight: 700;
+  line-height: 1.39;
+  letter-spacing: -0.06em;
+}
+article {
+  display: grid;
+  place-items: center;
+  padding: 20px 7%;
+}
+form {
+  width: 100%;
+  max-width: 300px;
+}
+.mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: #08745f;
+  background: #e4f7f1;
+  border-radius: 9px;
+}
+h1 {
+  margin: 10px 0 4px;
+  font-size: 19px;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+input {
+  display: block;
+  font-weight: 400;
+  width: 100%;
+  border: 1px solid #cbd8d8;
+  border-radius: var(--radius);
+  padding: 6px 9px;
+  margin-top: 4px;
+  color: #213e3a;
+  font-size: var(--ui);
+}
+input:focus {
+  outline: 3px solid #d8f5ef;
+  border-color: #138776;
+}
+button {
+  cursor: pointer;
+}
+.primary,
+.secondary,
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  font-size: var(--ui);
+}
+.primary {
+  background: #097362;
+  color: white;
+  font-weight: bold;
+  height: 32px;
+  border-radius: var(--radius);
+  margin-top: 14px;
+}
+.primary:hover {
+  background: #065d50;
+}
+.secondary {
+  color: #086754;
+}
+button:disabled {
+  opacity: 0.6;
+}
+footer {
+  margin-top: 14px;
+  font-size: 11px;
+  color: #617574;
+}
+@media (max-width: 730px) {
+  main {
+    display: block;
+    min-height: 0;
+    max-width: 400px;
+  }
+  aside {
+    padding: 14px 7%;
+  }
+  aside svg:not(.lucide),
+  aside > div:last-child {
+    display: none;
+  }
+  article {
+    padding: 18px 7%;
+  }
+}

@@ -1,0 +1,460 @@
+package main
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	_ "image/gif"
+	"image/jpeg"
+	_ "image/png"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"golang.org/x/text/unicode/norm"
+)
+
+const fileLimit int64 = 10 << 30
+
+var decoding = make(chan struct{}, 2)
+
+func (a *app) initFiles(dir string) error {
+	a.dir = dir
+	for _, sub := range []string{"files/tmp", "thumbs"} {
+		if e := os.MkdirAll(filepath.Join(dir, sub), 0700); e != nil {
+			return e
+		}
+	}
+	// Run before listening, while the data directory is exclusively held.
+	if _, e := a.db.Exec("delete from file_infos where post_id is null and schedule_id is null and wiki_id is null and is_preserved=0 and delete_at=0 and created_at<?", time.Now().Add(-24*time.Hour).UnixMilli()); e != nil {
+		return e
+	}
+	for _, sub := range []string{"files/tmp", "files", "thumbs"} {
+		entries, e := os.ReadDir(filepath.Join(dir, sub))
+		if e != nil {
+			return e
+		}
+		for _, f := range entries {
+			if f.IsDir() {
+				continue
+			}
+			if sub == "files/tmp" {
+				if !strings.HasPrefix(f.Name(), "lm-part-") {
+					continue
+				}
+			} else {
+				id := strings.TrimSuffix(f.Name(), ".jpg")
+				if _, e := uuid.Parse(id); e != nil {
+					continue
+				}
+				var n int
+				e := a.db.QueryRow("select 1 from file_infos where id=? and delete_at=0", id).Scan(&n)
+				if e == nil {
+					continue
+				}
+				if e != sql.ErrNoRows {
+					return e
+				}
+			}
+			if e := os.Remove(filepath.Join(dir, sub, f.Name())); e != nil {
+				return e
+			}
+		}
+	}
+	return nil
+}
+func validFile(s string) bool {
+	return utf8.ValidString(s) && len([]rune(s)) <= 256 && strings.Trim(s, " .") != "" && !strings.ContainsAny(s, "/\\:*?\"<>|") && strings.IndexFunc(s, unicode.IsControl) < 0 && filepath.IsLocal(s)
+}
+func preview(src, dst string) bool {
+	decoding <- struct{}{}
+	defer func() { <-decoding }()
+	f, e := os.Open(src)
+	if e != nil {
+		return false
+	}
+	defer f.Close()
+	cfg, _, e := image.DecodeConfig(f)
+	if e != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 8192 || cfg.Height > 8192 || cfg.Width*cfg.Height > 12000000 {
+		return false
+	}
+	if _, e = f.Seek(0, 0); e != nil {
+		return false
+	}
+	img, _, e := image.Decode(f)
+	if e != nil {
+		return false
+	}
+	scale := max(1, (max(cfg.Width, cfg.Height)+1279)/1280)
+	small := image.NewRGBA(image.Rect(0, 0, (cfg.Width+scale-1)/scale, (cfg.Height+scale-1)/scale))
+	for y := 0; y < small.Bounds().Dy(); y++ {
+		for x := 0; x < small.Bounds().Dx(); x++ {
+			r, g, b, a := img.At(x*scale+img.Bounds().Min.X, y*scale+img.Bounds().Min.Y).RGBA()
+			white := uint32(65535) - a
+			small.SetRGBA(x, y, color.RGBA{R: uint8((r + white) >> 8), G: uint8((g + white) >> 8), B: uint8((b + white) >> 8), A: 255})
+		}
+	}
+	out, e := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if e != nil {
+		return false
+	}
+	e = jpeg.Encode(out, small, &jpeg.Options{Quality: 85})
+	if out.Close() != nil || e != nil {
+		os.Remove(dst)
+		return false
+	}
+	return true
+}
+func (a *app) upload(w http.ResponseWriter, r *http.Request, cid, uid, key, scope string) {
+	name := norm.NFC.String(r.URL.Query().Get("name"))
+	if !validFile(name) {
+		reject(w, 400, "파일 이름을 확인하세요")
+		return
+	}
+	limit := a.limit
+	if limit == 0 {
+		limit = fileLimit
+	}
+	if r.ContentLength > limit {
+		reject(w, 413, fmt.Sprintf("최대 첨부 용량은 %d바이트입니다", limit))
+		return
+	}
+	var joined int64
+	withoutChannel := scope == "personal" || scope == "wiki"
+	if !withoutChannel && a.db.QueryRow("select joined_seq from channel_members m join channels c on c.id=m.channel_id where m.channel_id=? and m.user_id=? and (?='' or c.type!='D')", cid, uid, scope).Scan(&joined) != nil {
+		reject(w, 403, forbidden.text)
+		return
+	}
+	fail := func() {
+		reject(w, 500, "파일을 저장하지 못했습니다. 디스크 용량과 권한을 확인하세요")
+	}
+	tmp, e := os.CreateTemp(filepath.Join(a.dir, "files/tmp"), "lm-part-")
+	if e != nil {
+		fail()
+		return
+	}
+	defer os.Remove(tmp.Name())
+	n, e := io.Copy(tmp, http.MaxBytesReader(w, r.Body, limit))
+	ce := tmp.Close()
+	var tooLarge *http.MaxBytesError
+	if errors.As(e, &tooLarge) {
+		reject(w, 413, "파일 크기 초과")
+		return
+	}
+	if e != nil || ce != nil || r.Context().Err() != nil {
+		fail()
+		return
+	}
+	id := uuid.NewString()
+	dst := filepath.Join(a.dir, "files", id)
+	thumb := filepath.Join(a.dir, "thumbs", id+".jpg")
+	for j := 0; j < 3; j++ {
+		e = os.Rename(tmp.Name(), dst)
+		if e == nil {
+			break
+		}
+		time.Sleep(time.Duration(j+1) * 50 * time.Millisecond)
+	}
+	if e != nil {
+		fail()
+		return
+	}
+	saved := false
+	defer func() {
+		if !saved {
+			_ = a.erase(id)
+		}
+	}()
+	path := ""
+	if preview(dst, thumb) {
+		path = id + ".jpg"
+	}
+	res, e := a.db.ExecContext(r.Context(), `insert into file_infos(id,uploader_id,channel_id,original_name_nfc,mime_type,size_bytes,storage_path,preview_path,created_at)
+ select ?,?,nullif(?,''),?,'application/octet-stream',?,?,?,? where (? or exists(select 1 from channel_members where user_id=? and channel_id=? and joined_seq=?)) and exists(select 1 from sessions where token_hash=? and user_id=? and expires_at>unixepoch())`, id, uid, cid, name, n, id, path, time.Now().UnixMilli(), withoutChannel, uid, cid, joined, key, uid)
+	if e != nil {
+		fail()
+		return
+	}
+	if count, _ := res.RowsAffected(); count != 1 {
+		reject(w, 403, forbidden.text)
+		return
+	}
+	saved = true
+	if r.Context().Err() != nil {
+		a.discard(w, id, uid)
+		return
+	}
+	reply(w, 200, M{"id": id, "name": name, "size": n, "preview": path != ""})
+}
+
+type fileListItem struct {
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	Size             int64  `json:"size"`
+	Preview          bool   `json:"preview"`
+	Kind             string `json:"kind"`
+	Source           string `json:"source"`
+	CreatedAt        int64  `json:"created_at"`
+	UploaderID       string `json:"uploader_id"`
+	UploaderName     string `json:"uploader_name"`
+	UploaderUsername string `json:"uploader_username"`
+	Location         string `json:"location"`
+	Summary          string `json:"summary"`
+	ChannelID        string `json:"channel_id"`
+	ChannelType      string `json:"channel_type"`
+	PostID           string `json:"post_id"`
+	RootID           string `json:"root_id"`
+	CreatedSeq       int64  `json:"created_seq"`
+	ScheduleID       string `json:"schedule_id"`
+	ScheduleScope    string `json:"schedule_scope"`
+	ScheduleStartAt  int64  `json:"schedule_start_at"`
+	WikiID           string `json:"wiki_id"`
+}
+
+type fileList struct {
+	Items      []fileListItem `json:"items"`
+	TotalCount int64          `json:"total_count"`
+	TotalBytes int64          `json:"total_bytes"`
+	HasMore    bool           `json:"has_more"`
+}
+
+var fileListOrders = map[string]string{
+	"recent":    "created_at desc, id desc",
+	"oldest":    "created_at asc, id asc",
+	"size_desc": "size_bytes desc, created_at desc, id desc",
+	"name_asc":  "lower(original_name_nfc) asc, created_at desc, id desc",
+}
+
+var fileListMatches = map[string][]string{
+	"name":    {"original_name_nfc"},
+	"content": {"content_title", "content_text"},
+	"sender":  {"display_name", "username"},
+	"all":     {"original_name_nfc", "content_title", "content_text", "display_name", "username"},
+}
+
+var fileKindSQL = func() string {
+	extensions := func(list string) string {
+		var predicates []string
+		for _, ext := range strings.Fields(list) {
+			predicates = append(predicates, "lower(original_name_nfc) glob '*."+ext+"'")
+		}
+		return strings.Join(predicates, " or ")
+	}
+	return "case when preview or " + extensions("png jpg jpeg gif webp bmp svg ico heic tif tiff") +
+		" then 'image' when " + extensions("pdf doc docx xls xlsx ppt pptx hwp hwpx txt md csv rtf odt ods odp") +
+		" then 'document' when " + extensions("zip 7z rar tar gz tgz bz2 xz") +
+		" then 'archive' else 'other' end"
+}()
+
+// The listing uses the download membership and private-root check for linked files.
+// Only active attachment locations belong here, even when download allows direct access.
+const visibleFilesSQL = `with viewer(id) as (values (?)), visible as (
+ select f.id, f.original_name_nfc, f.size_bytes, f.preview_path!='' as preview, f.created_at,
+        f.uploader_id, u.display_name, u.username,
+        case when s.id is not null then 'schedule' when w.id is not null then 'wiki'
+             when c.type='D' then 'dm' else 'channel' end as source,
+        case when s.scope='personal' then '내 일정 · '||s.title
+             when s.scope='channel' then c.name||' · '||s.title
+             when w.id is not null then w.title when c.type='D' then coalesce(peer.display_name,'')
+             else c.name end as location,
+        coalesce(s.memo,w.content,p.message,'') as summary,
+        coalesce(s.title,w.title,'') as content_title,
+        coalesce(s.memo,w.content,p.search_text_nfc,'') as content_text,
+        coalesce(c.id,'') as channel_id, coalesce(c.type,'') as channel_type,
+        coalesce(p.id,'') as post_id, coalesce(p.root_id,'') as root_id,
+        coalesce(p.created_seq,0) as created_seq, coalesce(s.id,'') as schedule_id,
+        coalesce(s.scope,'') as schedule_scope, coalesce(s.start_at,0) as schedule_start_at,
+        coalesce(w.id,'') as wiki_id
+ from file_infos f cross join viewer
+ join users u on u.id=f.uploader_id
+ left join channel_members m on m.channel_id=f.channel_id and m.user_id=viewer.id
+ left join channels c on c.id=m.channel_id
+ left join users peer on peer.id=case when c.dm_user_a=viewer.id then c.dm_user_b else c.dm_user_a end
+ left join schedules s on s.id=f.schedule_id and f.post_id is null and f.wiki_id is null
+ left join wiki_pages w on w.id=f.wiki_id and f.post_id is null and f.schedule_id is null
+ left join posts p on p.id=f.post_id and p.channel_id=f.channel_id
+ left join posts root on root.id=p.root_id and root.channel_id=p.channel_id
+ where f.delete_at=0 and f.is_preserved=0 and (
+   (s.scope='personal' and f.channel_id is null and s.owner_id=viewer.id)
+   or (s.scope='channel' and s.channel_id=m.channel_id)
+   or (w.deleted_at=0 and f.channel_id is null)
+   or (f.schedule_id is null and f.wiki_id is null and p.delete_at=0 and m.user_id is not null
+       and (c.type!='P' or coalesce(root.created_seq,p.created_seq)>=m.joined_seq))
+ )
+), classified as (select visible.*, ` + "%s" + ` as kind from visible)
+`
+
+func (a *app) listFiles(w http.ResponseWriter, r *http.Request, uid string) {
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		reject(w, 400, invalid.text)
+		return
+	}
+	param := func(name, fallback string) string {
+		if !q.Has(name) {
+			return fallback
+		}
+		return q.Get(name)
+	}
+	source, kind, mine := param("source", "all"), param("kind", "all"), param("mine", "0")
+	order, match := fileListOrders[param("sort", "recent")], fileListMatches[param("scope", "all")]
+	limit, limitErr := strconv.Atoi(param("limit", "200"))
+	offset, offsetErr := strconv.ParseInt(param("offset", "0"), 10, 64)
+	if !slices.Contains([]string{"all", "channel", "dm", "schedule", "wiki"}, source) ||
+		!slices.Contains([]string{"all", "image", "document", "archive", "other"}, kind) ||
+		(mine != "0" && mine != "1") || order == "" || match == nil ||
+		limitErr != nil || limit < 1 || limit > 500 || offsetErr != nil || offset < 0 {
+		reject(w, 400, invalid.text)
+		return
+	}
+
+	// Keep the membership check, totals, and page on the same database snapshot.
+	ctx := r.Context()
+	fail := func() { reject(w, 500, "파일 목록을 불러올 수 없습니다") }
+	tx, err := a.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		fail()
+		return
+	}
+	defer tx.Rollback()
+
+	args := []any{uid}
+	var filters []string
+	if cid := q.Get("channel_id"); cid != "" {
+		var member bool
+		err := tx.QueryRowContext(ctx, `select exists(select 1 from channel_members m
+ join channels c on c.id=m.channel_id where m.channel_id=? and m.user_id=?)`, cid, uid).Scan(&member)
+		if err != nil {
+			fail()
+			return
+		}
+		if !member {
+			reject(w, 403, forbidden.text)
+			return
+		}
+		filters = append(filters, "channel_id=? and source in ('channel','dm','schedule')")
+		args = append(args, cid)
+	}
+	if source != "all" {
+		filters = append(filters, "source=?")
+		args = append(args, source)
+	}
+	if kind != "all" {
+		filters = append(filters, "kind=?")
+		args = append(args, kind)
+	}
+	if mine == "1" {
+		filters = append(filters, "uploader_id=?")
+		args = append(args, uid)
+	}
+	if query := norm.NFC.String(strings.TrimSpace(q.Get("q"))); query != "" {
+		var matches []string
+		for _, column := range match {
+			matches = append(matches, "instr(lower("+column+"),lower(?))>0")
+			args = append(args, query)
+		}
+		filters = append(filters, "("+strings.Join(matches, " or ")+")")
+	}
+	from := " from classified"
+	if len(filters) > 0 {
+		from += " where " + strings.Join(filters, " and ")
+	}
+	visible := fmt.Sprintf(visibleFilesSQL, fileKindSQL)
+	result := fileList{Items: []fileListItem{}}
+	err = tx.QueryRowContext(ctx, visible+"select count(*),coalesce(sum(size_bytes),0)"+from, args...).
+		Scan(&result.TotalCount, &result.TotalBytes)
+	if err != nil {
+		fail()
+		return
+	}
+	if offset < result.TotalCount {
+		items, err := fileListPage(r, tx, visible+`select id,original_name_nfc,size_bytes,preview,kind,source,created_at,
+ uploader_id,display_name,username,location,summary,channel_id,channel_type,post_id,root_id,created_seq,
+ schedule_id,schedule_scope,schedule_start_at,wiki_id`+from+" order by "+order+" limit ? offset ?",
+			append(args, limit, offset))
+		if err != nil {
+			fail()
+			return
+		}
+		result.Items = items
+	}
+	if err := tx.Commit(); err != nil {
+		fail()
+		return
+	}
+	result.HasMore = offset < result.TotalCount-int64(len(result.Items))
+	reply(w, 200, result)
+}
+
+func fileListPage(r *http.Request, tx *sql.Tx, query string, args []any) ([]fileListItem, error) {
+	rows, err := tx.QueryContext(r.Context(), query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []fileListItem{}
+	for rows.Next() {
+		var i fileListItem
+		if err := rows.Scan(&i.ID, &i.Name, &i.Size, &i.Preview, &i.Kind, &i.Source, &i.CreatedAt,
+			&i.UploaderID, &i.UploaderName, &i.UploaderUsername, &i.Location, &i.Summary,
+			&i.ChannelID, &i.ChannelType, &i.PostID, &i.RootID, &i.CreatedSeq,
+			&i.ScheduleID, &i.ScheduleScope, &i.ScheduleStartAt, &i.WikiID); err != nil {
+			return nil, err
+		}
+		if utf8.RuneCountInString(i.Summary) > 500 {
+			i.Summary = string([]rune(i.Summary)[:500])
+		}
+		items = append(items, i)
+	}
+	return items, rows.Err()
+}
+
+func (a *app) download(w http.ResponseWriter, r *http.Request, parts []string, uid string) {
+	if len(parts) != 2 && !(len(parts) == 3 && parts[2] == "preview") {
+		reject(w, 404, missing.text)
+		return
+	}
+	id := parts[1]
+	if _, e := uuid.Parse(id); e != nil {
+		reject(w, 404, missing.text)
+		return
+	}
+	var name, thumb string
+	e := a.db.QueryRow(`select f.original_name_nfc,f.preview_path from file_infos f
+ left join channel_members m on m.channel_id=f.channel_id and m.user_id=? left join channels c on c.id=m.channel_id
+ left join schedules s on s.id=f.schedule_id
+ left join wiki_pages w on w.id=f.wiki_id
+ left join posts p on p.id=f.post_id and f.channel_id=p.channel_id left join posts root on root.id=p.root_id
+ where f.id=? and f.delete_at=0 and ((f.is_preserved=1 and exists(select 1 from users where id=? and role='admin' and is_active=1))
+ or (s.scope='personal' and s.owner_id=?) or (s.scope='channel' and m.channel_id=s.channel_id)
+ or (w.deleted_at=0 or w.created_by=? or (w.id is not null and exists(select 1 from users where id=? and role='admin' and is_active=1)))
+ or (f.wiki_id is null and f.schedule_id is null and f.is_preserved=0 and ((f.post_id is null and (f.channel_id is null or m.user_id is not null) and f.uploader_id=?) or (m.user_id is not null and p.delete_at=0 and (c.type!='P' or coalesce(root.created_seq,p.created_seq)>=m.joined_seq)))))`, uid, id, uid, uid, uid, uid, uid).Scan(&name, &thumb)
+	if e != nil {
+		reject(w, 403, forbidden.text)
+		return
+	}
+	file := filepath.Join(a.dir, "files", id)
+	if len(parts) == 3 {
+		if thumb == "" {
+			reject(w, 404, missing.text)
+			return
+		}
+		file = filepath.Join(a.dir, "thumbs", id+".jpg")
+		w.Header().Set("Content-Type", "image/jpeg")
+	} else {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"download\"; filename*=UTF-8''%s", strings.ReplaceAll(url.QueryEscape(name), "+", "%20")))
+	}
+	http.ServeFile(w, r, file)
+}

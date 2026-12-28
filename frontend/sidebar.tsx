@@ -1,0 +1,296 @@
+import React, { useMemo, useState } from "react";
+import {
+  ArrowUpRight,
+  Bell,
+  BellOff,
+  ChevronDown,
+  ChevronRight,
+  Hash,
+  LockKeyhole,
+  Pin,
+  Plus,
+  Search,
+  UserRound,
+} from "lucide-react";
+import { Photo, useProfiles } from "./profiles";
+import { Dot } from "./settings";
+import { Modal } from "./ui";
+import { desktop, request, type Channel, type Profile } from "./transport";
+
+type Props = {
+  channels: Channel[];
+  online: Record<string, string>;
+  selected: string;
+  quick: string;
+  finding: boolean;
+  finder: React.ReactNode;
+  toggleFinder: () => void;
+  open: (id: string) => void;
+  start: (uid: string) => void;
+  browse: (mode: "채널 만들기" | "채널 찾기") => void;
+  menu: (channel: Channel, event: React.MouseEvent) => void;
+  toggle: (channel: Channel, kind: "pin" | "mute") => Promise<void>;
+  refresh: () => void;
+  report: (err: unknown) => void;
+};
+
+export function Sidebar({
+  channels,
+  online,
+  selected,
+  quick,
+  finding,
+  finder,
+  toggleFinder,
+  open,
+  start,
+  browse,
+  menu,
+  toggle,
+  refresh,
+  report,
+}: Props) {
+  const { users, me, show } = useProfiles();
+  const [tab, select] = useState("사용자"),
+    [fold, collapse] = useState<Record<string, boolean>>({}),
+    [target, setTarget] = useState<{ uid: string; x: number; y: number }>();
+  const { people, rooms, dms } = useMemo(() => {
+    const rooms: Channel[] = [],
+      dms = new Map<string, Channel>();
+    for (const c of channels) {
+      if (c.joined_seq === null) continue;
+      if (c.peer_id) dms.set(c.peer_id, c);
+      else rooms.push(c);
+    }
+    const people = [...users.values()]
+      .filter((p) => p.id !== me)
+      .sort((a, b) => {
+        const x = dms.get(a.id),
+          y = dms.get(b.id);
+        return (
+          (y?.is_pinned || 0) - (x?.is_pinned || 0) ||
+          (y?.last_post_at || 0) - (x?.last_post_at || 0) ||
+          a.display_name.localeCompare(b.display_name, "ko")
+        );
+      });
+    return { rooms, dms, people };
+  }, [channels, users, me]);
+  const peer = target && users.get(target.uid),
+    dm = peer && dms.get(peer.id);
+  const close = () => setTarget(undefined);
+  async function userAction(p: Profile, kind: "pop" | "pin" | "mute") {
+    close();
+    const win =
+      kind === "pop" && !desktop
+        ? window.open("about:blank", "_blank", "popup,width=460,height=680")
+        : null;
+    try {
+      if (kind === "pop" && !desktop && !win)
+        throw Error("새 창이 차단되었습니다. 팝업을 허용해 주세요.");
+      const id =
+        dm?.id || (await request("channels/dm", "POST", { user_id: p.id })).id;
+      if (kind === "pop") {
+        if (desktop) await desktop.OpenChannelWindow(id, p.display_name);
+        else
+          win!.location.href = "/?popout=1&channel=" + encodeURIComponent(id);
+      } else if (dm) await toggle(dm, kind);
+      else
+        await request(
+          "channels/" + id + "/" + kind,
+          "PATCH",
+          kind === "pin" ? { pinned: true } : { muted: true },
+        );
+    } catch (e) {
+      win?.close();
+      report(e);
+    } finally {
+      refresh();
+    }
+  }
+  function row(c?: Channel, p?: Profile) {
+    const name = p?.display_name || c!.name;
+    return (
+      <button
+        key={p?.id || c!.id}
+        title={p ? name + " @" + p.username : name}
+        className={
+          "channel" +
+          (c?.id === selected ? " selected" : "") +
+          (c?.unread ? " unread" : "")
+        }
+        onContextMenu={(e) => {
+          if (!p) return menu(c!, e);
+          e.preventDefault();
+          e.currentTarget.focus();
+          setTarget({ uid: p.id, x: e.clientX, y: e.clientY });
+        }}
+        onClick={() => (c ? open(c.id) : start(p!.id))}
+      >
+        {p ? (
+          <>
+            <Photo id={p.id} />
+            <Dot state={online[p.id]} />
+          </>
+        ) : c!.type === "P" ? (
+          <LockKeyhole />
+        ) : (
+          <Hash />
+        )}
+        <span>{name}</span>
+        {!!c?.is_pinned && <Pin aria-label="상단 고정됨" />}
+        {!!c?.is_muted && <BellOff aria-label="알림 꺼짐" />}
+        {!!c?.mentions && <em key={"m" + c.mentions}>@{c.mentions}</em>}
+        {!!c?.unread && <em key={"u" + c.unread}>{c.unread}</em>}
+      </button>
+    );
+  }
+  function category(label: string, active: boolean) {
+    const items = people.filter(
+      (p) => ((online[p.id] || "offline") !== "offline") === active,
+    );
+    return (
+      <div className="channelGroup">
+        <button
+          className="groupHead"
+          aria-expanded={!fold[label]}
+          onClick={() => collapse({ ...fold, [label]: !fold[label] })}
+        >
+          {fold[label] ? <ChevronRight /> : <ChevronDown />}
+          {label} ({items.length})
+        </button>
+        {!fold[label] && items.map((p) => row(dms.get(p.id), p))}
+      </div>
+    );
+  }
+  function tabButton(name: string, items: (Channel | undefined)[]) {
+    let unread = 0,
+      mentions = 0;
+    for (const c of items) {
+      unread += c?.unread || 0;
+      mentions += c?.mentions || 0;
+    }
+    return (
+      <button
+        aria-label={name}
+        aria-pressed={!quick && tab === name}
+        onClick={() => {
+          select(name);
+          if (finding) toggleFinder();
+        }}
+      >
+        {name}
+        {!!mentions && <em>@{mentions}</em>}
+        {!!unread && <em>{unread}</em>}
+      </button>
+    );
+  }
+  const matches = (v: string) =>
+    v
+      .normalize()
+      .toLowerCase()
+      .includes(quick.trim().normalize().toLowerCase());
+  return (
+    <>
+      <div className="sideBar">
+        <button
+          className="finder"
+          title="사용자 · 채널 찾기 (Ctrl+K)"
+          aria-label="사용자 및 채널 찾기"
+          aria-expanded={finding}
+          onClick={toggleFinder}
+        >
+          <Search />
+        </button>
+        <div className="sideTabs">
+          {tabButton(
+            "사용자",
+            people.map((p) => dms.get(p.id)),
+          )}
+          {tabButton("채널", rooms)}
+        </div>
+      </div>
+      <div className="quickSlot" data-open={finding || undefined}>
+        <div className="quickBox" inert={!finding}>
+          {finder}
+          <button aria-label="검색 닫기" onClick={toggleFinder}>
+            ×
+          </button>
+        </div>
+      </div>
+      <div className="groups" key={quick ? "search" : tab}>
+        <div className="stretchBody">
+          {quick ? (
+            <>
+              <div className="channelGroup">
+                <div className="groupHead">사용자</div>
+                {people
+                  .filter((p) => matches(p.display_name + " @" + p.username))
+                  .map((p) => row(dms.get(p.id), p))}
+              </div>
+              <div className="channelGroup">
+                <div className="groupHead">채널</div>
+                {rooms.filter((c) => matches(c.name)).map((c) => row(c))}
+              </div>
+            </>
+          ) : tab === "사용자" ? (
+            <>
+              {category("온라인", true)}
+              {category("오프라인", false)}
+            </>
+          ) : (
+            <div className="channelGroup">
+              <div className="groupHead">
+                채널
+                <button
+                  title="채널 만들기"
+                  aria-label="채널 만들기"
+                  onClick={() => browse("채널 만들기")}
+                >
+                  <Plus />
+                </button>
+              </div>
+              {rooms.map((c) => row(c))}
+              {!rooms.length && (
+                <button className="sub" onClick={() => browse("채널 찾기")}>
+                  공개 채널 둘러보기
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+      {target && peer && (
+        <Modal
+          label={peer.display_name + " 메뉴"}
+          className="contextMenu"
+          close={close}
+          style={{
+            left: Math.max(5, Math.min(target.x, innerWidth - 218)),
+            top: Math.max(5, Math.min(target.y, innerHeight - 188)),
+          }}
+        >
+          <button data-focus onClick={() => void userAction(peer, "pop")}>
+            <ArrowUpRight />새 창에서 열기
+          </button>
+          <button onClick={() => void userAction(peer, "pin")}>
+            <Pin />
+            {dm?.is_pinned ? "상단 고정 해제" : "상단 고정"}
+          </button>
+          <button onClick={() => void userAction(peer, "mute")}>
+            {dm?.is_muted ? <Bell /> : <BellOff />}
+            {dm?.is_muted ? "알림 켜기" : "알림 끄기"}
+          </button>
+          <button
+            onClick={() => {
+              close();
+              show(peer.id);
+            }}
+          >
+            <UserRound />
+            사용자 정보 보기
+          </button>
+        </Modal>
+      )}
+    </>
+  );
+}

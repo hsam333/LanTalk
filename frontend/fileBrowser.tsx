@@ -1,0 +1,570 @@
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Image,
+  FileText,
+  Archive,
+  File as FileIcon,
+  List,
+  LayoutGrid,
+  Copy,
+  ExternalLink,
+  RefreshCw,
+  MoreVertical,
+  X,
+} from "lucide-react";
+import { desktop, request, type Channel, type Post } from "./transport";
+import { Segments, Modal, Toast } from "./ui";
+import { Combo, type Option } from "./combo";
+import { bytes } from "./fileManager";
+import { Attachment, Preview, Viewer } from "./extras";
+import "./fileBrowser.css";
+
+type Kind = "all" | "image" | "document" | "archive" | "other";
+type Source = "all" | "channel" | "dm" | "schedule" | "wiki";
+type ScopeFilter = "all" | "name" | "content" | "sender";
+type Sort = "recent" | "oldest" | "size_desc" | "name_asc";
+
+export type FileItem = {
+  id: string;
+  name: string;
+  size: number;
+  preview: boolean;
+  kind: "image" | "document" | "archive" | "other";
+  source: "channel" | "dm" | "schedule" | "wiki";
+  created_at: number;
+  uploader_id: string;
+  uploader_name: string;
+  uploader_username: string;
+  location: string;
+  summary: string;
+  channel_id: string;
+  channel_type: "O" | "P" | "D" | "";
+  post_id: string;
+  root_id: string;
+  created_seq: number;
+  schedule_id: string;
+  schedule_scope: string;
+  schedule_start_at: number;
+  wiki_id: string;
+};
+type Response = {
+  items: FileItem[];
+  total_count: number;
+  total_bytes: number;
+  has_more: boolean;
+};
+
+const PAGE = 60;
+
+function kindIcon(k: FileItem["kind"]) {
+  return k === "image" ? (
+    <Image />
+  ) : k === "document" ? (
+    <FileText />
+  ) : k === "archive" ? (
+    <Archive />
+  ) : (
+    <FileIcon />
+  );
+}
+function badge(f: FileItem) {
+  if (f.source === "channel")
+    return (
+      (f.channel_type === "P" ? "🔒 " : "# ") +
+      f.location +
+      (f.root_id ? " · 답글" : "")
+    );
+  if (f.source === "dm") return "💬 " + f.location;
+  if (f.source === "schedule") {
+    const d = f.schedule_start_at
+      ? new Date(f.schedule_start_at).toLocaleDateString("ko-KR", {
+          month: "2-digit",
+          day: "2-digit",
+        })
+      : "";
+    return "📅 " + f.location + (d ? " · " + d : "");
+  }
+  return "📘 " + f.location;
+}
+const toMeta = (f: FileItem) => ({
+  id: f.id,
+  name: f.name,
+  size: f.size,
+  preview: f.preview,
+});
+
+export function FileBrowserModal({
+  close,
+  channels,
+  locate,
+  openCalendar,
+  openWiki,
+}: {
+  close: () => void;
+  channels: Channel[];
+  locate: (p: Post) => void;
+  openCalendar: () => void;
+  openWiki: () => void;
+}) {
+  const [q, query] = useState(""),
+    [scope, setScope] = useState<ScopeFilter>("all"),
+    [channelId, setChannelId] = useState(""),
+    [source, setSource] = useState<Source>("all"),
+    [kind, setKind] = useState<Kind>("all"),
+    [mine, setMine] = useState(false),
+    [sort, setSort] = useState<Sort>("recent"),
+    [view, setView] = useState<"list" | "gallery">("list"),
+    [items, setItems] = useState<FileItem[]>([]),
+    [total, setTotal] = useState(0),
+    [totalBytes, setTotalBytes] = useState(0),
+    [more, setMore] = useState(false),
+    [loading, wait] = useState(false),
+    [err, error] = useState(""),
+    [expanded, expand] = useState<Set<string>>(new Set()),
+    [viewer, setViewer] = useState(-1),
+    [menu, setMenu] = useState<{ x: number; y: number; item: FileItem }>(),
+    [toast, say] = useState("");
+  const offset = useRef(0);
+  const menuBox = useRef<HTMLDivElement>(null),
+    find = useRef<HTMLInputElement>(null);
+  // Keep the whole menu on screen, whatever its height.
+  useLayoutEffect(() => {
+    const el = menuBox.current;
+    if (!el || !menu) return;
+    const r = el.getBoundingClientRect();
+    const x = Math.max(8, Math.min(menu.x, innerWidth - r.width - 8)),
+      y = Math.max(8, Math.min(menu.y, innerHeight - r.height - 8));
+    el.style.left = menu.x + x - r.left + "px";
+    el.style.top = menu.y + y - r.top + "px";
+  }, [menu]);
+  const gen = useRef(0);
+
+  function params(at: number) {
+    const p = new URLSearchParams();
+    if (source !== "all") p.set("source", source);
+    if (channelId) p.set("channel_id", channelId);
+    const query_ = q.trim();
+    if (query_) {
+      p.set("q", query_);
+      if (scope !== "all") p.set("scope", scope);
+    }
+    if (kind !== "all") p.set("kind", kind);
+    if (mine) p.set("mine", "1");
+    if (sort !== "recent") p.set("sort", sort);
+    p.set("limit", String(PAGE));
+    p.set("offset", String(at));
+    return p.toString();
+  }
+
+  async function load(reset: boolean) {
+    const my = ++gen.current;
+    const at = reset ? 0 : offset.current;
+    wait(true);
+    error("");
+    try {
+      const res: Response = await request("files?" + params(at));
+      if (my !== gen.current) return;
+      setItems((cur) => (reset ? res.items : [...cur, ...res.items]));
+      setTotal(res.total_count);
+      setTotalBytes(res.total_bytes);
+      setMore(res.has_more);
+      offset.current = at + res.items.length;
+    } catch (e) {
+      if (my === gen.current) error(String(e));
+    } finally {
+      if (my === gen.current) wait(false);
+    }
+  }
+  useEffect(() => {
+    void load(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, scope, channelId, source, kind, mine, sort]);
+
+  useEffect(() => {
+    function away() {
+      setMenu(undefined);
+    }
+    // Esc closes the menu first; only the next one reaches the dialog.
+    function esc(e: KeyboardEvent) {
+      if (e.key !== "Escape" || !menuBox.current) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setMenu(undefined);
+    }
+    window.addEventListener("click", away);
+    window.addEventListener("keydown", esc, true);
+    return () => {
+      window.removeEventListener("click", away);
+      window.removeEventListener("keydown", esc, true);
+    };
+  }, []);
+
+  const images = items.filter((f) => f.preview);
+
+  function go(f: FileItem) {
+    if (f.source === "channel" || f.source === "dm") {
+      close();
+      locate({
+        id: f.post_id,
+        channel_id: f.channel_id,
+        root_id: f.root_id || null,
+        created_seq: f.created_seq,
+      } as unknown as Post);
+      return;
+    }
+    if (f.source === "schedule") {
+      localStorage.setItem(
+        "lm:nav:calendar",
+        JSON.stringify({
+          id: f.schedule_id,
+          start_at: f.schedule_start_at,
+          scope: f.schedule_scope,
+          channel_id: f.channel_id,
+          ts: Date.now(),
+        }),
+      );
+      openCalendar();
+      return;
+    }
+    localStorage.setItem(
+      "lm:nav:wiki",
+      JSON.stringify({ id: f.wiki_id, ts: Date.now() }),
+    );
+    openWiki();
+  }
+  async function quickDownload(f: FileItem) {
+    if (desktop) {
+      try {
+        await desktop.Download(f.id, f.name, crypto.randomUUID(), f.size);
+      } catch (e) {
+        error(String(e));
+      }
+      return;
+    }
+    const a = document.createElement("a");
+    a.href = "/api/v1/files/" + f.id;
+    a.download = f.name;
+    a.click();
+  }
+  function copyName(f: FileItem) {
+    void navigator.clipboard?.writeText(f.name).then(
+      () => say("파일명을 복사했습니다."),
+      () => say("복사에 실패했습니다."),
+    );
+  }
+
+  const channelOptions: Option[] = [
+    { id: "", name: "전체 범위" },
+    ...channels
+      .filter((c) => c.joined_seq !== null)
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        hint: c.type === "D" ? "채팅" : c.type === "P" ? "비공개" : "공개",
+      })),
+  ];
+
+  return (
+    <Modal label="파일 탐색기" className="panel fileBrowserModal" close={close}>
+      <header>
+        <strong>파일 탐색기</strong>
+        <button data-dismiss aria-label="닫기" onClick={close}>
+          <X />
+        </button>
+      </header>
+      <div className="fbFilters">
+        <div className="fbRow">
+          <div className="fbSearch">
+            <input
+              ref={find}
+              className="find"
+              aria-label="파일 검색"
+              placeholder="파일명 · 내용 · 보낸이 검색"
+              value={q}
+              onChange={(e) => query(e.target.value)}
+            />
+            {q && (
+              <button
+                aria-label="검색어 지우기"
+                onClick={() => {
+                  query("");
+                  find.current?.focus();
+                }}
+              >
+                <X />
+              </button>
+            )}
+          </div>
+          <Segments
+            label="검색 기준"
+            value={scope}
+            onChange={(v) => setScope(v as ScopeFilter)}
+            choices={{
+              all: "전체",
+              name: "파일명",
+              content: "내용",
+              sender: "보낸이",
+            }}
+          />
+          <Combo
+            label="범위"
+            items={channelOptions}
+            value={channelId}
+            onChange={setChannelId}
+          />
+        </div>
+        <div className="fbRow">
+          <Segments
+            label="출처"
+            value={source}
+            onChange={(v) => setSource(v as Source)}
+            choices={{
+              all: "전체",
+              channel: "채널",
+              dm: "채팅",
+              schedule: "일정",
+              wiki: "위키",
+            }}
+          />
+          <Segments
+            label="파일 종류"
+            value={kind}
+            onChange={(v) => setKind(v as Kind)}
+            choices={{
+              all: "전체",
+              image: "이미지",
+              document: "문서",
+              archive: "압축",
+              other: "기타",
+            }}
+          />
+          <button
+            aria-pressed={mine}
+            className="toggle"
+            onClick={() => setMine((v) => !v)}
+          >
+            내 파일만
+          </button>
+          <Segments
+            label="정렬"
+            value={sort}
+            onChange={(v) => setSort(v as Sort)}
+            choices={{
+              recent: "최신순",
+              oldest: "오래된순",
+              size_desc: "크기순",
+              name_asc: "이름순",
+            }}
+          />
+          <button
+            aria-pressed={view === "gallery"}
+            aria-label="갤러리 보기"
+            className="toggle"
+            onClick={() => setView(view === "list" ? "gallery" : "list")}
+          >
+            {view === "list" ? <LayoutGrid /> : <List />}
+          </button>
+          <button
+            aria-label="새로고침"
+            disabled={loading}
+            onClick={() => void load(true)}
+          >
+            <RefreshCw />
+          </button>
+        </div>
+      </div>
+      <div className="fbSummary">
+        <span>
+          총 {total}개 · {bytes(totalBytes)}
+        </span>
+        <small>항목 우클릭으로 첨부 위치 이동 · 다운로드</small>
+      </div>
+      {err && (
+        <p role="alert" className="warning">
+          {err}
+        </p>
+      )}
+      <div className={"fbList " + view}>
+        <div className="stretchBody">
+          {!loading && !items.length && <p>표시할 파일이 없습니다.</p>}
+          {view === "list"
+            ? items.map((f) => (
+                <div
+                  className="fbRowItem"
+                  key={f.id}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setMenu({ x: e.clientX, y: e.clientY, item: f });
+                  }}
+                >
+                  <button
+                    className="fbThumb"
+                    onClick={() =>
+                      f.preview
+                        ? setViewer(images.findIndex((i) => i.id === f.id))
+                        : undefined
+                    }
+                    disabled={!f.preview}
+                  >
+                    {f.preview ? (
+                      <Preview file={toMeta(f)} />
+                    ) : (
+                      kindIcon(f.kind)
+                    )}
+                  </button>
+                  <div className="fbInfo">
+                    <div className="fbName" title={f.name}>
+                      {f.name} <small>· {bytes(f.size)}</small>
+                    </div>
+                    <div className="fbMeta">
+                      [{badge(f)}] {f.uploader_name} ·{" "}
+                      {new Date(f.created_at).toLocaleString("ko-KR", {
+                        year: "numeric",
+                        month: "2-digit",
+                        day: "2-digit",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </div>
+                    {f.summary && (
+                      <div
+                        className={
+                          "fbPreviewText" + (expanded.has(f.id) ? " open" : "")
+                        }
+                      >
+                        {expanded.has(f.id)
+                          ? f.summary
+                          : f.summary.replace(/\n\s*\n/g, "\n")}
+                      </div>
+                    )}
+                    {((f.summary?.length || 0) > 90 ||
+                      f.summary?.includes("\n")) && (
+                      <button
+                        className="link"
+                        onClick={() =>
+                          expand((cur) => {
+                            const next = new Set(cur);
+                            if (!next.delete(f.id)) next.add(f.id);
+                            return next;
+                          })
+                        }
+                      >
+                        {expanded.has(f.id) ? "접기" : "내용 펼치기"}
+                      </button>
+                    )}
+                  </div>
+                  <Attachment compact file={toMeta(f)} />
+                  <button
+                    aria-label="더 보기"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const r = e.currentTarget.getBoundingClientRect();
+                      setMenu({ x: r.left, y: r.bottom, item: f });
+                    }}
+                  >
+                    <MoreVertical />
+                  </button>
+                </div>
+              ))
+            : items.map((f) => (
+                <div
+                  className="fbCard"
+                  key={f.id}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setMenu({ x: e.clientX, y: e.clientY, item: f });
+                  }}
+                >
+                  <button
+                    className="fbThumb"
+                    onClick={() =>
+                      f.preview
+                        ? setViewer(images.findIndex((i) => i.id === f.id))
+                        : undefined
+                    }
+                    disabled={!f.preview}
+                  >
+                    {f.preview ? (
+                      <Preview file={toMeta(f)} />
+                    ) : (
+                      kindIcon(f.kind)
+                    )}
+                  </button>
+                  <div className="fbName" title={f.name}>
+                    {f.name}
+                  </div>
+                  <small>
+                    {badge(f)} · {bytes(f.size)}
+                  </small>
+                  <Attachment compact file={toMeta(f)} />
+                </div>
+              ))}
+        </div>
+      </div>
+      {more && (
+        <button
+          className="fbMore"
+          disabled={loading}
+          onClick={() => void load(false)}
+        >
+          더 보기 (현재 {items.length} / 전체 {total}개)
+        </button>
+      )}
+      {menu && (
+        <div
+          className="ctxMenu"
+          ref={menuBox}
+          key={menu.item.id + menu.x + "/" + menu.y}
+          style={{ left: menu.x, top: menu.y }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            onClick={() => {
+              go(menu.item);
+              setMenu(undefined);
+            }}
+          >
+            <ExternalLink /> 첨부 위치로 이동
+          </button>
+          <button
+            onClick={() => {
+              void quickDownload(menu.item);
+              setMenu(undefined);
+            }}
+          >
+            다운로드
+          </button>
+          {menu.item.preview && (
+            <button
+              onClick={() => {
+                setViewer(images.findIndex((i) => i.id === menu.item.id));
+                setMenu(undefined);
+              }}
+            >
+              이미지 미리보기
+            </button>
+          )}
+          <button
+            onClick={() => {
+              copyName(menu.item);
+              setMenu(undefined);
+            }}
+          >
+            <Copy /> 파일명 복사
+          </button>
+        </div>
+      )}
+      {viewer >= 0 && images[viewer] && (
+        <Viewer
+          key={images.map((f) => f.id).join()}
+          files={images.map(toMeta)}
+          start={viewer}
+          close={() => setViewer(-1)}
+        />
+      )}
+      {toast && <Toast key={toast + Date.now()} text={toast} />}
+    </Modal>
+  );
+}

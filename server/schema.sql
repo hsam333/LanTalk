@@ -1,0 +1,223 @@
+CREATE TABLE app_meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE users (
+  id TEXT PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  display_name TEXT NOT NULL,
+  avatar_version INTEGER NOT NULL DEFAULT 0,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('admin','member')),
+  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+  must_change_password INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0,1)),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE sessions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  csrf_token TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX idx_sessions_user ON sessions(user_id);
+
+CREATE TABLE channels (
+  id TEXT PRIMARY KEY,
+  type TEXT NOT NULL CHECK (type IN ('O','P','D')), -- O:공개, P:비공개, D:1:1 DM
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  dm_user_a TEXT REFERENCES users(id),
+  dm_user_b TEXT REFERENCES users(id),
+  creator_id TEXT NOT NULL REFERENCES users(id),
+  last_seq INTEGER NOT NULL DEFAULT 0, -- 채널 내 모든 상태 변경(글/수정/삭제/반응/고정) 단일 단조 순번
+  last_post_at INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK (
+    (type = 'D' AND dm_user_a IS NOT NULL AND dm_user_b IS NOT NULL AND dm_user_a < dm_user_b)
+    OR (type IN ('O','P') AND dm_user_a IS NULL AND dm_user_b IS NULL)
+  ),
+  UNIQUE(dm_user_a, dm_user_b)
+);
+
+CREATE TABLE channel_members (
+  channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  joined_at INTEGER NOT NULL,
+  joined_seq INTEGER NOT NULL DEFAULT 0,         -- 가입/재초대 시 channels.last_seq + 1
+  last_read_root_seq INTEGER NOT NULL DEFAULT 0, -- 보이는 실제 순번만 허용, 최댓값 병합
+  is_pinned INTEGER NOT NULL DEFAULT 0 CHECK (is_pinned IN (0,1)),
+  is_muted INTEGER NOT NULL DEFAULT 0 CHECK (is_muted IN (0,1)),
+  PRIMARY KEY (channel_id, user_id)
+);
+CREATE INDEX idx_channel_members_user ON channel_members(user_id, channel_id);
+
+CREATE TABLE posts (
+  id TEXT PRIMARY KEY,
+  channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  created_seq INTEGER NOT NULL, -- 최초 생성 시 할당된 channels.last_seq
+  user_id TEXT NOT NULL REFERENCES users(id),
+  client_request_id TEXT NOT NULL,
+  post_type TEXT NOT NULL DEFAULT '' CHECK (post_type IN ('','system')),
+  request_hash TEXT NOT NULL,   -- (channel_id, root_id, 초기 message, 정렬된 file_ids) 불변 요약
+  root_id TEXT NULL,            -- NULL=루트, NOT NULL=동일 채널 루트 글 답글
+  message TEXT NOT NULL,
+  search_text_nfc TEXT NOT NULL,
+  is_pinned INTEGER NOT NULL DEFAULT 0 CHECK (is_pinned IN (0,1)),
+  pinned_by TEXT REFERENCES users(id),
+  pinned_at INTEGER,
+  edit_at INTEGER NOT NULL DEFAULT 0,
+  delete_at INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  UNIQUE(channel_id, id),
+  UNIQUE(user_id, client_request_id),
+  UNIQUE(channel_id, created_seq),
+  FOREIGN KEY (channel_id, root_id) REFERENCES posts(channel_id, id) ON DELETE RESTRICT
+);
+CREATE INDEX idx_posts_chan_root_seq ON posts(channel_id, created_seq) WHERE root_id IS NULL;
+CREATE INDEX idx_posts_root ON posts(channel_id, root_id, created_seq) WHERE root_id IS NOT NULL;
+
+CREATE TABLE post_mentions (
+  channel_id TEXT NOT NULL,
+  post_id TEXT NOT NULL,
+  mentioned_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  is_read INTEGER NOT NULL DEFAULT 0 CHECK (is_read IN (0,1)),
+  read_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (post_id, mentioned_user_id),
+  FOREIGN KEY (channel_id, post_id) REFERENCES posts(channel_id, id) ON DELETE CASCADE
+);
+CREATE INDEX idx_mentions_unread ON post_mentions(mentioned_user_id, channel_id, is_read);
+
+CREATE TABLE reactions (
+  post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  emoji_name TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (post_id, user_id, emoji_name)
+);
+
+CREATE TABLE file_infos (
+  id TEXT PRIMARY KEY,
+  uploader_id TEXT NOT NULL REFERENCES users(id),
+  channel_id TEXT NULL REFERENCES channels(id) ON DELETE SET NULL,
+  post_id TEXT NULL,
+  is_preserved INTEGER NOT NULL DEFAULT 0 CHECK (is_preserved IN (0,1)),
+  archived_origin_name TEXT NOT NULL DEFAULT '',
+  archived_origin_type TEXT NOT NULL DEFAULT '',
+  original_name_nfc TEXT NOT NULL,
+  mime_type TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL CHECK (size_bytes >= 0 AND size_bytes <= 10737418240),
+  storage_path TEXT NOT NULL,
+  preview_path TEXT NOT NULL DEFAULT '',
+  width INTEGER NOT NULL DEFAULT 0,
+  height INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  delete_at INTEGER NOT NULL DEFAULT 0,
+  FOREIGN KEY (channel_id, post_id) REFERENCES posts(channel_id, id) ON DELETE RESTRICT
+);
+CREATE INDEX idx_file_infos_post ON file_infos(post_id) WHERE post_id IS NOT NULL;
+
+CREATE TABLE channel_events (
+  channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  channel_event_seq INTEGER NOT NULL,
+  event_type TEXT NOT NULL,
+  post_id TEXT NULL,
+  payload_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (channel_id, channel_event_seq)
+);
+
+-- Migration v5
+CREATE TABLE schedules (
+  id TEXT PRIMARY KEY,
+  scope TEXT NOT NULL CHECK (scope IN ('personal','channel')),
+  owner_id TEXT NOT NULL REFERENCES users(id),
+  channel_id TEXT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  memo TEXT NOT NULL DEFAULT '',
+  color TEXT NOT NULL DEFAULT '',
+  start_at INTEGER NOT NULL,
+  end_at INTEGER NOT NULL CHECK (end_at >= start_at),
+  all_day INTEGER NOT NULL DEFAULT 0 CHECK (all_day IN (0,1)),
+  repeat_rule TEXT NOT NULL DEFAULT '' CHECK (repeat_rule IN ('','daily','weekly','monthly')),
+  repeat_until INTEGER NOT NULL DEFAULT 0,
+  remind_minutes INTEGER NOT NULL DEFAULT 0 CHECK (remind_minutes IN (0,10,30,60)),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK (
+    (scope = 'personal' AND channel_id IS NULL)
+    OR (scope = 'channel' AND channel_id IS NOT NULL)
+  )
+);
+CREATE INDEX idx_schedules_owner ON schedules(owner_id, start_at) WHERE scope = 'personal';
+CREATE INDEX idx_schedules_channel ON schedules(channel_id, start_at) WHERE scope = 'channel';
+ALTER TABLE file_infos ADD COLUMN schedule_id TEXT NULL REFERENCES schedules(id) ON DELETE SET NULL;
+CREATE INDEX idx_file_infos_schedule ON file_infos(schedule_id) WHERE schedule_id IS NOT NULL;
+PRAGMA user_version=5;
+
+-- Migration v6
+CREATE TABLE wiki_pages (
+  id TEXT PRIMARY KEY,
+  parent_id TEXT NULL REFERENCES wiki_pages(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL DEFAULT '',
+  tags_json TEXT NOT NULL DEFAULT '[]',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  version INTEGER NOT NULL DEFAULT 1,
+  is_locked INTEGER NOT NULL DEFAULT 0 CHECK (is_locked IN (0,1)),
+  locked_by TEXT NULL REFERENCES users(id),
+  created_by TEXT NOT NULL REFERENCES users(id),
+  updated_by TEXT NOT NULL REFERENCES users(id),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER NOT NULL DEFAULT 0,
+  deleted_by TEXT NULL REFERENCES users(id)
+);
+CREATE INDEX idx_wiki_pages_parent ON wiki_pages(parent_id, sort_order, updated_at) WHERE deleted_at = 0;
+CREATE INDEX idx_wiki_pages_deleted ON wiki_pages(deleted_at) WHERE deleted_at > 0;
+
+CREATE TABLE wiki_revisions (
+  id TEXT PRIMARY KEY,
+  page_id TEXT NOT NULL REFERENCES wiki_pages(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,
+  tags_json TEXT NOT NULL DEFAULT '[]',
+  summary TEXT NOT NULL DEFAULT '',
+  editor_id TEXT NOT NULL REFERENCES users(id),
+  created_at INTEGER NOT NULL,
+  UNIQUE(page_id, version)
+);
+CREATE INDEX idx_wiki_revisions_page ON wiki_revisions(page_id, version DESC);
+
+CREATE TABLE wiki_stars (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  page_id TEXT NOT NULL REFERENCES wiki_pages(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, page_id)
+);
+
+ALTER TABLE file_infos ADD COLUMN wiki_id TEXT NULL REFERENCES wiki_pages(id) ON DELETE SET NULL;
+CREATE INDEX idx_file_infos_wiki ON file_infos(wiki_id) WHERE wiki_id IS NOT NULL;
+PRAGMA user_version=6;
+
+-- Migration v7
+CREATE TABLE wiki_templates (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  title_template TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL DEFAULT '',
+  tags_json TEXT NOT NULL DEFAULT '[]',
+  created_by TEXT NOT NULL REFERENCES users(id),
+  updated_by TEXT NOT NULL REFERENCES users(id),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX idx_wiki_templates_updated ON wiki_templates(updated_at DESC, id);
+PRAGMA user_version=7;

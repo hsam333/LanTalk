@@ -1,0 +1,1183 @@
+.wiki {
+  flex-direction: column;
+}
+.wiki,
+.wikiHistory {
+  --paper: #fff;
+  --wash: #f5f8f8;
+  --accent: #e2f3ed;
+  background: var(--paper);
+}
+[data-theme="dark"] :is(.wiki, .wikiHistory) {
+  --paper: #1b2f35;
+  --wash: #15272d;
+  --accent: #1c4a45;
+  color-scheme: dark;
+}
+
+/* Toolbar */
+.wikiBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 40px;
+  padding: 0 10px;
+  background: #113f3a;
+  color: #d5e9e5;
+}
+[data-theme="dark"] .wikiBar {
+  background: #0c302f;
+}
+.wikiBar strong {
+  color: white;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.wiki .wikiBar button:not(:disabled):hover {
+  background: #23534e;
+  color: white;
+}
+.wiki .wikiBar .solid {
+  background: #a1f0d9;
+  color: #103f39;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+.wiki .wikiBar .solid:hover {
+  background: #c3f7e8;
+  color: #103f39;
+}
+.wikiSearch {
+  flex: 1;
+  max-width: 400px;
+  margin-inline: auto;
+}
+.wiki .wikiSearch input {
+  margin: 0;
+  width: 100%;
+  padding: 4px 26px 4px 9px;
+  font-size: 12px;
+  color: white;
+  background: #ffffff12;
+  border: 1px solid #ffffff35;
+}
+.wiki .wikiSearch input:focus {
+  outline: none;
+  border-color: #78e1bb;
+  background: #ffffff1c;
+}
+.wiki .wikiSearch button {
+  position: absolute;
+  right: 1px;
+  top: 1px;
+  font-size: 16px;
+  line-height: 1;
+}
+.wikiBar .connection {
+  white-space: nowrap;
+}
+
+/* Three panes */
+.wikiBody {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.wikiSide {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 208px;
+  min-height: 0;
+  background: var(--wash);
+  border-right: 1px solid var(--line);
+}
+.wikiBody.folded .wikiSide {
+  display: none;
+}
+.wikiQuick {
+  display: grid;
+  gap: 0;
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--line);
+}
+.wiki .wikiQuick button {
+  justify-content: flex-start;
+  gap: 7px;
+  padding: 2px 7px;
+}
+.wikiQuick small {
+  margin-left: auto;
+  color: var(--muted);
+}
+.wikiScroll {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: none;
+  scrollbar-gutter: stable;
+  min-height: 0;
+  min-width: 0;
+}
+body:has(dialog[open]) .wikiBody .wikiScroll {
+  overflow: hidden;
+}
+.wikiTree {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.wikiTreeHead {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  min-height: 29px;
+  padding: 2px 6px 2px 12px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.wikiTreeHead span {
+  flex: 1;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.wiki .wikiTreeHead button {
+  min-height: 22px;
+  padding: 0 6px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.wikiNodes {
+  flex: 1;
+  padding: 2px 2px 14px 5px;
+}
+
+/* Sorting. Only the held level stays sharp; blur ends with the drag. */
+.wiki .wikiNode .wikiGrip {
+  flex: none;
+  width: 24px;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+.wiki .wikiNodes[data-drag] .wikiGrip {
+  visibility: hidden;
+  cursor: grabbing;
+}
+.wiki
+  .wikiNodes[data-drag]
+  .wikiLevel[data-active]
+  > .wikiGroup
+  > .wikiNode
+  > .wikiGrip {
+  visibility: visible;
+}
+.wikiNodes[data-drag] .wikiNode {
+  opacity: 0.5;
+}
+.wikiNodes[data-drag] .wikiLevel[data-active] .wikiNode {
+  opacity: 1;
+  filter: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-still], [data-reduce="yes"]) .wikiNodes[data-drag] .wikiNode {
+    filter: blur(0.7px);
+  }
+  html:not([data-still], [data-reduce="yes"])
+    .wikiNodes[data-drag]
+    .wikiLevel[data-active]
+    .wikiNode {
+    filter: none;
+  }
+}
+.wikiNodes[data-drag] {
+  user-select: none;
+}
+.wikiTree[data-sorting] .wikiGroup {
+  margin-block: 2px;
+}
+.wikiNodes[data-drag] .wikiLevel[data-active] > .wikiGroup {
+  position: relative;
+  border-radius: var(--radius);
+  background: var(--wash);
+  box-shadow:
+    inset 3px 0 #50b19c88,
+    inset 0 0 0 1px var(--line);
+  transition: transform 160ms var(--ease-out);
+}
+.wikiNodes[data-drag] .wikiLevel[data-active] > .wikiGroup[data-held] {
+  z-index: 1;
+  background: var(--paper);
+  box-shadow:
+    inset 3px 0 var(--green),
+    inset 0 0 0 1px #50b19c,
+    0 4px 14px #0828272e;
+  transition: none;
+}
+.wikiNodes[data-drag] .wikiLevel[data-active] > .wikiGroup[data-held="drop"] {
+  transition: transform 180ms var(--ease-out);
+}
+.wikiNode {
+  display: flex;
+  align-items: center;
+}
+.wikiNode > i {
+  flex: none;
+  width: 18px;
+}
+.wiki .wikiNode button {
+  min-height: 25px;
+  padding: 2px;
+}
+.wiki .wikiNode svg {
+  width: 12px;
+  height: 12px;
+}
+.wiki .wikiNode .wikiFold {
+  width: 18px;
+  flex: none;
+  color: var(--muted);
+}
+.wiki .wikiNode .wikiOpen {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  text-align: left;
+  padding-inline: 5px;
+  gap: 4px;
+}
+.wikiOpen span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wikiOpen svg {
+  color: var(--muted);
+}
+.wiki .wikiNode .wikiOpen[aria-current] {
+  background: var(--accent);
+  color: var(--green);
+  font-weight: 700;
+}
+.wiki .wikiNode .wikiAdd {
+  opacity: 0;
+  color: var(--muted);
+}
+.wikiNode:is(:hover, :focus-within) .wikiAdd {
+  opacity: 1;
+}
+.wikiMain {
+  flex: 1;
+  min-width: 0;
+  background: var(--paper);
+}
+.wikiRead {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.wikiRead .wikiMain {
+  padding: 10px 22px 30px;
+}
+.wikiRead .wikiMain > .stretchBody {
+  max-width: 800px;
+  margin: 0 auto;
+}
+.wikiEmpty {
+  padding: 24px 8px;
+  text-align: center;
+  color: var(--muted);
+}
+.wiki .wikiEmpty button {
+  margin: 10px auto 0;
+  display: flex;
+}
+.wikiNote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin: 6px 0;
+  padding: 4px 10px;
+  font-size: 12px;
+  border-radius: 7px;
+  background: var(--accent);
+}
+.wiki .wikiNote button {
+  color: var(--green);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+/* Lists */
+.wikiList {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 10px 18px 24px;
+}
+.wiki .wikiList h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+}
+.wikiList h2 small {
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.wikiCard {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.wikiCard > div {
+  display: flex;
+  flex: none;
+}
+.wiki .wikiCard .wikiCardOpen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: start;
+  justify-items: start;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  text-align: left;
+}
+.wikiCardOpen strong {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.wiki .wikiCardOpen svg {
+  width: 12px;
+  color: var(--muted);
+}
+.wikiCardOpen span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.wikiCardOpen small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.wiki .wikiStar[aria-pressed="true"] {
+  background: none;
+  color: #a86a00;
+}
+[data-theme="dark"] .wiki .wikiStar[aria-pressed="true"] {
+  background: none;
+  color: #ffd27d;
+}
+.wikiStar[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+/* Reading */
+.wikiCrumbs,
+.wikiMeta,
+.wikiActions,
+.wikiHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.wikiCrumbs {
+  gap: 2px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.wiki .wikiCrumbs button {
+  min-height: 20px;
+  padding: 0 4px;
+}
+.wikiHead {
+  gap: 2px 9px;
+}
+.wiki .wikiHead h1 {
+  margin: 2px 0;
+  font-size: 20px;
+  line-height: 1.35;
+}
+.wikiBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  font-size: 11px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.wiki .wikiBadge svg {
+  width: 12px;
+  height: 12px;
+}
+.wikiMeta {
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.wiki .wikiTag,
+.wiki .wikiTags button {
+  min-height: 20px;
+  padding: 0 7px;
+  font-size: 11.5px;
+  border-radius: 20px;
+  background: var(--accent);
+  color: var(--green);
+}
+.wikiActions {
+  gap: 1px;
+  margin: 5px 0 4px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+}
+.wiki .wikiActions button {
+  font-size: 12px;
+  padding: 2px 6px;
+}
+.wiki .wikiActions .solid {
+  margin-right: 4px;
+  padding-inline: 11px;
+}
+.wiki .wikiActions .wikiInfo {
+  margin-left: auto;
+}
+.wiki .danger {
+  background: none;
+}
+[data-theme="dark"] .workspace.wiki .danger {
+  background: none;
+}
+.wikiAside {
+  flex: none;
+  width: 194px;
+  padding: 10px 6px 18px 9px;
+  font-size: 12px;
+  background: var(--wash);
+  border-left: 1px solid var(--line);
+}
+.wikiAside section + section {
+  margin-top: 13px;
+}
+.wikiAside h3 {
+  margin-bottom: 3px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.wiki .wikiAside button {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 22px;
+  padding: 1px 6px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.wikiAside dl {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 3px 8px;
+  padding-left: 6px;
+}
+.wikiAside :is(dt, p) {
+  color: var(--muted);
+}
+.wikiAside p {
+  padding-left: 6px;
+}
+.wikiAside dd {
+  overflow-wrap: anywhere;
+}
+.wiki .wikiBack svg {
+  width: 13px;
+}
+
+/* Rendered Markdown. The login page styles h1, h2 and input globally. */
+.wikiText {
+  font-size: var(--chat-size);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.wikiText > :first-child {
+  margin-top: 4px;
+}
+.wikiText :is(p, ul, ol, blockquote, .wikiTable, .codeBlock) {
+  margin: 0.55em 0;
+}
+.workspace .wikiText :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.15em 0 0.4em;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.04em;
+  scroll-margin-top: 12px;
+}
+.workspace .wikiText h1 {
+  font-size: 1.5em;
+}
+.workspace .wikiText h2 {
+  font-size: 1.28em;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--line);
+}
+.workspace .wikiText h3 {
+  font-size: 1.15em;
+}
+.workspace .wikiText :is(h4, h5, h6) {
+  font-size: 1em;
+}
+.wikiText ul {
+  list-style: disc;
+}
+.wikiText ol {
+  list-style: decimal;
+}
+.wikiText :is(ul, ol) {
+  padding-left: 1.6em;
+}
+.wikiText li > :is(ul, ol) {
+  margin: 0.2em 0;
+}
+.wikiText .contains-task-list {
+  list-style: none;
+  padding-left: 0.3em;
+}
+.workspace .wikiText input[type="checkbox"] {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin: 0 6px 0 0;
+  padding: 0;
+  vertical-align: -2px;
+  accent-color: #087363;
+}
+.wikiText blockquote {
+  padding-left: 10px;
+  color: var(--muted);
+  border-left: 3px solid #50b19c;
+}
+.wikiText hr {
+  margin: 1.6em 0;
+  border-color: var(--line);
+}
+.wikiText code {
+  padding: 1px 4px;
+  font:
+    0.92em/1.55 Consolas,
+    monospace;
+  letter-spacing: 0;
+  border-radius: 5px;
+  background: #148b7618;
+}
+.wikiText pre {
+  padding: 8px 38px 8px 10px;
+  max-height: 60vh;
+  overflow: auto;
+  white-space: pre;
+  color: #e3f6ef;
+  background: #132c30;
+  border-radius: 8px;
+}
+[data-theme="dark"] .wikiText pre {
+  background: #08161b;
+}
+.wikiText pre code {
+  padding: 0;
+  background: none;
+}
+.wikiTable {
+  overflow-x: auto;
+}
+.wikiText table {
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+.wikiText :is(th, td) {
+  min-width: 56px;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  text-align: left;
+}
+.wikiText th {
+  background: var(--wash);
+}
+.workspace .wikiText .wikiRef {
+  display: inline;
+  min-height: 0;
+  padding: 0 2px;
+  font-weight: 650;
+  line-height: inherit;
+  text-align: left;
+  color: var(--green);
+  text-decoration: underline;
+  text-decoration-color: #50b19c88;
+  text-underline-offset: 3px;
+}
+.workspace .wikiText .wikiRef[data-missing] {
+  color: #b3532f;
+  text-decoration-style: dashed;
+}
+[data-theme="dark"] .workspace .wikiText .wikiRef[data-missing] {
+  color: #ffb795;
+}
+.wikiUrl {
+  color: var(--muted);
+}
+.wikiFiles {
+  margin-top: 20px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.wiki .wikiFiles h2 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 4px;
+  font-size: 13.5px;
+  letter-spacing: -0.03em;
+}
+.wikiFiles h2 small {
+  font-weight: 400;
+  color: var(--muted);
+}
+.wiki .wikiFiles h2 button {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--green);
+}
+.wikiFiles .attachment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0;
+}
+.wikiManage {
+  margin-top: 6px;
+  padding: 3px 9px;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.wikiManage > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wikiManage span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wikiManage small {
+  color: var(--muted);
+}
+.wiki .wikiManage button {
+  font-size: 12px;
+}
+
+/* Editing */
+.wikiEditor {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  height: 100%;
+  min-height: 0;
+  padding: 6px 12px 9px;
+}
+.wikiEditor .wikiNote {
+  margin: 0;
+}
+.wiki .wikiEditor input:not([type="checkbox"]) {
+  margin: 0;
+}
+.wiki .wikiEditor .wikiTitle {
+  padding: 2px 4px;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.wiki .wikiEditor .wikiTitle:focus {
+  outline: none;
+  border-color: #469986;
+}
+.wikiHint {
+  color: #a4541f;
+}
+[data-theme="dark"] .wikiHint {
+  color: #ffc49c;
+}
+.wikiFields,
+.wikiTools,
+.wikiSave,
+.wikiUploads > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wiki .wikiFields .wikiParent {
+  border: 1px solid var(--line);
+  flex: none;
+  max-width: 45%;
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 400;
+}
+.wikiFields .wikiParent span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wikiTags {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  min-width: 0;
+}
+.wiki .wikiTags svg {
+  width: 12px;
+}
+.wiki .wikiEditor .wikiTags input {
+  flex: 1;
+  width: auto;
+  min-width: 120px;
+  padding: 3px 6px;
+  font-size: 12px;
+  color: inherit;
+  background: none;
+  border-color: transparent;
+}
+.wikiTools {
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.wiki .wikiTools > button {
+  width: 26px;
+  padding: 0;
+}
+.wiki .wikiTools .segments {
+  margin: 0 0 0 auto;
+}
+.wikiTools .segments legend,
+.wikiBarLite .segments legend {
+  position: absolute;
+  clip-path: inset(100%);
+}
+.wikiTools .segments > div,
+.wikiBarLite .segments > div {
+  padding: 2px;
+}
+.wiki .wikiTools .segments button,
+.workspace .wikiBarLite .segments button {
+  min-height: 22px;
+  padding: 1px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.wiki .wikiDraft {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 160px;
+  padding: 0;
+  overflow: hidden;
+}
+.wiki .wikiDraft.split {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.wiki .wikiDraft textarea {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  padding: 8px 10px;
+  font:
+    13px/1.6 Consolas,
+    "Malgun Gothic",
+    monospace;
+  letter-spacing: 0;
+  overscroll-behavior: none;
+}
+.wiki .wikiDraft .wikiPreview {
+  display: block;
+  margin: 0;
+  padding: 3px 12px 16px;
+  color: inherit;
+  background: var(--wash);
+  border-left: 1px solid var(--line);
+}
+.wikiUploads {
+  flex: none;
+  max-height: 24vh;
+  overflow: auto;
+  overscroll-behavior: none;
+  font-size: 12px;
+}
+.wikiUploads > div:first-child small {
+  margin-left: auto;
+  color: var(--muted);
+}
+.wikiUploads small[data-over] {
+  color: #bf402b;
+  font-weight: 700;
+}
+[data-theme="dark"] .wikiUploads small[data-over] {
+  color: #ffb4a3;
+}
+.wikiKept {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  padding: 2px 0;
+}
+.wiki .wikiKept label {
+  font-size: 12px;
+  font-weight: 400;
+}
+.wikiEditor > .warning {
+  border-radius: var(--radius);
+}
+.wiki .wikiSave input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 9px;
+  font-size: 12px;
+}
+.wiki .wikiSave .solid {
+  padding: 3px 16px;
+}
+
+/* Dialogs */
+.wikiPicker h3 {
+  margin: 6px 0 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.wikiNew.panel {
+  width: min(400px, 94%);
+}
+.wikiForm.panel {
+  width: min(520px, 94%);
+}
+.wikiPicker label {
+  margin: 8px 0;
+}
+.workspace .wikiForm textarea {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 7px 9px;
+  resize: vertical;
+  font:
+    12.5px/1.55 Consolas,
+    "Malgun Gothic",
+    monospace;
+  letter-spacing: 0;
+  color: inherit;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.wikiTemplate {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--line);
+}
+.wikiTemplate span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wikiTemplate small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.wikiFoot .link {
+  margin-right: auto;
+}
+.wiki .panel.wikiLeave {
+  width: min(430px, 94%);
+}
+.wikiSaved {
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.wikiBadge[data-new] {
+  color: var(--green);
+  border-color: #50b19c88;
+}
+.wiki .wikiList h2 button {
+  margin-left: auto;
+  font-size: 12px;
+}
+.wikiPicker header {
+  height: 40px;
+}
+.workspace .wikiPicker .choice {
+  text-align: left;
+}
+.wikiPicker .choice span {
+  display: grid;
+  min-width: 0;
+}
+.wikiPicker .choice small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.wikiTargets {
+  max-height: 34vh;
+  overflow: auto;
+  overscroll-behavior: none;
+}
+.wikiFoot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 8px;
+}
+.wiki .wikiFoot button {
+  padding: 3px 11px;
+}
+.wikiFoot small {
+  margin-right: auto;
+  color: var(--muted);
+}
+.wiki .panel.wikiConflict {
+  width: min(440px, 94%);
+}
+.confirmDialog .solid,
+.workspace .confirmDialog .solid {
+  color: white;
+  background: #087363;
+}
+.wikiHistory {
+  border-radius: 11px;
+  box-shadow: 0 18px 60px #08282740;
+}
+.wikiHistory[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(860px, 95vw);
+  max-width: 95vw;
+  height: min(600px, 90dvh);
+  padding: 0 11px 10px;
+  overflow: hidden;
+}
+.wikiBarLite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  flex: none;
+  padding: 8px 0;
+}
+.wikiBarLite strong {
+  font-size: 14px;
+}
+.wikiBarLite .segments {
+  margin: 0 0 0 auto;
+}
+.wikiVersions {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 190px minmax(0, 1fr);
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.wikiVersions > div:first-child {
+  padding: 4px;
+  background: var(--wash);
+  border-right: 1px solid var(--line);
+}
+.wikiVersions > div:last-child {
+  padding: 8px 12px 14px;
+}
+.wiki .wikiVersions > div:first-child button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: start;
+  justify-items: start;
+  gap: 0;
+  width: 100%;
+  margin-bottom: 1px;
+  padding: 4px 8px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.wikiVersions small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.wikiVersions button span {
+  font-size: 11.5px;
+}
+.wiki .wikiVersions h2 {
+  margin: 0 0 3px;
+  font-size: 15px;
+}
+.wikiVersions h2 small {
+  display: block;
+  font-weight: 400;
+}
+.wikiDiff {
+  margin-top: 6px;
+  font:
+    12.5px/1.55 Consolas,
+    "Malgun Gothic",
+    monospace;
+  letter-spacing: 0;
+}
+.wikiDiff > div {
+  display: flex;
+  gap: 8px;
+  padding: 0 8px;
+}
+.wikiDiff b {
+  flex: none;
+  width: 10px;
+}
+.wikiDiff span {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wikiDiff [data-kind="add"] {
+  background: #2aa98326;
+}
+.wikiDiff [data-kind="del"] {
+  background: #d9563c22;
+}
+.wikiDiff .wikiGap {
+  justify-content: center;
+  margin: 3px 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  background: var(--wash);
+}
+.wikiShade {
+  display: none;
+}
+
+@media (max-width: 1000px) {
+  .wikiRead {
+    flex-direction: column;
+  }
+  .wikiRead .wikiMain {
+    padding: 8px 14px 20px;
+  }
+  .wikiAside {
+    width: auto;
+    max-height: 30%;
+    padding: 7px 14px;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .wikiAside > .stretchBody {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+  .wikiAside section + section {
+    margin-top: 0;
+  }
+  .wikiSide {
+    width: 196px;
+  }
+  .wikiEditor {
+    padding-inline: 9px;
+  }
+}
+@media (max-width: 720px) {
+  .wikiBar {
+    gap: 4px;
+    padding: 0 8px;
+  }
+  .wikiBar .connection span {
+    display: none;
+  }
+  .wikiBody .wikiSide {
+    display: none;
+  }
+  .wikiBody.overlay .wikiSide {
+    display: flex;
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    z-index: 3;
+    width: min(290px, 84vw);
+  }
+  .wikiBody.overlay .wikiShade {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    background: #10292552;
+  }
+  .wikiAside > .stretchBody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wikiList {
+    padding: 8px 9px 20px;
+  }
+  .wiki .wikiDraft.split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+  .wiki .wikiDraft .wikiPreview {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .wikiVersions {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 32% minmax(0, 1fr);
+  }
+  .wikiVersions > div:first-child {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+@media (max-width: 520px) {
+  .wikiBar strong {
+    display: none;
+  }
+  .wikiSave {
+    flex-wrap: wrap;
+  }
+  .wiki .wikiSave input {
+    flex-basis: 100%;
+  }
+}

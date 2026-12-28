@@ -1,0 +1,204 @@
+.workspace nav {
+  width: var(--side);
+}
+
+.accounts small,
+.accountInfo time {
+  color: var(--muted);
+}
+.accountRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.accountInfo {
+  min-width: 150px;
+  flex: 1;
+}
+.accountInfo > div,
+.accountActions {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  gap: 4px;
+}
+.accountInfo span,
+.accountInfo b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.accountInfo span {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.accountInfo small {
+  font-size: 11px;
+  background: #809e9820;
+  border-radius: 5px;
+  padding: 1px 4px;
+}
+.accountInfo small[data-active="true"] {
+  color: var(--green);
+  background: #20aa8621;
+}
+.accountInfo time {
+  font-size: 11px;
+}
+.accountActions {
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+.workspace .accountActions button {
+  background: #318c7812;
+  color: var(--green);
+  padding-inline: 5px;
+}
+/* Line breaks inside a paragraph stay; breaks between blocks do not stack. */
+.chatMarkdown {
+  white-space: normal;
+}
+.chatMarkdown :is(p, h1, h2, h3, h4, h5, h6),
+.chatMarkdown li:not(:has(> p)) {
+  white-space: pre-line;
+}
+.post .text p + p {
+  margin-top: 0.5em;
+}
+.post .text :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1.1em;
+  font-weight: 700;
+  margin: 4px 0;
+}
+.post .text ul {
+  list-style: disc;
+  padding-left: 1.4em;
+}
+.post .text ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.post .text blockquote {
+  border-left: 3px solid #50b19c;
+  padding-left: 9px;
+  color: var(--muted);
+}
+.post .text code {
+  font:
+    0.95em/1.5 Consolas,
+    monospace;
+  letter-spacing: 0;
+  border-radius: 4px;
+  padding: 1px 4px;
+  background: #148b7618;
+}
+.post .text pre {
+  white-space: pre;
+  overflow: auto;
+  background: #132c30;
+  color: #e3f6ef;
+  border-radius: 8px;
+  margin: 4px 0;
+  padding: 8px 10px;
+  max-height: 40vh;
+}
+.post .text pre code {
+  padding: 0;
+  background: none;
+}
+.composeBox.dropping:after {
+  content: "여기에 놓아 첨부하기";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #055e50;
+  font-weight: 700;
+  background: #e5fff7f5;
+  border: 2px dashed #269782;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace *,
+  .workspace *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+[data-theme="dark"] :is(body, main, .workspace) {
+  background: #122025;
+  color: #e1eeec;
+  --line: #33484f;
+  --muted: #a2babd;
+  --green: #7be0c6;
+}
+[data-theme="dark"] .workspace nav {
+  background: #0c302f;
+}
+[data-theme="dark"]
+  :is(
+    .conversationModal,
+    .composeBox,
+    .tools,
+    .suggest,
+    .panel,
+    .lightbox,
+    .jump,
+    input,
+    .inlineEdit textarea
+  ) {
+  background: #1b2f35;
+  color: #e1eeec;
+  border-color: #405a60;
+  box-shadow: none;
+}
+[data-theme="dark"] .workspace .post .text {
+  color: #deeeed;
+}
+[data-theme="dark"] :is(.post time, footer, .tools) {
+  color: #a7c2c3;
+}
+[data-theme="dark"] :is(.secondary, .choice b, .typing) {
+  color: #7be0c6;
+}
+[data-theme="dark"]
+  .workspace
+  :is(
+    .post:hover,
+    .post:focus-within,
+    button:not(.solid):hover,
+    .accountActions button,
+    .chips button,
+    .attachment a,
+    .attachment > button:not(.thumb)
+  ) {
+  background: #244047;
+  color: #a2ead9;
+}
+[data-theme="dark"] .workspace button[aria-pressed="true"] {
+  background: #165849;
+  color: #b9fae6;
+}
+[data-theme="dark"] .workspace .avatar {
+  color: #193333;
+}
+[data-theme="dark"] .workspace .warning {
+  color: #ffccb0;
+  background: #51372f;
+}
+[data-theme="dark"] .post .text pre {
+  background: #08161b;
+}
+[data-theme="dark"] .workspace textarea {
+  color: #e1eeec;
+}
+[data-theme="dark"] .workspace .composeBox:focus-within {
+  border-color: #57bea5;
+}

@@ -1,0 +1,10 @@
+.tools/
+node_modules/
+dist/
+data/
+build/bin/
+*.exe
+*.syso
+frontend/wailsjs/
+COLLABORATION.md
+GEMINI_PROMPT.txt

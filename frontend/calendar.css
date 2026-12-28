@@ -1,0 +1,568 @@
+.planner,
+.scheduleEditor {
+  --paper: #fff;
+  --wash: #f5f8f8;
+  --accent: #e5f5ef;
+  color: inherit;
+  background: var(--paper);
+  font-size: var(--ui);
+}
+.scheduleEditor {
+  border-radius: 11px;
+  box-shadow: 0 18px 60px #08282740;
+}
+[data-theme="dark"] :is(.planner, .scheduleEditor) {
+  --paper: #1b2f35;
+  --wash: #15272d;
+  --accent: #153f3e;
+  color-scheme: dark;
+}
+.workspace.planner {
+  flex-direction: column;
+}
+body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
+  overflow: hidden;
+}
+.calHead,
+.calNav,
+.calFilters,
+.calDay,
+.calActions,
+.calSource,
+.calMeta,
+.calSubmit,
+.calUploads > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.calHead {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 6px 10px;
+  gap: 6px 8px;
+  flex: none;
+}
+.planner > .calHead {
+  justify-content: flex-start;
+}
+.planner > .calHead .segments {
+  margin-left: auto;
+}
+.planner .connection {
+  color: var(--muted);
+}
+.calHead > strong {
+  font-size: 14px;
+  white-space: nowrap;
+}
+.calNav small {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.workspace .calNav .calToday {
+  border: 1px solid var(--line);
+}
+.calJump {
+  position: relative;
+}
+.workspace .calTitle {
+  min-width: 104px;
+  gap: 2px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.calPicker {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 4px);
+  left: 50%;
+  width: 204px;
+  margin-left: -102px;
+  padding: 8px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 10px 34px #08282738;
+  animation: arrive 140ms var(--ease-out);
+}
+.calPicker > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.workspace .calPicker input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 3px;
+  font-weight: 700;
+  text-align: center;
+}
+.calPicker input[aria-invalid="true"] {
+  border-color: #d5604c;
+}
+.calPicker small {
+  white-space: normal;
+}
+.calMonths {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  margin: 7px 0 4px;
+}
+.workspace .calPicker .link {
+  width: 100%;
+  font-size: 12px;
+}
+.calHead .segments {
+  margin: 0;
+}
+.calHead .segments legend {
+  display: none;
+}
+.calHead .segments button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--green);
+}
+.calHead .solid,
+.calSubmit .solid {
+  min-height: var(--control);
+  padding-inline: 11px;
+}
+.calFilters {
+  border-block: 1px solid var(--line);
+  padding: 5px 10px;
+  overflow-x: auto;
+  white-space: nowrap;
+  flex: none;
+  scrollbar-width: thin;
+}
+.workspace .calFilters button {
+  flex: none;
+  gap: 5px;
+  border-radius: 13px;
+  padding: 1px 9px;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.workspace .calFilters button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--tint, var(--green)) 10%, var(--paper));
+  border-color: color-mix(in srgb, var(--tint, var(--green)) 45%, var(--paper));
+  color: inherit;
+  font-weight: 650;
+}
+.calFilters i,
+.calSource i {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tint);
+}
+.calFilters [aria-pressed="false"] i {
+  background: none;
+  border: 1px solid var(--tint);
+}
+.calBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 238px;
+  min-height: 0;
+  flex: 1;
+}
+.calBoard {
+  display: grid;
+  grid-template-rows: 24px minmax(0, 1fr);
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: none;
+}
+.calWeekdays,
+.calGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.calWeekdays {
+  color: var(--muted);
+  font-size: 11.5px;
+  place-items: center;
+}
+.calWeekdays b:first-child,
+.calGrid button:nth-child(7n + 1) .calDate > b {
+  color: #cf4650;
+}
+.calWeekdays b:last-child,
+.calGrid button:nth-child(7n) .calDate > b {
+  color: #3f72ca;
+}
+.workspace .calGrid .calDate > b[data-off],
+.calList b[data-off],
+.calDay[data-off] {
+  color: #cf4650;
+}
+[data-theme="dark"]
+  :is(
+    .calWeekdays b:first-child,
+    .calGrid button:nth-child(7n + 1) .calDate > b,
+    .calGrid .calDate > b[data-off],
+    .calList b[data-off],
+    .calDay[data-off],
+    .calNames em[data-off]
+  ) {
+  color: #ff9ba0;
+}
+[data-theme="dark"]
+  :is(.calWeekdays b:last-child, .calGrid button:nth-child(7n) .calDate > b) {
+  color: #94b8f7;
+}
+.calDate {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  min-width: 0;
+}
+.calNames {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+.calDate .calNames {
+  flex: 1;
+  height: 16px;
+}
+.calNames em {
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--green);
+}
+.calNames em[data-off] {
+  color: #cf4650;
+}
+.calGrid {
+  min-height: 270px;
+}
+.workspace .calGrid button {
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-start;
+  flex-direction: column;
+  gap: 1px;
+  padding: 2px 3px;
+  min-width: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  overflow: hidden;
+  text-align: left;
+  font-size: 11.5px;
+}
+.workspace .calGrid button:focus-visible {
+  outline-offset: -3px;
+}
+.workspace .calGrid button[aria-pressed="true"] {
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--green);
+}
+.calDate > b {
+  flex: none;
+  font-size: 12px;
+  line-height: 18px;
+  width: 18px;
+  text-align: center;
+  border-radius: 50%;
+}
+.calGrid button[data-muted="true"]:not([aria-current]) .calDate {
+  opacity: 0.5;
+}
+.workspace .calGrid button[aria-current="date"] .calDate > b {
+  color: white;
+  background: #087363;
+}
+.calBar {
+  border-left: 3px solid var(--tint);
+  border-radius: 3px;
+  padding: 0 3px;
+  background: color-mix(in srgb, var(--tint) 13%, var(--paper));
+  line-height: 16px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: none;
+  border-left-width: 3px;
+  font-size: 11.5px;
+}
+.workspace .week .calGrid button {
+  overflow: auto;
+  scrollbar-width: thin;
+  gap: 3px;
+}
+.week .calBar {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 3px 5px;
+}
+.week .calBar small {
+  display: block;
+  color: var(--muted);
+}
+.calDetail,
+.calList {
+  overflow: auto;
+  overscroll-behavior: none;
+  background: var(--wash);
+  padding: 8px;
+  scrollbar-gutter: stable;
+}
+.calDay {
+  flex-wrap: wrap;
+  margin-bottom: 7px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.calDay > small {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--green);
+}
+.calEmpty {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  margin-top: 24px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.calEmpty svg {
+  width: 24px;
+  height: 24px;
+}
+.calEmpty button,
+.calActions button {
+  color: var(--green);
+}
+.calCard {
+  border-radius: 9px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 7px 9px;
+  margin-bottom: 6px;
+  min-width: 0;
+}
+.calCard.highlighted {
+  border-color: #e6ac32;
+  box-shadow: inset 4px 0 #e6ac32;
+}
+.calCard strong {
+  display: block;
+  font-size: 13.5px;
+  margin: 2px 0;
+}
+.calCard p {
+  white-space: pre-wrap;
+  font-size: 12.5px;
+  margin: 4px 0;
+}
+.calSource,
+.calMeta {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-bottom: 2px;
+  flex-wrap: wrap;
+}
+.calMeta svg,
+.calActions svg,
+.calFile .danger svg {
+  width: 12px;
+  height: 12px;
+}
+.calActions {
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+  margin-top: 5px;
+  gap: 1px;
+}
+.workspace .calCard button:not(.thumb) {
+  padding: 1px 5px;
+  font-size: 11.5px;
+  gap: 4px;
+  min-height: 22px;
+}
+.calFile {
+  position: relative;
+  padding-right: 26px;
+  margin: 3px 0;
+}
+.calFile > .danger {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+.calFile .attachment {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.calFile .attachment a {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.calList {
+  padding: 10px 5%;
+  flex: 1;
+  min-height: 0;
+}
+.calList > div {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  gap: 8px;
+}
+.calList > div > b {
+  padding-top: 8px;
+}
+.calList > p {
+  text-align: center;
+  padding: 18px;
+  color: var(--muted);
+}
+.workspace .scheduleEditor {
+  width: min(440px, 94vw);
+  padding: 0 12px;
+  scrollbar-gutter: auto;
+}
+.scheduleEditor .calHead,
+.calSubmit {
+  position: sticky;
+  z-index: 1;
+  background: var(--paper);
+  padding: 7px 0;
+}
+.scheduleEditor .calHead {
+  top: 0;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 6px;
+}
+.scheduleEditor label {
+  margin: 7px 0;
+}
+.scheduleEditor input:not([type="checkbox"]),
+.scheduleEditor textarea {
+  padding: 4px 8px;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: var(--ui);
+  background: var(--wash);
+  color: inherit;
+  display: block;
+  resize: vertical;
+  margin-top: 3px;
+  font-weight: 400;
+}
+.scheduleEditor .segments > div {
+  max-height: 145px;
+  overflow: auto;
+}
+.scheduleEditor .segments button {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.calTimes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.calTimes label {
+  margin: 0;
+}
+.calSubmit {
+  bottom: 0;
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+}
+.calUploads {
+  --wails-drop-target: drop;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  padding: 5px;
+}
+.calUploads.dropping {
+  border-color: #17977c;
+  background: rgba(242, 252, 248, 0.92);
+}
+.calUploads .remember {
+  font-size: 12px;
+}
+.calUploads .chips {
+  display: flex;
+  flex-wrap: wrap;
+}
+.calUploads .chips button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 800px) {
+  .calBody {
+    grid-template-columns: minmax(0, 1fr) 200px;
+  }
+  .planner .connection span {
+    display: none;
+  }
+}
+@media (max-width: 610px) {
+  .calBody {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+    overscroll-behavior: none;
+  }
+  .calBoard {
+    flex: 1 0 58%;
+    min-height: 262px;
+  }
+  .calGrid {
+    min-height: 0;
+  }
+  .calDetail {
+    flex: 1 0 40%;
+    min-height: 150px;
+  }
+  .calEmpty {
+    margin-top: 3px;
+    gap: 4px;
+  }
+  .calEmpty svg {
+    display: none;
+  }
+  .calList > div,
+  .calList > div > b {
+    display: block;
+  }
+  .calTimes {
+    grid-template-columns: 1fr;
+  }
+  .calBoard.week {
+    display: block;
+  }
+  .week .calGrid,
+  .week .calWeekdays {
+    min-width: 570px;
+  }
+  .week .calGrid {
+    height: calc(100% - 24px);
+  }
+}

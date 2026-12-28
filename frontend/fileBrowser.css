@@ -1,0 +1,192 @@
+.panel.fileBrowserModal {
+  width: min(940px, 95vw);
+  height: min(82vh, 760px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.fileBrowserModal .stretchBody {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.fbFilters {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.fbRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.fbSearch {
+  position: relative;
+  flex: 1;
+  min-width: 140px;
+}
+.fbSearch input.find {
+  margin: 0;
+  width: 100%;
+  padding-right: 28px;
+}
+.fbSearch button {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 2px;
+  min-height: 0;
+  border: 0;
+  background: none;
+}
+/* The choices name themselves; the labels stay for assistive technology. */
+.fbRow :is(.segments, .combo) {
+  margin: 0;
+}
+.fbRow .segments legend,
+.fbRow .combo > span {
+  position: absolute;
+  clip-path: inset(100%);
+}
+.fbRow .combo {
+  width: 170px;
+}
+.fbRow .combo > div {
+  margin: 0;
+}
+.workspace .fbRow .segments button {
+  white-space: nowrap;
+}
+.fbRow .toggle {
+  font-size: 12px;
+}
+.fbRow .toggle[aria-pressed="true"] {
+  background: #e3f6ef;
+  color: #17977c;
+  border-color: #17977c66;
+}
+.fbSummary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 2px;
+  font-size: 12px;
+  color: var(--muted);
+  flex: none;
+}
+.fbList {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: none;
+}
+.fbList .stretchBody {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px;
+}
+.fbList.gallery .stretchBody {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+}
+.fbRowItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.fbThumb {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 6px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #eef4f2;
+  padding: 0;
+}
+.fbThumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.fbInfo {
+  flex: 1;
+  min-width: 0;
+}
+.fbName {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.fbName small {
+  font-weight: 400;
+  color: var(--muted);
+}
+.fbMeta {
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.fbPreviewText {
+  font-size: 12px;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.fbPreviewText.open {
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+.fbCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--card);
+}
+.fbCard .fbThumb {
+  width: 100%;
+  height: 100px;
+}
+.fbCard small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.fbMore {
+  flex: none;
+  margin: 6px auto;
+}
+.ctxMenu {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel, #fff);
+  box-shadow: 0 6px 20px #00000026;
+}
+.workspace .ctxMenu button {
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 6px 8px;
+}

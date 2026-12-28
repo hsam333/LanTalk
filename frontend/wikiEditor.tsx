@@ -1,0 +1,777 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Bold,
+  Code,
+  FileText,
+  Heading2,
+  Heading3,
+  Italic,
+  Link2,
+  List,
+  ListChecks,
+  Table,
+  X,
+} from "lucide-react";
+import { Failure, request } from "./transport";
+import { useAttachments } from "./extras";
+import { useFrame } from "./motion";
+import { CopyButton } from "./phase4";
+import { Modal, Segments, useConfirm } from "./ui";
+import { WikiText, normal } from "./wikiText";
+import { dropDraft, readDraft, writeDraft } from "./wikiDrafts";
+import type { WikiPage, WikiSummary } from "./wiki";
+
+export type Values = {
+  title: string;
+  content: string;
+  tags: string[];
+  parent_id: string;
+  summary: string;
+};
+export type Guard = {
+  busy: boolean;
+  changed: boolean;
+  files: number;
+  flush?: () => void;
+  discard?: () => void;
+};
+const same = (a: Values, b: Values) =>
+  a.title === b.title &&
+  a.content === b.content &&
+  a.parent_id === b.parent_id &&
+  a.summary === b.summary &&
+  a.tags.join("\n") === b.tags.join("\n");
+const hhmm = (ms: number) =>
+  new Date(ms).toLocaleTimeString("ko-KR", {
+    hour12: false,
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+const encoder = new TextEncoder();
+const size = (s: string) => encoder.encode(s).length;
+const limit = 200000;
+
+// Searchable replacement for a native select. Lists stay short on purpose.
+export function Picker({
+  label,
+  placeholder,
+  items,
+  first,
+  pick,
+  close,
+}: {
+  label: string;
+  placeholder: string;
+  items: { id: string; name: string; hint?: string }[];
+  first?: { name: string; pick: () => void };
+  pick: (id: string) => void;
+  close: () => void;
+}) {
+  const [query, search] = useState("");
+  const key = normal(query).toLowerCase();
+  const found = items.filter((i) =>
+    (i.name + " " + (i.hint || "")).toLowerCase().includes(key),
+  );
+  return (
+    <Modal label={label} className="panel wikiPicker" close={close}>
+      <header>
+        <strong>{label}</strong>
+        <button data-dismiss aria-label="닫기">
+          <X />
+        </button>
+      </header>
+      <input
+        aria-label={placeholder}
+        placeholder={placeholder}
+        value={query}
+        onChange={(e) => search(e.target.value)}
+      />
+      {first && !key && (
+        <button className="choice" onClick={first.pick}>
+          {first.name}
+        </button>
+      )}
+      {found.slice(0, 80).map((i) => (
+        <button key={i.id} className="choice" onClick={() => pick(i.id)}>
+          <span>
+            {i.name}
+            {i.hint && <small>{i.hint}</small>}
+          </span>
+        </button>
+      ))}
+      {found.length > 80 && (
+        <p>
+          검색어를 입력하면 나머지 {found.length - 80}개를 찾을 수 있습니다.
+        </p>
+      )}
+      {!found.length && <p>찾는 문서가 없습니다.</p>}
+    </Modal>
+  );
+}
+
+export function WikiEditor({
+  me,
+  draftKey,
+  page,
+  initial,
+  pages,
+  titles,
+  path,
+  openTitle,
+  guard,
+  done,
+  cancel,
+  reload,
+  stored,
+}: {
+  me: string;
+  draftKey: string;
+  page?: WikiPage;
+  initial: Values;
+  pages: WikiSummary[];
+  titles: Set<string>;
+  path: (id: string) => string;
+  openTitle: (title: string) => void;
+  guard: React.RefObject<Guard>;
+  done: (page: WikiPage) => void;
+  cancel: () => void;
+  reload: (page: WikiPage) => void;
+  stored: () => void;
+}) {
+  const id = page?.id || "";
+  const [draft] = useState(() => readDraft(me, draftKey));
+  const [values, set] = useState<Values>(() =>
+    draft
+      ? {
+          title: draft.title,
+          content: draft.content,
+          tags: draft.tags,
+          parent_id: draft.parent_id || "",
+          summary: draft.summary || "",
+        }
+      : initial,
+  );
+  const [base, rebase] = useState(draft?.base_version || page?.version || 0);
+  const [restored, mark] = useState(!!draft && !same(values, initial));
+  const [mode, layout] = useState(() => {
+    try {
+      return localStorage.getItem("wikiEditor") || "split";
+    } catch {
+      return "split";
+    }
+  });
+  const [tag, typeTag] = useState(""),
+    [preview, render] = useState(values.content),
+    [removed, remove] = useState<string[]>([]),
+    [picker, choose] = useState<"" | "parent" | "link">(""),
+    [saving, busy] = useState(false),
+    [room, keep] = useState(true),
+    [savedAt, stamp] = useState(draft?.at || 0),
+    [error, warn] = useState(""),
+    [conflict, collide] = useState<{ version: number; by: string }>();
+  const area = useRef<HTMLTextAreaElement>(null);
+  const frame = useFrame();
+  // The text this sitting opened with, or last stored on purpose. Leaving
+  // without saving returns to it.
+  const [kept, settle] = useState({ values, draft });
+  const { ask, dialog } = useConfirm();
+  const upload = useAttachments("", () => {}, saving, "wiki");
+  const locked = saving || upload.loading;
+  const changed =
+    !same(values, kept.values) || !!tag.trim() || removed.length > 0;
+  useEffect(
+    () => () => {
+      guard.current = { busy: false, changed: false, files: 0 };
+    },
+    [],
+  );
+  const change = (part: Partial<Values>) => {
+    warn("");
+    set((v) => ({ ...v, ...part }));
+  };
+
+  // Keep this document's draft. It is written after typing pauses, every 30
+  // seconds, and when the window hides or unmounts. Matching the saved
+  // document again drops it, unless the writer stored it on purpose.
+  const latest = useRef({
+    values,
+    base,
+    dirty: false,
+    closed: false,
+    pinned: false,
+    written: values,
+  });
+  latest.current.values = values;
+  latest.current.base = base;
+  latest.current.dirty = !same(values, initial);
+  function store(manual = false) {
+    const now = latest.current;
+    if (now.closed || (!manual && now.values === now.written)) return;
+    if (manual) now.pinned = true;
+    now.written = now.values;
+    if (!now.dirty && !now.pinned) {
+      dropDraft(me, draftKey);
+      stamp(0);
+    } else {
+      const at = Date.now();
+      const draft = { ...now.values, base_version: now.base, at };
+      const ok = writeDraft(me, draftKey, id, draft);
+      if (ok && manual) settle({ values: now.values, draft });
+      keep(ok);
+      if (ok) stamp(at);
+    }
+    stored();
+  }
+  function forget() {
+    latest.current.closed = true;
+    if (kept.draft) writeDraft(me, draftKey, id, kept.draft);
+    else dropDraft(me, draftKey);
+    stored();
+  }
+  const keeper = useRef(store);
+  keeper.current = store;
+  guard.current = {
+    busy: saving,
+    changed,
+    files: upload.files.length,
+    flush: () => store(true),
+    discard: forget,
+  };
+  useEffect(() => {
+    const timer = setTimeout(() => keeper.current(), 700);
+    return () => clearTimeout(timer);
+  }, [values]);
+  useEffect(() => {
+    const flush = () => keeper.current();
+    const hide = () => {
+      if (document.hidden) flush();
+    };
+    const timer = setInterval(flush, 30000);
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", hide);
+      flush();
+    };
+  }, []);
+  useEffect(() => {
+    if (mode !== "split") return;
+    const timer = setTimeout(() => render(values.content), 180);
+    return () => clearTimeout(timer);
+  }, [values.content, mode]);
+  function arrange(value: string) {
+    layout(value);
+    render(values.content);
+    try {
+      localStorage.setItem("wikiEditor", value);
+    } catch {}
+  }
+
+  // insertText keeps the browser's own undo history for toolbar edits.
+  function replace(
+    from: number,
+    to: number,
+    text: string,
+    select?: [number, number],
+  ) {
+    const el = area.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(from, to);
+    if (!document.execCommand("insertText", false, text)) {
+      el.setRangeText(text, from, to, "end");
+      change({ content: el.value });
+    }
+    const [a, b] = select || [text.length, text.length];
+    frame(() => area.current?.setSelectionRange(from + a, from + b));
+  }
+  function wrap(mark: string, sample: string) {
+    const { selectionStart: s, selectionEnd: e, value } = area.current!;
+    const inner = value.slice(s, e) || sample;
+    replace(s, e, mark + inner + mark, [
+      mark.length,
+      mark.length + inner.length,
+    ]);
+  }
+  function lines(prefix: string) {
+    const { selectionStart: s, selectionEnd: e, value } = area.current!;
+    const from = value.lastIndexOf("\n", s - 1) + 1;
+    const end = value.indexOf("\n", e);
+    const to = end < 0 ? value.length : end;
+    const rows = value.slice(from, to).split("\n");
+    const on = rows.every((r) => r.startsWith(prefix));
+    const text = rows
+      .map((r) =>
+        on
+          ? r.slice(prefix.length)
+          : prefix +
+            r.replace(
+              prefix[0] === "#" ? /^#{1,6} +/ : /^[-*] (\[[ x]\] )?/,
+              "",
+            ),
+      )
+      .join("\n");
+    replace(from, to, text);
+  }
+  function block(text: string, select?: [number, number]) {
+    const { selectionStart: s, selectionEnd: e, value } = area.current!;
+    const lead =
+      !s || value.slice(0, s).endsWith("\n\n")
+        ? ""
+        : value[s - 1] === "\n"
+          ? "\n"
+          : "\n\n";
+    replace(
+      s,
+      e,
+      lead + text,
+      select && [select[0] + lead.length, select[1] + lead.length],
+    );
+  }
+  function code() {
+    const { selectionStart: s, selectionEnd: e, value } = area.current!;
+    const inner = value.slice(s, e) || "코드";
+    block("```\n" + inner + "\n```\n", [4, 4 + inner.length]);
+  }
+  const tools: [string, React.ReactNode, () => void][] = [
+    ["제목 2", <Heading2 />, () => lines("## ")],
+    ["제목 3", <Heading3 />, () => lines("### ")],
+    ["굵게 (Ctrl+B)", <Bold />, () => wrap("**", "굵은 글씨")],
+    ["기울임 (Ctrl+I)", <Italic />, () => wrap("*", "기울임")],
+    ["목록", <List />, () => lines("- ")],
+    ["체크리스트", <ListChecks />, () => lines("- [ ] ")],
+    ["코드", <Code />, code],
+    [
+      "표",
+      <Table />,
+      () => block("| 항목 | 내용 |\n| --- | --- |\n| 이름 | 설명 |\n", [2, 4]),
+    ],
+    ["문서 링크", <Link2 />, () => choose("link")],
+  ];
+
+  function withTag() {
+    const value = normal(tag.replace(/^#+/, ""));
+    if (!value) return values.tags;
+    if (Array.from(value).length > 30)
+      throw Error("태그는 30자까지 입력할 수 있습니다.");
+    if (values.tags.includes(value)) return values.tags;
+    if (values.tags.length >= 10)
+      throw Error("태그는 10개까지 추가할 수 있습니다.");
+    return [...values.tags, value];
+  }
+  function addTag() {
+    try {
+      change({ tags: withTag() });
+      typeTag("");
+    } catch (e) {
+      warn((e as Error).message);
+    }
+  }
+
+  const used = useMemo(() => size(values.content), [values.content]);
+  async function save(force = false) {
+    if (locked) return;
+    const title = normal(values.title);
+    let tags: string[];
+    try {
+      tags = withTag();
+      if (!title) throw Error("제목을 입력하세요.");
+      if (Array.from(title).length > 200)
+        throw Error("제목은 200자까지 입력할 수 있습니다.");
+      if (used > limit)
+        throw Error("본문이 너무 깁니다. 문서를 나누어 저장하세요.");
+    } catch (e) {
+      warn((e as Error).message);
+      return;
+    }
+    const files = upload.files.map((f) => f.id);
+    const body = {
+      title,
+      content: values.content,
+      tags,
+      summary: normal(values.summary),
+      ...(!page || values.parent_id !== page.parent_id
+        ? { parent_id: values.parent_id }
+        : {}),
+      ...(page
+        ? {
+            base_version: base,
+            force,
+            add_file_ids: files,
+            remove_file_ids: removed,
+          }
+        : { file_ids: files }),
+    };
+    if (size(JSON.stringify(body)) > 262144) {
+      warn("본문이 너무 깁니다. 문서를 나누어 저장하세요.");
+      return;
+    }
+    busy(true);
+    warn("");
+    try {
+      const saved: WikiPage = await request(
+        "wiki/pages" + (id ? "/" + id : ""),
+        id ? "PATCH" : "POST",
+        body,
+      );
+      upload.clear();
+      latest.current.closed = true;
+      dropDraft(me, draftKey);
+      done(saved);
+    } catch (e) {
+      if (e instanceof Failure && e.status === 409 && e.data?.current_version)
+        collide({
+          version: e.data.current_version,
+          by: e.data.updated_by || "다른 사용자",
+        });
+      else warn(e instanceof Error ? e.message : String(e));
+      busy(false);
+    }
+  }
+  async function fetchLatest() {
+    try {
+      const fresh: WikiPage = await request("wiki/pages/" + id);
+      collide(undefined);
+      latest.current.closed = true;
+      dropDraft(me, draftKey);
+      reload(fresh);
+    } catch (e) {
+      collide(undefined);
+      warn(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  const live = page && pages.find((p) => p.id === id);
+  const below = useMemo(() => {
+    const out = new Set([id]);
+    if (!id) return out;
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const p of pages)
+        if (out.has(p.parent_id) && !out.has(p.id)) {
+          out.add(p.id);
+          grew = true;
+        }
+    }
+    return out;
+  }, [pages, id]);
+  const parent = pages.find((p) => p.id === values.parent_id);
+  const renamed =
+    !!page && normal(values.title) !== page.title && page.backlinks.length > 0;
+  const left = page?.files.filter((f) => !f.deleted) || [];
+  return (
+    <div
+      className="wikiEditor"
+      onKeyDown={(e) => {
+        if (!e.ctrlKey || e.altKey || e.nativeEvent.isComposing) return;
+        const key = e.key.toLowerCase();
+        if (key === "s") {
+          e.preventDefault();
+          void save();
+        } else if (e.target === area.current && (key === "b" || key === "i")) {
+          e.preventDefault();
+          if (key === "b") wrap("**", "굵은 글씨");
+          else wrap("*", "기울임");
+        }
+      }}
+    >
+      {restored && (
+        <div className="wikiNote" role="status">
+          임시저장한 내용을 불러왔습니다
+          {draft && " (" + new Date(draft.at).toLocaleString("ko-KR") + ")"}.
+          <button
+            onClick={() =>
+              ask({
+                title: "임시저장 버리기",
+                detail: "불러온 임시저장 내용을 버리고 되돌릴까요?",
+                accept: "버리기",
+                action: () => {
+                  latest.current.pinned = false;
+                  set(initial);
+                  rebase(page?.version || 0);
+                  render(initial.content);
+                  mark(false);
+                },
+              })
+            }
+          >
+            {page ? "저장된 문서로 되돌리기" : "처음부터 쓰기"}
+          </button>
+        </div>
+      )}
+      {page && !live && (
+        <div className="wikiNote" role="status">
+          이 문서가 휴지통으로 이동해 지금은 저장할 수 없습니다.
+        </div>
+      )}
+      {live && live.version > base && !conflict && (
+        <div className="wikiNote" role="status">
+          {live.editor_name} 님이 새 버전(v{live.version})을 저장했습니다.
+          저장할 때 반영 방법을 선택합니다.
+        </div>
+      )}
+      <input
+        className="wikiTitle"
+        data-focus
+        aria-label="문서 제목"
+        placeholder="문서 제목"
+        value={values.title}
+        onChange={(e) => change({ title: e.target.value })}
+      />
+      {renamed && (
+        <small className="wikiHint">
+          이 문서를 참조하는 {page!.backlinks.length}개 문서의 [[링크]]는 이전
+          제목을 유지합니다.
+        </small>
+      )}
+      <div className="wikiFields">
+        <button
+          type="button"
+          className="wikiParent"
+          aria-label="상위 문서 선택"
+          onClick={() => choose("parent")}
+        >
+          <FileText />
+          <span>상위: {parent?.title || "최상위"}</span>
+        </button>
+        <div className="wikiTags">
+          {values.tags.map((t) => (
+            <button
+              type="button"
+              key={t}
+              aria-label={t + " 태그 제거"}
+              onClick={() =>
+                change({ tags: values.tags.filter((v) => v !== t) })
+              }
+            >
+              #{t}
+              <X />
+            </button>
+          ))}
+          <input
+            aria-label="태그 입력"
+            placeholder={
+              values.tags.length ? "태그 추가" : "태그 (Enter로 추가)"
+            }
+            value={tag}
+            onChange={(e) => typeTag(e.target.value)}
+            onBlur={() => tag.trim() && addTag()}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              if (e.key === "Enter" || e.key === ",") {
+                e.preventDefault();
+                addTag();
+              } else if (e.key === "Backspace" && !tag && values.tags.length)
+                change({ tags: values.tags.slice(0, -1) });
+            }}
+          />
+        </div>
+      </div>
+      <div className="wikiTools">
+        {tools.map(([name, icon, run]) => (
+          <button
+            type="button"
+            key={name}
+            title={name}
+            aria-label={name}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={run}
+          >
+            {icon}
+          </button>
+        ))}
+        <Segments
+          label="편집 방식"
+          choices={{ single: "단독 편집", split: "좌우 분할 편집" }}
+          value={mode}
+          onChange={arrange}
+        />
+      </div>
+      <div
+        ref={upload.box}
+        className={
+          "composeBox wikiDraft " + mode + (upload.drag ? " dropping" : "")
+        }
+      >
+        <textarea
+          ref={area}
+          aria-label="문서 본문"
+          placeholder="마크다운으로 작성하세요. [[문서 제목]]으로 다른 문서를 연결합니다."
+          spellCheck={false}
+          value={values.content}
+          onChange={(e) => change({ content: e.target.value })}
+          onPaste={(e) => {
+            if (e.clipboardData.files.length) {
+              e.preventDefault();
+              void upload.add(Array.from(e.clipboardData.files));
+            }
+          }}
+        />
+        {mode === "split" && (
+          <section className="wikiScroll wikiPreview" aria-label="미리보기">
+            <div className="stretchBody">
+              {preview.trim() ? (
+                <WikiText text={preview} titles={titles} open={openTitle} />
+              ) : (
+                <p className="wikiEmpty">미리보기가 여기에 표시됩니다.</p>
+              )}
+            </div>
+          </section>
+        )}
+      </div>
+      <div className="wikiUploads">
+        <div>
+          {upload.picker}
+          <span>첨부파일</span>
+          <small data-over={used > limit || undefined}>
+            본문 {(used / 1000).toFixed(1)} / 200KB
+            {!room && " · 임시저장 공간이 부족합니다"}
+          </small>
+        </div>
+        {left.length > 0 && (
+          <div className="wikiKept">
+            {left.map((f) => (
+              <label className="remember" key={f.id}>
+                <input
+                  type="checkbox"
+                  checked={removed.includes(f.id)}
+                  onChange={(e) =>
+                    remove(
+                      e.target.checked
+                        ? [...removed, f.id]
+                        : removed.filter((v) => v !== f.id),
+                    )
+                  }
+                />
+                {f.name} 삭제
+              </label>
+            ))}
+          </div>
+        )}
+        {upload.chips}
+      </div>
+      {error && (
+        <p role="alert" className="warning">
+          {error}
+        </p>
+      )}
+      <div className="wikiSave">
+        <input
+          aria-label="수정 사유"
+          placeholder="수정 사유 (선택)"
+          maxLength={200}
+          value={values.summary}
+          onChange={(e) => change({ summary: e.target.value })}
+        />
+        {savedAt > 0 && (
+          <small className="wikiSaved">{hhmm(savedAt)} 임시저장됨</small>
+        )}
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => {
+            if (tag.trim()) addTag();
+            // Let a tag typed just now reach the stored copy.
+            setTimeout(() => keeper.current(true));
+          }}
+        >
+          임시저장
+        </button>
+        <button type="button" disabled={saving} onClick={cancel}>
+          취소
+        </button>
+        <button
+          type="button"
+          className="solid"
+          title="Ctrl+S"
+          disabled={locked}
+          onClick={() => void save()}
+        >
+          {saving ? "저장 중…" : "저장"}
+        </button>
+      </div>
+      {picker === "parent" && (
+        <Picker
+          label="상위 문서 선택"
+          placeholder="문서 이름으로 찾기"
+          first={{
+            name: "최상위에 두기",
+            pick: () => {
+              change({ parent_id: "" });
+              choose("");
+            },
+          }}
+          items={pages
+            .filter((p) => !below.has(p.id))
+            .map((p) => ({ id: p.id, name: p.title, hint: path(p.parent_id) }))}
+          pick={(parent_id) => {
+            change({ parent_id });
+            choose("");
+          }}
+          close={() => choose("")}
+        />
+      )}
+      {picker === "link" && (
+        <Picker
+          label="문서 링크 삽입"
+          placeholder="연결할 문서 찾기"
+          items={pages
+            .filter((p) => p.id !== id)
+            .map((p) => ({ id: p.id, name: p.title, hint: path(p.parent_id) }))}
+          pick={(key) => {
+            const title = pages.find((p) => p.id === key)?.title;
+            choose("");
+            if (title)
+              frame(() => {
+                const el = area.current;
+                if (el)
+                  replace(
+                    el.selectionStart,
+                    el.selectionEnd,
+                    "[[" + title + "]]",
+                  );
+              });
+          }}
+          close={() => choose("")}
+        />
+      )}
+      {conflict && (
+        <Modal
+          label="동시 수정 충돌"
+          className="panel confirmDialog wikiConflict"
+          close={() => collide(undefined)}
+        >
+          <h3>다른 사용자가 먼저 저장했습니다</h3>
+          <p>
+            {conflict.by} 님이 새 버전(v{conflict.version})을 저장했습니다. 내
+            편집은 v{base} 기준입니다. 최신 버전을 불러오면 내 변경 내용과
+            추가한 첨부는 사라지므로, 필요하면 본문을 먼저 복사하세요. 덮어써도
+            상대방의 내용은 버전 이력에 남습니다.
+          </p>
+          <CopyButton text={values.content} label="내 본문 복사" />
+          <div>
+            <button type="button" data-focus data-dismiss>
+              계속 편집
+            </button>
+            <button type="button" onClick={() => void fetchLatest()}>
+              최신 버전 불러오기
+            </button>
+            <button
+              type="button"
+              className="destructive"
+              onClick={() => {
+                collide(undefined);
+                void save(true);
+              }}
+            >
+              내 내용으로 덮어쓰기
+            </button>
+          </div>
+        </Modal>
+      )}
+      {dialog}
+    </div>
+  );
+}

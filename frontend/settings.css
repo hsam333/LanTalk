@@ -1,0 +1,269 @@
+.passwordField {
+  display: block;
+  position: relative;
+  margin-top: 4px;
+}
+.passwordField input,
+.panel .passwordField input {
+  padding-right: 34px;
+  margin: 0;
+}
+.passwordField input::-ms-reveal,
+.passwordField input::-ms-clear {
+  display: none;
+}
+.passwordField button,
+.workspace .panel form .passwordField button:not(.solid) {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  transform: translateY(-50%);
+  padding: 4px;
+  margin: 0;
+  background: transparent;
+  color: inherit;
+  display: grid;
+  place-items: center;
+}
+.remember {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+.remember input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #087363;
+}
+.workspace .myStatus button span {
+  margin-left: auto;
+}
+.workspace .myStatus {
+  position: relative;
+}
+.workspace .myStatus > div {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  background: #153f3c;
+  color: white;
+  box-shadow: 0 5px 20px #0003;
+  border: 1px solid #ffffff40;
+  padding: 4px;
+  border-radius: 8px;
+  z-index: 4;
+  right: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.workspace .myStatus button {
+  height: var(--control);
+  padding: 0 8px;
+  text-align: left;
+  justify-content: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  font-size: 12px;
+}
+.workspace .presence.online {
+  background: #43ce93;
+}
+.workspace .presence.busy {
+  background: #f86060;
+}
+.workspace .presence.away {
+  background: #eda32d;
+}
+.workspace .presence.offline {
+  background: #99a6a6;
+}
+.workspace .presence {
+  flex-shrink: 0;
+}
+body .workspace {
+  font-family: var(--chat-font);
+}
+.workspace .post .text,
+.workspace .composeBox textarea {
+  font-size: var(--chat-size);
+}
+[data-density="compact"] .workspace .post {
+  padding-block: 1px;
+}
+[data-reduce="yes"] *,
+[data-reduce="yes"] *::before,
+[data-reduce="yes"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+.panel[aria-label="설정"] {
+  width: min(690px, 96vw);
+  max-width: 96vw;
+  overflow: hidden;
+  padding: 0 12px 12px;
+}
+.settingsBody {
+  display: grid;
+  grid-template-columns: 122px minmax(0, 1fr);
+  gap: 11px;
+  height: min(450px, calc(88dvh - 70px));
+  grid-template-rows: minmax(0, 1fr);
+}
+.settingsBody .categories {
+  border-right: 1px solid var(--line);
+  padding-right: 8px;
+}
+.settingsBody .categories button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--ui);
+  justify-content: flex-start;
+  margin-bottom: 2px;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+.settingsBody h3 {
+  font-size: 15px;
+  font-weight: bold;
+  margin: 3px 0 8px;
+}
+.settingsPage label,
+.settingsBody dt {
+  margin-top: 8px;
+}
+.settingsBody dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.settingsBody dd {
+  overflow-wrap: anywhere;
+  font-size: var(--ui);
+  margin-top: 2px;
+}
+.settingsBody form + form {
+  border-top: 1px solid var(--line);
+}
+.settingsPage [role="status"] {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 6px 0;
+}
+.settingsBody section {
+  min-width: 0;
+}
+@media (max-width: 560px) {
+  .panel[aria-label="설정"] {
+    padding: 0 12px 15px;
+  }
+  .settingsBody .categories svg {
+    display: none;
+  }
+}
+
+.settingsBody .categories,
+.settingsPage,
+.adminList {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: none;
+  min-height: 0;
+}
+.settingsPage,
+.adminList {
+  padding-right: 5px;
+}
+.adminHeading {
+  border-top: 1px solid var(--line);
+  padding: 7px 0 5px;
+  font-size: 11.5px;
+  text-align: center;
+  color: var(--muted);
+}
+.adminPage,
+.adminContent,
+.accounts,
+.fileManager {
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.accounts,
+.fileManager {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.adminLine {
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.adminLine h3,
+.adminLine .segments {
+  margin: 0;
+}
+.adminLine .segments legend {
+  position: absolute;
+  clip-path: inset(100%);
+}
+.adminLine .segments > div {
+  gap: 1px;
+  padding: 2px;
+}
+.workspace .adminLine .segments button,
+.workspace .adminLine button,
+.workspace .accountActions button {
+  font-size: 12px;
+  white-space: nowrap;
+  min-height: 23px;
+  line-height: 1.35;
+  padding: 2px 7px;
+}
+.workspace .adminLine input {
+  flex: 1;
+  min-width: 90px;
+  margin: 0;
+  padding: 3px 8px;
+  font-size: 12.5px;
+}
+.adminList {
+  flex: 1;
+}
+.adminList p {
+  margin: 8px 0;
+  color: var(--muted);
+}
+@media (max-width: 730px) {
+  .settingsBody {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 8px;
+  }
+  .settingsBody .categories {
+    display: flex;
+    border: 0;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 0;
+    max-height: 18dvh;
+  }
+  .settingsBody .categories button {
+    width: auto;
+    font-size: 12px;
+    margin: 0;
+    padding: 4px 6px;
+  }
+  .adminHeading {
+    padding: 6px 3px;
+    border: 0;
+  }
+}

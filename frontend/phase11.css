@@ -1,0 +1,361 @@
+/* Keep motion on small surfaces. No filters or persistent compositor hints. */
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+button,
+.remember input,
+.channel,
+.chips button,
+.attachment a {
+  transition:
+    scale 110ms var(--ease-out),
+    background-color 135ms ease,
+    color 135ms ease,
+    border-color 135ms ease;
+}
+.workspace button {
+  transition:
+    scale 110ms var(--ease-out),
+    background-color 135ms ease,
+    color 135ms ease,
+    border-color 135ms ease;
+}
+button:not(:disabled):active,
+.attachment a:active,
+.remember input:active {
+  scale: 0.97;
+}
+button svg {
+  transition: scale 130ms var(--ease-out);
+}
+button:not(:disabled):hover svg {
+  scale: 1.06;
+}
+@keyframes popIn {
+  from {
+    opacity: 0.5;
+    scale: 0.85;
+  }
+  65% {
+    scale: 1.08;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@keyframes nudge {
+  25% {
+    translate: -3px;
+  }
+  65% {
+    translate: 2px;
+  }
+}
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fadeOut {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 7px;
+  }
+}
+@keyframes dialogIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+}
+@keyframes dialogOut {
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+}
+@keyframes pulseMark {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes dotLift {
+  0%,
+  60%,
+  100% {
+    translate: 0;
+    opacity: 0.45;
+  }
+  30% {
+    translate: 0 -3px;
+    opacity: 1;
+  }
+}
+@keyframes glint {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(350%);
+  }
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+dialog[open] {
+  animation: dialogIn 170ms var(--ease-out);
+}
+dialog[open]::backdrop {
+  animation: fadeIn 160ms ease-out;
+}
+dialog.contextMenu {
+  transform-origin: top left;
+}
+dialog[open][data-leaving] {
+  animation: dialogOut 110ms var(--ease-out) forwards;
+  pointer-events: none;
+}
+dialog[open][data-leaving]::backdrop {
+  animation: fadeOut 110ms ease-out forwards;
+}
+.toast:popover-open {
+  animation: arrive 160ms var(--ease-out);
+}
+.copied,
+.remember input:checked:after,
+.workspace .channel svg[aria-label],
+.workspace .channel em,
+.post button[data-reacting] > svg {
+  animation: popIn 180ms var(--ease-out);
+}
+.fieldError,
+.warning[role="alert"] {
+  animation: nudge 180ms ease-out;
+}
+.composeBox.dropping:after,
+.composeBox .chips > button {
+  animation: fadeIn 150ms ease-out;
+}
+@supports (view-transition-name: conversation) {
+  :root {
+    view-transition-name: none;
+  }
+  .chatBody > .timeline {
+    view-transition-name: conversation;
+  }
+  ::view-transition-group(conversation) {
+    animation-duration: 160ms;
+  }
+  ::view-transition-old(conversation) {
+    animation: fadeOut 160ms ease-out both;
+  }
+  ::view-transition-new(conversation) {
+    animation: fadeIn 160ms ease-out both;
+  }
+  html[data-still]::view-transition-group(conversation),
+  html[data-still]::view-transition-old(conversation),
+  html[data-still]::view-transition-new(conversation) {
+    animation: none !important;
+  }
+}
+@supports not (view-transition-name: conversation) {
+  .chatBody > .timeline {
+    animation: fadeIn 160ms ease-out;
+  }
+}
+.post[data-arrival],
+.outgoing {
+  animation: arrive 180ms var(--ease-out);
+}
+.post.highlighted:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: #ffcc57;
+  opacity: 0;
+  animation: pulseMark 220ms ease-out;
+}
+.post .chips button[data-reacting] {
+  animation: popIn 200ms var(--ease-out);
+}
+.outgoing {
+  margin: 0 0 5px auto;
+  padding: 4px 9px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 95%;
+  border-radius: 9px 9px 2px 9px;
+  background: #279c831c;
+  color: var(--green);
+}
+.outgoing span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.outgoing small {
+  flex: none;
+}
+.outgoing.failed {
+  color: #b94f31;
+  background: #ff9f7a24;
+}
+[data-theme="dark"] .outgoing.failed {
+  color: #ffb6a8;
+}
+.workspace .sendButton {
+  min-width: 68px;
+}
+.primary[aria-busy="true"],
+.sendButton[aria-busy="true"] {
+  position: relative;
+}
+.primary[aria-busy="true"]:before,
+.sendButton[aria-busy="true"]:before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: turn 0.75s linear infinite;
+}
+.sendButton[aria-busy="true"] svg {
+  display: none;
+}
+.wave {
+  display: inline-flex;
+  gap: 3px;
+  margin-inline: 5px;
+  vertical-align: middle;
+}
+.wave i {
+  width: 4px;
+  height: 4px;
+  background: currentColor;
+  border-radius: 50%;
+  animation: dotLift 850ms ease-in-out infinite;
+}
+.wave i:nth-child(2) {
+  animation-delay: 90ms;
+}
+.wave i:nth-child(3) {
+  animation-delay: 180ms;
+}
+.skeleton {
+  width: min(355px, 75vw);
+  padding: 6px 12px;
+  display: grid;
+  gap: 12px;
+}
+.skeleton span {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.skeleton i,
+.skeleton b {
+  height: 28px;
+  background: #83a69c25;
+  border-radius: 8px;
+}
+.skeleton i {
+  width: 28px;
+}
+.skeleton b {
+  height: 12px;
+  width: 65%;
+  position: relative;
+  overflow: hidden;
+}
+.skeleton span:nth-child(2) b {
+  width: 48%;
+}
+.skeleton b:after {
+  content: "";
+  position: absolute;
+  inset: 0 65% 0 0;
+  background: linear-gradient(90deg, transparent, #88c9be44, transparent);
+  animation: glint 1.2s ease-in-out infinite;
+}
+.meter {
+  display: block;
+  width: 90px;
+  height: 4px;
+  border-radius: 5px;
+  background: #84aca855;
+  overflow: hidden;
+}
+.meter i {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  transform-origin: left;
+  transition: transform 160ms linear;
+}
+.progressText {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+html[data-still] *,
+html[data-still] *::after,
+html[data-still] *::before,
+html[data-still] dialog::backdrop,
+html[data-reduce="yes"] dialog::backdrop {
+  animation: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  dialog::backdrop {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  button:active,
+  button:hover svg,
+  .attachment a:active,
+  .remember input:active {
+    scale: 1 !important;
+  }
+}
+:is([data-still], [data-reduce="yes"])
+  :is(
+    button:active,
+    button:hover svg,
+    .remember input:active,
+    .attachment a:active
+  ) {
+  scale: 1 !important;
+}
+
+.stretchBody {
+  display: flow-root;
+  min-width: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-still], [data-reduce="yes"]) .stretchBody {
+    transition: transform 210ms var(--ease-out);
+  }
+  html:not([data-still], [data-reduce="yes"]) .stretchBody[data-edge] {
+    transform: scaleY(var(--edge-scale));
+    transition-duration: 105ms;
+  }
+}

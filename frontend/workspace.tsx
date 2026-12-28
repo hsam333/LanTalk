@@ -1,0 +1,1770 @@
+import { useChannelActions } from "./channels";
+import { Form, Segments, useConfirm, Modal, Toast } from "./ui";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Pin,
+  SmilePlus,
+  AtSign,
+  MessagesSquare,
+  MessageSquare,
+  Hash,
+  LockKeyhole,
+  Plus,
+  Users,
+  Send,
+  ChevronDown,
+  PanelLeftClose,
+  PanelLeftOpen,
+  X,
+  Check,
+  ArrowDown,
+  MessageCircle,
+  Pencil,
+  Trash2,
+  ArrowRight,
+  RefreshCw,
+  Search,
+} from "lucide-react";
+import {
+  request,
+  usersOnline,
+  history,
+  generation,
+  reconnect,
+  Failure,
+  type Post,
+  type Channel,
+  type History,
+} from "./transport";
+import { FileBrowserModal } from "./fileBrowser";
+import "./workspace.css";
+import { flushSync } from "react-dom";
+import {
+  motionEnabled,
+  useArrival,
+  clearArrival,
+  useFrame,
+  Skeleton,
+} from "./motion";
+import { Profiles, Photo, Person } from "./profiles";
+import { Sidebar } from "./sidebar";
+import { CopyButton } from "./phase4";
+import { desktop } from "./transport";
+import { fields } from "./password";
+import { Preferences, SettingsPanel, Status, usePrefs, pref } from "./settings";
+import { Reminders } from "./calendar";
+import { openPopup } from "./popup";
+import { MessageText, notify } from "./phase4";
+import "./phase4.css";
+import { useMention, useAttachments, Attachments, Typing } from "./extras";
+
+type User = {
+  address: string;
+  fingerprint: string;
+  Id: string;
+  DisplayName: string;
+  Role: string;
+};
+type Mode = "" | "설정" | "채널 만들기" | "채널 찾기";
+const time = (t: number) =>
+  new Date(t).toLocaleTimeString("ko-KR", {
+    hour12: pref("clock") === "12",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+const day = (t: number) =>
+  new Date(t).toLocaleDateString("ko-KR", {
+    month: "long",
+    day: "numeric",
+    weekday: "short",
+  });
+const Icon = ({ ch }: { ch: Channel }) =>
+  ch.type === "D" ? (
+    <MessageSquare />
+  ) : ch.type === "P" ? (
+    <LockKeyhole />
+  ) : (
+    <Hash />
+  );
+function Composer({
+  me,
+  editLast,
+  cid,
+  label,
+  send,
+  disabled,
+  wideArea,
+}: {
+  me: string;
+  editLast: () => void;
+  cid: string;
+  label: string;
+  send: (body: string, key: string, file_ids: string[]) => Promise<void>;
+  disabled: boolean;
+  wideArea?: React.RefObject<HTMLElement | null>;
+}) {
+  const [text, set] = useState(""),
+    [busy, wait] = useState(false),
+    [retry, failed] = useState(false);
+  const key = useRef(""),
+    area = useRef<HTMLTextAreaElement>(null);
+  const frame = useFrame();
+  const lastSignal = useRef(0);
+  const sizing = useRef({ y: 0, height: 0 });
+  function changed() {
+    key.current = "";
+    failed(false);
+  }
+  const files = useAttachments(
+    cid,
+    changed,
+    busy || disabled,
+    undefined,
+    wideArea,
+  );
+  const mention = useMention(me, cid, text, (value, at) => {
+    changed();
+    set(value);
+    frame(() => {
+      area.current?.focus();
+      area.current?.setSelectionRange(at, at);
+    });
+  });
+  const blocked =
+    (!text.trim() && !files.files.length) || busy || disabled || files.loading;
+  async function submit() {
+    if (blocked) return;
+    if (!key.current) key.current = crypto.randomUUID();
+    wait(true);
+    try {
+      await send(
+        text,
+        key.current,
+        files.files.map((f) => f.id),
+      );
+      files.clear();
+      mention.update(-1);
+      set("");
+      key.current = "";
+      failed(false);
+    } catch {
+      failed(true);
+    } finally {
+      wait(false);
+      frame(() => area.current?.focus());
+    }
+  }
+  return (
+    <div className="composer">
+      {(busy || retry) && (
+        <section
+          className={"outgoing" + (retry ? " failed" : "")}
+          role="status"
+        >
+          <span>{text || files.files[0]?.name}</span>
+          <small>
+            {retry ? "전송 실패" : "전송 중"}
+            {files.files.length > 0 && " · 첨부 " + files.files.length + "개"}
+          </small>
+        </section>
+      )}
+      <div
+        ref={files.box}
+        className={"composeBox" + (files.drag ? " dropping" : "")}
+      >
+        <span
+          className="resizeHandle"
+          title="높이 조절 · 두 번 클릭하여 초기화"
+          onPointerDown={(e) => {
+            if (e.button !== 0 || !area.current) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            sizing.current = {
+              y: e.clientY,
+              height: area.current.offsetHeight,
+            };
+          }}
+          onPointerMove={(e) => {
+            if (
+              !area.current ||
+              !e.currentTarget.hasPointerCapture(e.pointerId)
+            )
+              return;
+            const { height, y } = sizing.current;
+            area.current.style.height =
+              Math.max(
+                36,
+                Math.min(innerHeight * 0.35, height + y - e.clientY),
+              ) + "px";
+          }}
+          onDoubleClick={() => {
+            if (area.current) area.current.style.height = "";
+          }}
+        />
+        {files.chips}
+        {mention.menu}
+        <textarea
+          ref={area}
+          rows={2}
+          aria-label={label}
+          placeholder={label}
+          value={busy ? "" : text}
+          disabled={busy || disabled}
+          onPaste={(e) => {
+            if (e.clipboardData.files.length) {
+              e.preventDefault();
+              void files.add(Array.from(e.clipboardData.files));
+            }
+          }}
+          onBlur={() => mention.update(-1)}
+          onChange={(e) => {
+            changed();
+            mention.update(e.target.selectionStart);
+            if (
+              e.target.value.trim() &&
+              Date.now() - lastSignal.current > 2000
+            ) {
+              lastSignal.current = Date.now();
+              void request("channels/" + cid + "/typing", "POST", {}).catch(
+                () => {},
+              );
+            }
+            set(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+            if (e.key === "ArrowUp" && !text && !files.files.length) {
+              e.preventDefault();
+              editLast();
+              return;
+            }
+            if (!e.shiftKey && mention.handle(e.key)) {
+              e.preventDefault();
+              return;
+            }
+            if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key))
+              mention.update(-1);
+            if (
+              e.key === "Enter" &&
+              !e.shiftKey &&
+              (pref("enter") === "enter" || e.ctrlKey) &&
+              !e.nativeEvent.isComposing &&
+              e.keyCode !== 229
+            ) {
+              e.preventDefault();
+              void submit();
+            }
+          }}
+        />
+        <div>
+          {files.picker}
+          <small>
+            {retry
+              ? "전송 실패 · 다시 시도하세요"
+              : pref("enter") === "ctrl"
+                ? "Ctrl + Enter 전송"
+                : "Shift + Enter 줄바꿈"}
+          </small>
+          <button
+            className="solid sendButton"
+            disabled={blocked}
+            aria-busy={busy}
+            onClick={submit}
+          >
+            {retry ? <RefreshCw /> : <Send />}
+            {retry ? "재전송" : "전송"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+export function Workspace({
+  user,
+  popout,
+  changePassword,
+  exit,
+}: {
+  user: User;
+  popout: string;
+  changePassword: (data: object) => Promise<void>;
+  exit: (logout: boolean) => Promise<void>;
+}) {
+  usePrefs();
+  const [note, say] = useState({ text: "", key: 0 });
+  const [filesOpen, showFiles] = useState(false);
+  function openTool(mode: "wiki" | "calendar") {
+    if (desktop)
+      void (
+        mode === "wiki"
+          ? desktop.OpenWikiWindow()
+          : desktop.OpenCalendarWindow()
+      ).catch(report);
+    else
+      openPopup(
+        mode,
+        mode === "wiki" ? 1140 : 980,
+        mode === "wiki" ? 760 : 680,
+        () =>
+          say({
+            text: "팝업이 차단되어 새 탭으로 엽니다.",
+            key: Date.now(),
+          }),
+      );
+  }
+  const frame = useFrame();
+  const [editing, edit] = useState(""),
+    [draft, write] = useState("");
+  function start(p: Post | undefined, inThread: boolean) {
+    if (!p) return;
+    edit(p.id + inThread);
+    write(p.message);
+  }
+  const previous = useRef<Channel[] | null>(null);
+  const [display, rename] = useState(user.DisplayName),
+    [online, status] = useState(usersOnline);
+  useEffect(() => {
+    function sync() {
+      status(usersOnline());
+    }
+    window.addEventListener("lm-status", sync);
+    return () => window.removeEventListener("lm-status", sync);
+  }, []);
+  const [panel, open] = useState(""),
+    [term, search] = useState(""),
+    [matches, results] = useState<Post[]>([]),
+    [picker, emoji] = useState("");
+  const [serverChannels, setChannels] = useState<Channel[]>([]);
+  const [flags, setFlags] = useState<Record<string, Partial<Channel>>>({});
+  const syncToken = useRef(0);
+  const channels = React.useMemo(() => {
+    if (!Object.keys(flags).length) return serverChannels;
+    return serverChannels
+      .map((c) => ({ ...c, ...flags[c.id + ":" + c.joined_seq] }))
+      .sort((a, b) => b.is_pinned - a.is_pinned);
+  }, [serverChannels, flags]);
+  async function toggle(c: Channel, kind: "pin" | "mute") {
+    const key = c.id + ":" + c.joined_seq;
+    if (flags[key]) return;
+    const patch =
+      kind === "pin"
+        ? { is_pinned: Number(!c.is_pinned) }
+        : { is_muted: Number(!c.is_muted) };
+    setFlags((v) => ({ ...v, [key]: patch }));
+    try {
+      await request(
+        "channels/" + c.id + "/" + kind,
+        "PATCH",
+        kind === "pin" ? { pinned: !c.is_pinned } : { muted: !c.is_muted },
+      );
+      syncToken.current++;
+      setChannels((rows) =>
+        rows
+          .map((row) =>
+            row.id + ":" + row.joined_seq === key ? { ...row, ...patch } : row,
+          )
+          .sort((a, b) => b.is_pinned - a.is_pinned),
+      );
+    } catch (e) {
+      report(e);
+    } finally {
+      setFlags((v) => {
+        const next = { ...v };
+        delete next[key];
+        return next;
+      });
+      pending.current = true;
+    }
+  }
+  const [visibility, scope] = useState("O"),
+    [mode, popup] = useState<Mode>(""),
+    [filter, query] = useState("");
+  const [id, select] = useState(popout),
+    [hist, setHist] = useState<History>(),
+    [root, thread] = useState(""),
+    [err, error] = useState(""),
+    [offline, down] = useState(false),
+    [side, menu] = useState(false);
+  const [busy, wait] = useState(false),
+    [bottom, pinned] = useState(true),
+    [loading, load] = useState(true);
+  const current = useRef(popout),
+    cache = useRef<History | undefined>(undefined),
+    pending = useRef(true),
+    timeline = useRef<HTMLDivElement>(null),
+    threadList = useRef<HTMLDivElement>(null),
+    chatBody = useRef<HTMLDivElement>(null),
+    threadBody = useRef<HTMLDivElement>(null);
+  const [collapsed, collapse] = useState(
+    () => localStorage.getItem("sidebarCollapsed") === "yes",
+  );
+  const [quick, filterList] = useState(""),
+    [finding, find] = useState(false);
+  function closeFinder() {
+    find(false);
+    filterList("");
+  }
+  const quickInput = useRef<HTMLInputElement>(null);
+  const { ask, dialog } = useConfirm();
+  const actionsPanel = useChannelActions(
+    channels,
+    user,
+    online,
+    () => {
+      pending.current = true;
+    },
+    report,
+    toggle,
+  );
+  function openFinder() {
+    find(true);
+    frame(() => {
+      quickInput.current?.focus({ preventScroll: true });
+      quickInput.current?.select();
+    });
+  }
+  function toggleSidebar(value: boolean) {
+    collapse(value);
+    localStorage.setItem("sidebarCollapsed", value ? "yes" : "no");
+  }
+  const active = channels.find((c) => c.id === id && c.joined_seq !== null);
+  useEffect(() => {
+    function keys(e: KeyboardEvent) {
+      if (e.isComposing || e.defaultPrevented) return;
+      const modals = document.querySelectorAll("dialog[open]");
+      if (e.key === "Escape") {
+        if (document.querySelector(".confirmDialog[open],.lightbox[open]"))
+          return;
+        if (picker) {
+          e.preventDefault();
+          emoji("");
+          return;
+        }
+        if (!modals.length && finding) {
+          e.preventDefault();
+          closeFinder();
+          return;
+        }
+        if (!modals.length && side) {
+          e.preventDefault();
+          menu(false);
+        }
+        return;
+      }
+      if (!e.ctrlKey || e.altKey || !["f", "k"].includes(e.key.toLowerCase()))
+        return;
+      if (e.key.toLowerCase() === "k") {
+        if (popout) return;
+        e.preventDefault();
+        if (modals.length) return;
+        toggleSidebar(false);
+        menu(matchMedia("(max-width:730px)").matches);
+        openFinder();
+        return;
+      }
+      e.preventDefault();
+      if (
+        !active ||
+        document.querySelector("dialog[open]:not(.conversationModal)")
+      )
+        return;
+      if (panel === "검색") {
+        const input = document.querySelector<HTMLInputElement>(".find");
+        input?.focus();
+        input?.select();
+        return;
+      }
+      menu(false);
+      showThread("");
+      open("검색");
+    }
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  }, [active, panel, picker, side, popout, finding]);
+  useEffect(() => {
+    if (popout && active) document.title = active.name + " · 랜톡";
+  }, [popout, active?.name]);
+  const posts =
+    hist?.id === id && active && hist.joined === active.joined_seq
+      ? hist.posts
+      : [];
+  const roots = posts;
+  const [replies, setReplies] = useState<Post[]>([]);
+  const [patch, setPatch] = useState<{
+    id: string;
+    values: Partial<Post>;
+    emoji?: string;
+  }>();
+  const [threadLoading, loadingThread] = useState(false);
+  const openRoot = useRef("");
+  useArrival(
+    timeline,
+    roots,
+    !!hist?.live && !offline,
+    id + ":" + active?.joined_seq,
+  );
+  useArrival(threadList, replies, !threadLoading && !offline, root);
+  const [scopeSearch, scopeTo] = useState("current");
+  const [focusPost, highlight] = useState("");
+  const [jumpTo, jump] = useState<Post>();
+  const pageLock = useRef(false),
+    anchor = useRef<{ height: number; top: number; id: string } | undefined>(
+      undefined,
+    );
+  const parent = roots.find((p) => p.id === root);
+  useEffect(() => {
+    let stale = false;
+    if (root && parent)
+      request("posts/" + root + "/thread")
+        .then((rows: Post[]) => {
+          if (!stale) {
+            setReplies(rows.slice(1));
+            loadingThread(false);
+          }
+        })
+        .catch((e) => {
+          if (!stale) {
+            loadingThread(false);
+            report(e);
+          }
+        });
+    return () => {
+      stale = true;
+    };
+  }, [root, hist]);
+  async function more(newer = false) {
+    const prev = cache.current,
+      el = timeline.current;
+    if (
+      !prev ||
+      !el ||
+      pageLock.current ||
+      !(newer ? prev.has_newer : prev.has_more)
+    )
+      return;
+    pageLock.current = true;
+    try {
+      const seq = (newer ? prev.posts.at(-1) : prev.posts[0])!.created_seq;
+      const page = await request(
+        "channels/" +
+          prev.id +
+          "/posts?limit=50&" +
+          (newer ? "after_seq" : "before_seq") +
+          "=" +
+          seq,
+      );
+      if (cache.current !== prev || page.joined_seq !== prev.joined) return;
+      if (!newer)
+        anchor.current = {
+          id: prev.id,
+          height: el.scrollHeight,
+          top: el.scrollTop,
+        };
+      const next = {
+        ...prev,
+        live: false,
+        posts: newer
+          ? [...prev.posts, ...page.posts]
+          : [...page.posts, ...prev.posts],
+        ...(newer
+          ? { has_newer: page.has_newer }
+          : { has_more: page.has_more }),
+      };
+      cache.current = next;
+      setHist(next);
+    } catch (e) {
+      report(e);
+    } finally {
+      pageLock.current = false;
+    }
+  }
+  async function locate(p: Post) {
+    const target = channels.find(
+      (c) => c.id === p.channel_id && c.joined_seq !== null,
+    );
+    if (!target) return;
+    if (
+      target.id === id &&
+      roots.some((row) => row.id === (p.root_id || p.id))
+    ) {
+      showThread(p.root_id || "");
+      pinned(false);
+      jump(p);
+      return;
+    }
+    try {
+      const page = await request(
+        "channels/" + target.id + "/posts?limit=50&around_seq=" + p.created_seq,
+      );
+      if (page.joined_seq !== target.joined_seq) return;
+      choose(target.id);
+      showThread(p.root_id || "");
+      pinned(false);
+      const data = {
+        id: target.id,
+        joined: page.joined_seq,
+        cursor: page.latest_seq,
+        mentions: target.mentions,
+        posts: page.posts,
+        has_more: page.has_more,
+        has_newer: page.has_newer,
+      };
+      cache.current = data;
+      setHist(data);
+      jump(p);
+    } catch (e) {
+      report(e);
+    }
+  }
+  useLayoutEffect(() => {
+    if (!jumpTo || jumpTo.channel_id !== id) return;
+    const rootEl = timeline.current?.querySelector<HTMLElement>(
+      '[data-post="' + (jumpTo.root_id || jumpTo.id) + '"]',
+    );
+    rootEl?.scrollIntoView({ block: "center" });
+    const item = jumpTo.root_id
+      ? threadList.current?.querySelector<HTMLElement>(
+          '[data-post="' + jumpTo.id + '"]',
+        )
+      : rootEl;
+    if (item) {
+      item.scrollIntoView({ block: "center" });
+      item.focus({ preventScroll: true });
+      highlight(jumpTo.id);
+      jump(undefined);
+    }
+  }, [hist, replies, jumpTo, id]);
+  useEffect(() => {
+    if (focusPost) {
+      const timer = setTimeout(() => highlight(""), 1500);
+      return () => clearTimeout(timer);
+    }
+  }, [focusPost]);
+  const last = roots.filter((p) => !p.delete_at && !p.post_type).at(-1);
+  const firstUnread = roots.find(
+    (p) =>
+      !p.post_type &&
+      !p.delete_at &&
+      p.user_id !== user.Id &&
+      p.created_seq > (active?.last_read_root_seq || 0),
+  );
+  function closePanel() {
+    edit("");
+    write("");
+    open("");
+    search("");
+    results([]);
+    emoji("");
+  }
+  function showThread(key: string) {
+    closePanel();
+    jump(undefined);
+    setReplies([]);
+    openRoot.current = key;
+    loadingThread(!!key);
+    thread(key);
+  }
+  const searchRevision =
+    scopeSearch === "all" && panel === "검색"
+      ? channels
+          .filter((c) => c.joined_seq !== null)
+          .map((c) => c.id + ":" + c.joined_seq + ":" + c.latest_seq)
+          .join(",")
+      : "";
+  useEffect(() => {
+    results([]);
+    if (!panel || !id || (panel === "검색" && !term.trim())) return;
+    let cancelled = false;
+    const timeout = setTimeout(
+      () => {
+        request(
+          panel === "검색"
+            ? "search?" +
+                (scopeSearch === "current" ? "channel_id=" + id + "&" : "") +
+                "q=" +
+                encodeURIComponent(term.trim())
+            : "channels/" + id + (panel === "멘션" ? "/mentions" : "/pins"),
+        )
+          .then((items: Post[]) => {
+            if (!cancelled) results(items);
+          })
+          .catch((e) => {
+            if (!cancelled) report(e);
+          });
+      },
+      panel === "검색" ? 180 : 0,
+    );
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+    };
+  }, [id, panel, term, hist, scopeSearch, searchRevision]);
+  function choose(next: string) {
+    if (current.current !== next) {
+      current.current = next;
+      cache.current = undefined;
+      select(next);
+      setHist(undefined);
+      showThread("");
+      pinned(true);
+    }
+    pending.current = true;
+    popup("");
+    menu(false);
+    error("");
+  }
+  function report(e: unknown) {
+    error(e instanceof Error ? e.message : String(e));
+  }
+  useEffect(() => {
+    let running = false,
+      ended = false,
+      version = -1,
+      retries = 0,
+      timer = 0;
+    const refresh = async () => {
+      running = true;
+      let delay = desktopDelay();
+      try {
+        const g = await generation();
+        if (ended) return;
+        if (g < 0) {
+          down(true);
+          await reconnect();
+          if (ended) return;
+          version = -1;
+          pending.current = true;
+        }
+
+        if (pending.current || g !== version) {
+          pending.current = false;
+          const token = syncToken.current,
+            selected = current.current;
+          const chans: Channel[] = await request("channels");
+          if (ended) return;
+          if (token !== syncToken.current || selected !== current.current) {
+            pending.current = true;
+            return;
+          }
+          if (previous.current && !popout)
+            notify(previous.current, chans, selected);
+          previous.current = chans;
+          setChannels(chans);
+          let ch = chans.find(
+            (c) => c.id === current.current && c.joined_seq !== null,
+          );
+          if (!ch && popout) {
+            cache.current = undefined;
+            setHist(undefined);
+            showThread("");
+            popup("");
+          } else if (!ch) {
+            ch = chans.find((c) => c.joined_seq !== null);
+            if (ch || current.current) choose(ch?.id || "");
+          }
+          if (ch) {
+            const key = ch.id;
+            if (cache.current && cache.current.joined !== ch.joined_seq) {
+              cache.current = undefined;
+              setHist(undefined);
+              showThread("");
+              popup("");
+            }
+            const base = cache.current;
+            const data = await history(ch, base);
+            if (data !== base && version < 0) data.live = false;
+            if (cache.current !== base) pending.current = true;
+            if (!ended && current.current === key && cache.current === base) {
+              cache.current = data;
+              setHist(data);
+            }
+          }
+          version = g;
+
+          load(false);
+        }
+        down(false);
+        retries = 0;
+      } catch (e) {
+        if (ended) return;
+        pending.current = true;
+        if (e instanceof Failure && e.status === 401) {
+          ended = true;
+          void exit(false);
+          return;
+        }
+        if (e instanceof Failure && e.status === 403) {
+          cache.current = undefined;
+          setHist(undefined);
+          showThread("");
+          if (!popout) choose("");
+        } else {
+          down(true);
+          delay =
+            Math.min(15000, 500 * 2 ** Math.min(retries++, 5)) +
+            Math.random() * 400;
+        }
+      } finally {
+        running = false;
+        if (!ended) timer = window.setTimeout(refresh, delay);
+      }
+    };
+    function desktopDelay() {
+      return (window as any).go ? 250 : 120;
+    }
+    function wake() {
+      pending.current = true;
+      if (!running && !ended) {
+        clearTimeout(timer);
+        retries = 0;
+        void refresh();
+      }
+    }
+    window.addEventListener("online", wake);
+    window.addEventListener("lm-retry", wake);
+    void refresh();
+    return () => {
+      ended = true;
+      clearTimeout(timer);
+      window.removeEventListener("online", wake);
+      window.removeEventListener("lm-retry", wake);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const saved = anchor.current;
+    anchor.current = undefined;
+    if (timeline.current && saved?.id === id) {
+      timeline.current.scrollTop =
+        saved.top + timeline.current.scrollHeight - saved.height;
+      return;
+    }
+    if (timeline.current && bottom && !hist?.has_newer)
+      timeline.current.scrollTop = timeline.current.scrollHeight;
+  }, [hist, bottom]);
+  useLayoutEffect(() => {
+    if (threadList.current && !jumpTo && !focusPost)
+      threadList.current.scrollTop = threadList.current.scrollHeight;
+  }, [root, replies]);
+  useEffect(() => {
+    const mark = () => {
+      if (
+        active &&
+        bottom &&
+        !hist?.has_newer &&
+        last &&
+        last.created_seq > active.last_read_root_seq &&
+        document.visibilityState === "visible" &&
+        document.hasFocus() &&
+        !offline
+      ) {
+        void request("channels/" + id + "/read", "POST", {
+          seq: last.created_seq,
+        })
+          .then(() => {
+            pending.current = true;
+          })
+          .catch(report);
+      }
+    };
+    mark();
+    window.addEventListener("focus", mark);
+    return () => window.removeEventListener("focus", mark);
+  }, [id, last?.created_seq, active?.last_read_root_seq, bottom, offline]);
+  async function task(fn: () => Promise<void>) {
+    if (busy) return;
+    wait(true);
+    error("");
+    try {
+      await fn();
+      pending.current = true;
+    } catch (e) {
+      report(e);
+    } finally {
+      wait(false);
+    }
+  }
+  function show(m: Mode) {
+    query("");
+    popup(m);
+    error("");
+    if (m === "채널 찾기") pending.current = true;
+    if (m === "채널 만들기") scope("O");
+  }
+  function navigate(path: string, data: object) {
+    return task(async () => {
+      const res = await request(path, "POST", data);
+      choose(res.id);
+    });
+  }
+  function compose(parentId = "") {
+    return async (
+      message: string,
+      client_request_id: string,
+      file_ids: string[],
+    ) => {
+      if (!active || current.current !== active.id) throw Error("채널 전환 중");
+      try {
+        const ack: Post = await request(
+          "channels/" + active.id + "/posts",
+          "POST",
+          {
+            message,
+            client_request_id,
+            file_ids,
+            root_id: parentId,
+          },
+        );
+        pending.current = true;
+        // Keep the event cursor unchanged. Replay merges this ACK by server ID.
+        const saved = cache.current;
+        if (
+          saved?.id === active.id &&
+          saved.joined === active.joined_seq &&
+          current.current === active.id
+        ) {
+          if (
+            !parentId &&
+            !saved.has_newer &&
+            !saved.posts.some((p) => p.id === ack.id)
+          ) {
+            const next = { ...saved, posts: [...saved.posts, ack], live: true };
+            cache.current = next;
+            setHist(next);
+          } else if (parentId && openRoot.current === parentId) {
+            setReplies((rows) =>
+              rows.some((p) => p.id === ack.id) ? rows : [...rows, ack],
+            );
+          }
+        }
+        if (!parentId && active.id === current.current) {
+          if (cache.current?.has_newer) cache.current = undefined;
+          pinned(true);
+        }
+        error("");
+      } catch (e) {
+        report(e);
+        throw e;
+      }
+    };
+  }
+  async function decorate(p: Post, emoji?: string) {
+    if (busy || patch) return;
+    const own = (r: Post["reactions"][number]) =>
+      r.user === user.Id && r.emoji === emoji;
+    const remove = emoji ? p.reactions.some(own) : !!p.is_pinned;
+    const values = emoji
+      ? {
+          reactions: remove
+            ? p.reactions.filter((r) => !own(r))
+            : [...p.reactions, { user: user.Id, emoji }],
+        }
+      : { is_pinned: Number(!remove) };
+    setPatch({ id: p.id, values, emoji });
+    try {
+      const ack: Post = await request(
+        "posts/" + p.id + (emoji ? "/reactions" : "/pin"),
+        remove ? "DELETE" : "POST",
+        emoji ? { emoji } : {},
+      );
+      const merge = (rows: Post[]) =>
+        rows.map((row) =>
+          row.id === p.id && !row.delete_at
+            ? {
+                ...row,
+                ...(emoji
+                  ? { reactions: ack.reactions }
+                  : { is_pinned: ack.is_pinned }),
+              }
+            : row,
+        );
+      const saved = cache.current;
+      if (saved?.id === p.channel_id && saved.joined === active?.joined_seq) {
+        const next = { ...saved, posts: merge(saved.posts) };
+        cache.current = next;
+        setHist(next);
+        setReplies(merge);
+      }
+      results(merge);
+    } catch (e) {
+      report(e);
+    } finally {
+      setPatch(undefined);
+      pending.current = true;
+    }
+  }
+  function message(p: Post, inThread = false) {
+    if (patch?.id === p.id && !p.delete_at) p = { ...p, ...patch.values };
+    if (p.post_type === "system")
+      return (
+        <div className="systemPost" key={p.id}>
+          <span>{p.message}</span>
+        </div>
+      );
+    const count = inThread ? 0 : p.reply_count;
+    const mine = p.user_id === user.Id;
+    const react = (value: string) => {
+      emoji("");
+      void decorate(p, value);
+    };
+    const modify = (remove: boolean) => {
+      const value = draft;
+      if (!remove && !value.trim()) return;
+      const apply = () =>
+        void task(async () => {
+          await request(
+            "posts/" + p.id,
+            remove ? "DELETE" : "PATCH",
+            remove ? undefined : { message: value },
+          );
+          edit("");
+          write("");
+        });
+      if (remove)
+        ask({
+          title: "메시지 삭제",
+          detail: "이 메시지를 삭제할까요?",
+          action: apply,
+        });
+      else apply();
+    };
+    return (
+      <div
+        key={p.id}
+        tabIndex={-1}
+        data-post={p.id}
+        className={"post" + (focusPost === p.id ? " highlighted" : "")}
+      >
+        <Person id={p.user_id}>
+          <Photo id={p.user_id} name={p.display_name} />
+        </Person>
+        <div className="body">
+          <Person id={p.user_id}>
+            <b>{p.display_name}</b>
+          </Person>{" "}
+          <time>
+            {time(p.created_at)}
+            {p.edit_at && !p.delete_at ? " · 수정됨" : ""}
+          </time>
+          {!p.delete_at && mine && editing === p.id + inThread ? (
+            <div className="inlineEdit">
+              <textarea
+                aria-label="메시지 수정"
+                autoFocus
+                value={draft}
+                onChange={(e) => write(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    edit("");
+                  }
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    modify(false);
+                  }
+                }}
+              />
+              <button onClick={() => edit("")}>취소</button>
+              <button
+                disabled={busy || !draft.trim()}
+                className="solid"
+                onClick={() => modify(false)}
+              >
+                저장
+              </button>
+            </div>
+          ) : (
+            <div className={p.delete_at ? "deleted" : "text"}>
+              {p.delete_at ? (
+                "삭제된 메시지입니다."
+              ) : (
+                <MessageText
+                  text={
+                    p.message ||
+                    (!p.files.length ? "첨부파일이 삭제되었습니다." : "")
+                  }
+                />
+              )}
+            </div>
+          )}
+          {!p.delete_at && (
+            <>
+              <Attachments files={p.files} />{" "}
+              <section className="chips">
+                {!!p.is_pinned && (
+                  <small>
+                    <Pin /> 고정됨
+                  </small>
+                )}
+                {!!p.mentioned && (
+                  <button
+                    onClick={() =>
+                      task(async () => {
+                        await request("mentions/read", "POST", {
+                          post_ids: [p.id],
+                        });
+                      })
+                    }
+                  >
+                    @ 멘션 읽음 처리
+                  </button>
+                )}
+                {[...new Set(p.reactions.map((r) => r.emoji))].map((value) => (
+                  <button
+                    key={value}
+                    data-reacting={
+                      patch?.id === p.id && patch.emoji === value
+                        ? "yes"
+                        : undefined
+                    }
+                    aria-pressed={p.reactions.some(
+                      (r) => r.user === user.Id && r.emoji === value,
+                    )}
+                    onClick={() => react(value)}
+                  >
+                    {value}{" "}
+                    {p.reactions.filter((r) => r.emoji === value).length}
+                  </button>
+                ))}
+              </section>
+              {picker === p.id + inThread && (
+                <section className="chips">
+                  {["👍", "❤️", "✅", "👏", "😂", "👀"].map((v) => (
+                    <button key={v} onClick={() => react(v)}>
+                      {v}
+                    </button>
+                  ))}
+                </section>
+              )}
+            </>
+          )}
+          {count > 0 && (
+            <button onClick={() => showThread(p.id)} className="replies">
+              <MessageCircle />
+              답글 {count}개
+            </button>
+          )}
+        </div>
+        {!p.delete_at && (
+          <div className="tools">
+            {p.message && <CopyButton text={p.message} />}
+            <button
+              aria-label="반응"
+              onClick={() =>
+                emoji(picker === p.id + inThread ? "" : p.id + inThread)
+              }
+            >
+              <SmilePlus />
+            </button>
+            <button
+              aria-label={p.is_pinned ? "고정 해제" : "고정"}
+              data-reacting={
+                patch?.id === p.id && !patch.emoji ? "yes" : undefined
+              }
+              aria-pressed={!!p.is_pinned}
+              disabled={!!patch}
+              onClick={() => void decorate(p)}
+            >
+              <Pin />
+            </button>
+            {!inThread && (
+              <button aria-label="답글 달기" onClick={() => showThread(p.id)}>
+                <MessageCircle />
+              </button>
+            )}
+            {mine && (
+              <>
+                <button aria-label="수정" onClick={() => start(p, inThread)}>
+                  <Pencil />
+                </button>
+                <button aria-label="삭제" onClick={() => modify(true)}>
+                  <Trash2 />
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+  const choices = channels.filter((c) => c.joined_seq === null);
+  function openConversation(next: string) {
+    closeFinder();
+    const previous = timeline.current;
+    if (
+      !previous ||
+      id === next ||
+      !motionEnabled() ||
+      !document.startViewTransition
+    )
+      return choose(next);
+    const transition = document.startViewTransition(() => {
+      if (previous.isConnected) flushSync(() => choose(next));
+    });
+    void transition.ready.catch(() => {});
+  }
+  return (
+    <div className="workspace">
+      {!popout && <Reminders key={user.Id} channels={channels} />}
+      <Profiles
+        me={user.Id}
+        status={online}
+        rename={rename}
+        dm={(uid) => {
+          actionsPanel.close();
+          showThread("");
+          popup("");
+          if (!popout) void navigate("channels/dm", { user_id: uid });
+          else {
+            const win = !desktop
+              ? window.open(
+                  "about:blank",
+                  "_blank",
+                  "popup,width=460,height=680",
+                )
+              : null;
+            void request("channels/dm", "POST", { user_id: uid })
+              .then(({ id }) => {
+                if (desktop)
+                  return desktop.OpenChannelWindow(id, "다이렉트 메시지");
+                if (win) win.location.href = "/?popout=1&channel=" + id;
+              })
+              .catch(report);
+          }
+        }}
+      >
+        {!popout && (
+          <nav
+            className={(side ? "open " : "") + (collapsed ? "collapsed" : "")}
+          >
+            <div className="brand">
+              <div>
+                <img src="/favicon.svg" width={22} height={22} alt="" />
+                <strong>랜톡</strong>
+                <button
+                  className="mobile"
+                  aria-label="목록 닫기"
+                  onClick={() => menu(false)}
+                >
+                  <X />
+                </button>
+              </div>
+              <div className="brandTools">
+                <button
+                  className="calendarEntry"
+                  onClick={() => openTool("calendar")}
+                >
+                  📅 일정
+                </button>
+                <button className="wikiEntry" onClick={() => openTool("wiki")}>
+                  📘 위키
+                </button>
+                <button
+                  className="filesEntry"
+                  title="통합 파일 탐색기"
+                  aria-label="파일 탐색기"
+                  onClick={() => showFiles(true)}
+                >
+                  📁 파일
+                </button>
+              </div>
+            </div>
+            <Sidebar
+              channels={channels}
+              selected={id}
+              online={online}
+              quick={quick}
+              finding={finding}
+              toggleFinder={() => (finding ? closeFinder() : openFinder())}
+              finder={
+                <input
+                  className="quick"
+                  ref={quickInput}
+                  aria-label="채널 및 대화 필터"
+                  placeholder="사용자 · 채널 찾기"
+                  tabIndex={finding ? 0 : -1}
+                  value={quick}
+                  onChange={(e) => filterList(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      closeFinder();
+                    }
+                  }}
+                />
+              }
+              open={openConversation}
+              start={(uid) => {
+                closeFinder();
+                void navigate("channels/dm", { user_id: uid });
+              }}
+              browse={show}
+              menu={actionsPanel.show}
+              toggle={toggle}
+              refresh={() => {
+                pending.current = true;
+              }}
+              report={report}
+            />
+            <div className="identity">
+              <div className="self">
+                <Photo id={user.Id} name={display} />
+                <b>{display}</b>
+              </div>
+              <Status
+                state={online[user.Id]}
+                offline={offline}
+                report={report}
+              />
+              <Preferences
+                open={() => show("설정")}
+                logout={() => void exit(true)}
+              />
+            </div>
+          </nav>
+        )}
+        <div className="stage">
+          <header>
+            {!popout && (
+              <button
+                aria-label="채널 목록"
+                title="채널 목록 접기 / 펼치기"
+                onClick={() => {
+                  if (matchMedia("(max-width:730px)").matches) menu(!side);
+                  else toggleSidebar(!collapsed);
+                }}
+              >
+                {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+              </button>
+            )}
+            {active ? (
+              <>
+                <Icon ch={active} />
+                <strong>{active.name}</strong>
+                {["검색", "고정 글", "멘션"].map((v, i) => (
+                  <button
+                    key={v}
+                    title={v}
+                    aria-label={v}
+                    aria-pressed={panel === v}
+                    onClick={() => {
+                      showThread("");
+                      open(panel === v ? "" : v);
+                    }}
+                  >
+                    {[<Search />, <Pin />, <AtSign />][i]}
+                    {i === 2 && active.mentions > 0 && active.mentions}
+                  </button>
+                ))}
+                {active.type !== "D" && (
+                  <button
+                    title="채널 관리"
+                    onClick={() => actionsPanel.show(active)}
+                  >
+                    <Users />
+                    멤버
+                  </button>
+                )}
+              </>
+            ) : (
+              <strong>대화</strong>
+            )}
+          </header>
+          {offline && (
+            <div className="warning">
+              연결이 끊겼습니다. 자동으로 다시 연결합니다.
+              <button
+                onClick={() => window.dispatchEvent(new Event("lm-retry"))}
+              >
+                지금 다시 연결
+              </button>
+            </div>
+          )}
+          {err && !mode && (
+            <button role="alert" className="warning" onClick={() => error("")}>
+              {err} ×
+            </button>
+          )}
+          {!active ? (
+            <div className="welcome">
+              {loading ? (
+                <Skeleton />
+              ) : popout ? (
+                <p>이 채널에 더 이상 접근할 수 없습니다.</p>
+              ) : (
+                <>
+                  <div className="welcomeIcon">
+                    <MessagesSquare size={38} />
+                  </div>
+                  <h2>대화를 시작해 보세요</h2>
+                  <p>팀 채널을 만들거나 동료와 직접 대화하세요.</p>
+                  <div>
+                    <button
+                      className="solid"
+                      onClick={() => show("채널 만들기")}
+                    >
+                      <Plus />
+                      채널 만들기
+                    </button>
+                    <button
+                      className="outline"
+                      onClick={() => show("채널 찾기")}
+                    >
+                      채널 찾기
+                    </button>
+                  </div>
+                  {choices.length > 0 && (
+                    <button className="link" onClick={() => show("채널 찾기")}>
+                      참여 가능한 채널 {choices.length}개 <ArrowRight />
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="chatBody" ref={chatBody}>
+              <div
+                className="timeline"
+                key={"timeline:" + id + ":" + active.joined_seq}
+                ref={timeline}
+                onAnimationEnd={clearArrival}
+                onScroll={(e) => {
+                  const t = e.currentTarget;
+                  const end =
+                    t.scrollHeight - t.scrollTop - t.clientHeight < 28;
+                  pinned(end && !hist?.has_newer);
+                  if (t.scrollTop < 65) void more();
+                  else if (end) void more(true);
+                }}
+              >
+                <div className="stretchBody">
+                  {!hist && !offline && !err && <Skeleton />}
+                  <div className="intro" hidden={!hist}>
+                    <Icon ch={active} />
+                    <h2>{active.name}</h2>
+                    <p>
+                      {active.description ||
+                        (active.type === "D"
+                          ? "두 사람만 참여하는 대화입니다."
+                          : active.type === "P"
+                            ? "초대된 멤버만 볼 수 있는 비공개 채널입니다."
+                            : "누구나 참여할 수 있는 공개 채널입니다.")}
+                    </p>
+                  </div>
+                  {hist?.has_more && (
+                    <button className="link" onClick={() => more()}>
+                      이전 대화 더 보기
+                    </button>
+                  )}
+                  {roots.map((p, j) => (
+                    <React.Fragment key={p.id}>
+                      {(!j ||
+                        day(roots[j - 1].created_at) !== day(p.created_at)) && (
+                        <div className="day">{day(p.created_at)}</div>
+                      )}
+                      {p.id === firstUnread?.id && active.unread > 0 && (
+                        <div className="day new">여기부터 읽지 않음</div>
+                      )}
+                      {message(p)}
+                    </React.Fragment>
+                  ))}
+                </div>
+              </div>
+              {!bottom && (
+                <button
+                  className="jump"
+                  onClick={() => {
+                    if (hist?.has_newer) {
+                      cache.current = undefined;
+                      pending.current = true;
+                    }
+                    pinned(true);
+                  }}
+                >
+                  <ArrowDown />
+                  최근 메시지
+                </button>
+              )}
+              <Typing key={"typing:" + id} id={id} />
+              <Composer
+                me={user.Id}
+                cid={id}
+                editLast={() =>
+                  start(
+                    [...roots]
+                      .reverse()
+                      .find(
+                        (p) =>
+                          !p.post_type && !p.delete_at && p.user_id === user.Id,
+                      ),
+                    false,
+                  )
+                }
+                key={id + ":" + active.joined_seq}
+                label={active.name + "에 메시지 보내기"}
+                send={compose()}
+                disabled={offline || !hist}
+                wideArea={chatBody}
+              />
+              <div className="dropOverlay" aria-hidden="true">
+                여기에 파일을 놓아 첨부하기
+              </div>
+            </div>
+          )}
+        </div>
+        {active && panel && (
+          <Modal label={panel} className="conversationModal" close={closePanel}>
+            <header>
+              <strong>{panel}</strong>
+              <button data-dismiss aria-label="패널 닫기" onClick={closePanel}>
+                <X />
+              </button>
+            </header>
+            {panel === "검색" && (
+              <Segments
+                label="검색 범위"
+                choices={{ current: "현재 채널", all: "전체 채널" }}
+                value={scopeSearch}
+                onChange={scopeTo}
+              />
+            )}
+            {panel === "검색" && (
+              <input
+                className="find"
+                aria-label="메시지 검색"
+                autoFocus
+                placeholder={
+                  scopeSearch === "all"
+                    ? "모든 참여 채널에서 검색"
+                    : "현재 채널에서 검색"
+                }
+                value={term}
+                onChange={(e) => search(e.target.value)}
+              />
+            )}
+            {panel === "멘션" && active.mentions > 0 && (
+              <button
+                onClick={() =>
+                  task(async () => {
+                    await request("mentions/read", "POST", { channel_id: id });
+                  })
+                }
+              >
+                이 채널의 멘션 모두 읽음
+              </button>
+            )}
+            <div className="timeline">
+              <div className="stretchBody">
+                {(panel === "검색" ? matches : [...matches].reverse()).map(
+                  (p) => (
+                    <div
+                      className="resultCard"
+                      key={p.id}
+                      onClick={(e) => {
+                        if (
+                          !(e.target as HTMLElement).closest(
+                            "button,a,input,textarea,dialog.lightbox",
+                          )
+                        )
+                          void locate(p);
+                      }}
+                    >
+                      <button className="replies" onClick={() => locate(p)}>
+                        {channels.find((c) => c.id === p.channel_id)?.name} ·
+                        원글로 이동 <ArrowRight />
+                      </button>
+                      {message(p, true)}
+                    </div>
+                  ),
+                )}
+                {(panel === "멘션" ? !active.mentions : !matches.length) && (
+                  <div className="day">
+                    {panel === "검색" && !term.trim()
+                      ? "검색어를 입력하세요"
+                      : "표시할 메시지가 없습니다"}
+                  </div>
+                )}
+              </div>
+            </div>
+          </Modal>
+        )}
+        {parent && (
+          <Modal
+            label="스레드"
+            className="conversationModal"
+            close={() => showThread("")}
+          >
+            <header>
+              <strong>스레드</strong>
+              <button
+                data-dismiss
+                aria-label="스레드 닫기"
+                onClick={() => showThread("")}
+              >
+                <X />
+              </button>
+            </header>
+            <div className="threadBody" ref={threadBody}>
+              <div
+                className="timeline"
+                ref={threadList}
+                onAnimationEnd={clearArrival}
+              >
+                <div className="stretchBody">
+                  {message(parent, true)}
+                  <div className="day">답글</div>
+                  {threadLoading && !offline && <Skeleton />}
+                  {replies
+                    .filter((p) => p.root_id === root)
+                    .map((p) => message(p, true))}
+                </div>
+              </div>
+              {!parent.delete_at && (
+                <Composer
+                  me={user.Id}
+                  cid={id}
+                  editLast={() =>
+                    start(
+                      [...replies]
+                        .reverse()
+                        .find(
+                          (p) =>
+                            p.root_id === root &&
+                            !p.delete_at &&
+                            p.user_id === user.Id,
+                        ),
+                      true,
+                    )
+                  }
+                  key={root}
+                  send={compose(root)}
+                  label="답글 쓰기"
+                  disabled={offline}
+                  wideArea={threadBody}
+                />
+              )}
+              <div className="dropOverlay" aria-hidden="true">
+                여기에 파일을 놓아 첨부하기
+              </div>
+            </div>
+          </Modal>
+        )}
+        {filesOpen && (
+          <FileBrowserModal
+            close={() => showFiles(false)}
+            channels={channels}
+            locate={(ref) => {
+              showFiles(false);
+              void locate(ref);
+            }}
+            openCalendar={() => {
+              showFiles(false);
+              openTool("calendar");
+            }}
+            openWiki={() => {
+              showFiles(false);
+              openTool("wiki");
+            }}
+          />
+        )}
+        {actionsPanel.ui}
+        {dialog}
+        {note.text && <Toast key={note.key} text={note.text} />}
+        {mode && (
+          <Modal
+            key={mode === "설정" ? "settings" : "channel"}
+            label={mode === "설정" ? mode : "채널"}
+            close={() => popup("")}
+          >
+            <header>
+              <strong>{mode === "설정" ? mode : "채널"}</strong>
+              <button data-dismiss aria-label="닫기" onClick={() => popup("")}>
+                <X />
+              </button>
+            </header>
+            {err && (
+              <p role="alert" className="warning">
+                {err}
+              </p>
+            )}
+            {mode !== "설정" && (
+              <Segments
+                label="채널 작업"
+                value={mode}
+                choices={{
+                  "채널 만들기": "채널 만들기",
+                  "채널 찾기": "채널 찾기",
+                }}
+                onChange={(m) => show(m as Mode)}
+              />
+            )}
+            {mode === "설정" ? (
+              <SettingsPanel
+                me={user.Id}
+                admin={user.Role === "admin"}
+                display={display}
+                rename={rename}
+                address={user.address}
+                fingerprint={user.fingerprint}
+                changePassword={changePassword}
+              />
+            ) : mode === "채널 만들기" ? (
+              <Form
+                onSubmit={(e) =>
+                  void navigate(
+                    "channels",
+                    fields(new FormData(e.currentTarget)),
+                  )
+                }
+              >
+                <label>
+                  채널 이름
+                  <input autoFocus name="name" required maxLength={64} />
+                </label>
+                <label>
+                  설명
+                  <input name="description" maxLength={220} />
+                </label>
+                <Segments
+                  label="공개 범위"
+                  name="type"
+                  choices={{
+                    O: "공개 · 누구나 참여",
+                    P: "비공개 · 초대 후 참여",
+                  }}
+                  value={visibility}
+                  onChange={scope}
+                />
+                <button className="solid" disabled={busy}>
+                  만들기
+                </button>
+              </Form>
+            ) : (
+              <>
+                <input
+                  aria-label="목록 필터"
+                  placeholder="이름으로 찾기"
+                  value={filter}
+                  onChange={(e) => query(e.target.value)}
+                />
+                {choices
+                  .filter((c) => c.name.includes(filter))
+                  .map((c) => (
+                    <button
+                      key={c.id}
+                      className="choice"
+                      onClick={() => navigate("channels/" + c.id + "/join", {})}
+                    >
+                      <Hash />
+                      {c.name}
+                      <b>참여</b>
+                    </button>
+                  ))}
+                {!choices.length && <p>새로 참여할 공개 채널이 없습니다.</p>}
+              </>
+            )}
+          </Modal>
+        )}
+      </Profiles>{" "}
+    </div>
+  );
+}
