@@ -1,0 +1,2 @@
+# LanTalk
+local messenger
