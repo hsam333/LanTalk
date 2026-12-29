@@ -10,6 +10,7 @@ import {
   Pin,
   Plus,
   Search,
+  Star,
   UserRound,
 } from "lucide-react";
 import { Photo, useProfiles } from "./profiles";
@@ -17,6 +18,7 @@ import { Dot } from "./settings";
 import { Modal } from "./ui";
 import { draftMarks, readMarks, watchDrafts } from "./drafts";
 import { NotifyIcon, NotifySetting } from "./notifyMenu";
+import { Favorites, type RowDrag } from "./favorites";
 import {
   desktop,
   request,
@@ -42,6 +44,7 @@ type Props = {
   browse: (mode: "채널 만들기" | "채널 찾기") => void;
   menu: (channel: Channel, event: React.MouseEvent) => void;
   togglePin: (channel: Channel) => Promise<void>;
+  toggleFavorite: (channel: Channel) => Promise<void>;
   setNotify: (channel: Channel, level: NotifyLevel) => Promise<void>;
   refresh: () => void;
   report: (err: unknown) => void;
@@ -60,6 +63,7 @@ export function Sidebar({
   browse,
   menu,
   togglePin,
+  toggleFavorite,
   setNotify,
   refresh,
   report,
@@ -96,7 +100,7 @@ export function Sidebar({
   const close = () => setTarget(undefined);
   async function userAction(
     p: Profile,
-    kind: "pop" | "pin" | "mute",
+    kind: "pop" | "pin" | "mute" | "favorite",
     level: NotifyLevel = "all",
   ) {
     close();
@@ -114,12 +118,20 @@ export function Sidebar({
         else
           win!.location.href = "/?popout=1&channel=" + encodeURIComponent(id);
       } else if (dm)
-        await (kind === "pin" ? togglePin(dm) : setNotify(dm, level));
+        await (kind === "pin"
+          ? togglePin(dm)
+          : kind === "favorite"
+            ? toggleFavorite(dm)
+            : setNotify(dm, level));
       else
         await request(
           "channels/" + id + "/" + kind,
           "PATCH",
-          kind === "pin" ? { pinned: true } : { level },
+          kind === "pin"
+            ? { pinned: true }
+            : kind === "favorite"
+              ? { favorite: true }
+              : { level },
         );
     } catch (e) {
       win?.close();
@@ -128,7 +140,7 @@ export function Sidebar({
       refresh();
     }
   }
-  function row(c?: Channel, p?: Profile) {
+  function row(c?: Channel, p?: Profile, drag?: RowDrag) {
     const name = p?.display_name || c!.name;
     // The open room shows its own input, so only the others need a mark.
     const draft = c && c.id !== selected ? drafts.get(c.id) : "";
@@ -147,7 +159,11 @@ export function Sidebar({
           e.currentTarget.focus();
           setTarget({ uid: p.id, x: e.clientX, y: e.clientY });
         }}
-        onClick={() => (c ? open(c.id) : start(p!.id))}
+        {...drag}
+        onClick={(e) => {
+          if (drag?.onClick(e)) return;
+          c ? open(c.id) : start(p!.id);
+        }}
       >
         {p ? (
           <>
@@ -226,6 +242,17 @@ export function Sidebar({
       </button>
     );
   }
+  const favorites = (
+    <Favorites
+      channels={channels}
+      users={users}
+      fold={!!fold["즐겨찾기"]}
+      toggle={() => collapse({ ...fold, 즐겨찾기: !fold["즐겨찾기"] })}
+      row={row}
+      refresh={refresh}
+      report={report}
+    />
+  );
   const matches = (v: string) =>
     v
       .normalize()
@@ -276,28 +303,32 @@ export function Sidebar({
             </>
           ) : tab === "사용자" ? (
             <>
+              {favorites}
               {category("온라인", true)}
               {category("오프라인", false)}
             </>
           ) : (
-            <div className="channelGroup">
-              <div className="groupHead">
-                채널
-                <button
-                  title="채널 만들기"
-                  aria-label="채널 만들기"
-                  onClick={() => browse("채널 만들기")}
-                >
-                  <Plus />
-                </button>
+            <>
+              {favorites}
+              <div className="channelGroup">
+                <div className="groupHead">
+                  채널
+                  <button
+                    title="채널 만들기"
+                    aria-label="채널 만들기"
+                    onClick={() => browse("채널 만들기")}
+                  >
+                    <Plus />
+                  </button>
+                </div>
+                {rooms.map((c) => row(c))}
+                {!rooms.length && (
+                  <button className="sub" onClick={() => browse("채널 찾기")}>
+                    공개 채널 둘러보기
+                  </button>
+                )}
               </div>
-              {rooms.map((c) => row(c))}
-              {!rooms.length && (
-                <button className="sub" onClick={() => browse("채널 찾기")}>
-                  공개 채널 둘러보기
-                </button>
-              )}
-            </div>
+            </>
           )}
         </div>
       </div>
@@ -308,7 +339,7 @@ export function Sidebar({
           close={close}
           style={{
             left: Math.max(5, Math.min(target.x, innerWidth - 218)),
-            top: Math.max(5, Math.min(target.y, innerHeight - 188)),
+            top: Math.max(5, Math.min(target.y, innerHeight - 222)),
           }}
         >
           <button data-focus onClick={() => void userAction(peer, "pop")}>
@@ -317,6 +348,10 @@ export function Sidebar({
           <button onClick={() => void userAction(peer, "pin")}>
             <Pin />
             {dm?.is_pinned ? "상단 고정 해제" : "상단 고정"}
+          </button>
+          <button onClick={() => void userAction(peer, "favorite")}>
+            <Star />
+            {dm?.is_favorite ? "즐겨찾기 해제" : "즐겨찾기 추가"}
           </button>
           <NotifySetting
             channel={dm}

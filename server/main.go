@@ -17,6 +17,8 @@ import (
 	"time"
 )
 
+const appVersion = "0.23.0.0"
+
 func main() {
 	if e := run(); e != nil {
 		fmt.Fprintln(os.Stderr, "실행 실패:", e)
@@ -150,36 +152,44 @@ func run() error {
 	if err := a.bindCertificates(ep); err != nil {
 		return err
 	}
-	udp, e := discovery.Start(*advertise, *addr, *name)
+	actualAddr := listener.Addr().String()
+	udp, e := discovery.Start(*advertise, actualAddr, *name)
 	if e != nil {
-		fmt.Println("자동 검색을 시작할 수 없습니다. 수동 주소 입력을 사용하세요.", e)
+		fmt.Println("자동 검색이 시작되지 않았습니다. 서버 주소 입력을 사용하세요.", e)
 	} else if udp != nil {
 		defer udp.Close()
 	}
-	info := ep.info(*addr)
-	draw := func() {
-		clearScreen()
-		a.mu.Lock()
-		defer a.mu.Unlock()
-		fmt.Println("+----------------- 랜톡 (LanTalk) ------------------+")
-		fmt.Println("| 서버 이름:", *name)
-		fmt.Println("| 데이터 폴더:", *dir)
-		fmt.Println("| LAN 자동 검색:", map[bool]string{true: "켜짐", false: "꺼짐"}[udp != nil])
-		fmt.Printf("| 파일당 최대 %d 바이트 · 메시지당 100개\n", cfg.Max)
-		if a.setup != "" {
-			fmt.Println("| 최초 설정 코드 (10분, 5회):", a.setup)
-		}
-		if a.preservedAttachments > 0 {
-			fmt.Printf("| 주의: DB 기록이 없는 첨부 파일(원본·미리보기) %d개를 보존했습니다. 백업 복원 시 data 폴더 전체를 같은 시점으로 복원하세요.\n", a.preservedAttachments)
-		}
-		if backupErr != nil {
-			fmt.Println("| 주의: 일일 DB 백업을 완료하지 못했습니다:", backupErr)
-		}
-		fmt.Println("| HTTPS 서버 시작", *addr)
-		fmt.Println("| 접속 주소 및 인증서 지문\n|", strings.ReplaceAll(info, "\r\n", "\n| "))
-		fmt.Println("| 이 창을 닫으면 서버가 종료됩니다.")
-		fmt.Println("+---------------------------------------------------+")
+	certDir, err := activeInternalCertDir(*dir, ep.inside)
+	if err != nil {
+		return err
 	}
-	draw()
-	return a.serve(&srv, listener, cfg, info, draw)
+	info := ep.info(actualAddr)
+	color, restoreMode := consoleColor()
+	defer restoreMode()
+	snapshot := consoleSnapshot{
+		Name: *name, DataDir: *dir, Bind: actualAddr, Port: listener.Addr().(*net.TCPAddr).Port,
+		External: cfg.External, Discovery: udp != nil, Info: info,
+		MaxUpload: cfg.Max, Backup: latestBackup(*dir), SetupPreamble: !interactive(),
+	}
+	if a.preservedAttachments > 0 {
+		snapshot.Warnings = append(snapshot.Warnings, fmt.Sprintf("DB 기록이 없는 첨부 파일(원본·미리보기) %d개를 보존했습니다. 백업 복원 시 data 폴더 전체를 같은 시점으로 복원하세요.", a.preservedAttachments))
+	}
+	if backupErr != nil {
+		snapshot.Warnings = append(snapshot.Warnings, fmt.Sprint("일일 DB 백업을 완료하지 못했습니다: ", backupErr))
+	}
+	draw := func(status string) {
+		clearScreen()
+		current := snapshot
+		current.Warnings = append([]string(nil), snapshot.Warnings...)
+		if warning := ep.certificateWarning(); warning != "" {
+			current.Warnings = append(current.Warnings, warning)
+		}
+		current.Status = status
+		current.Setup = a.activeSetupCode()
+		fmt.Print(renderConsole(current, color))
+	}
+	if !interactive() {
+		draw("")
+	}
+	return a.serve(&srv, listener, cfg, certDir, info, draw)
 }

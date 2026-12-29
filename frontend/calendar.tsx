@@ -16,6 +16,7 @@ import {
   Bell,
   Trash2,
   Copy,
+  Lock,
 } from "lucide-react";
 import { type Channel, type FileMeta, request, desktop } from "./transport";
 import { Attachments, useAttachments } from "./extras";
@@ -35,6 +36,7 @@ type Item = {
   display_name: string;
   channel_id: string;
   scope: string;
+  is_locked?: boolean;
   title: string;
   memo: string;
   color: string;
@@ -584,7 +586,9 @@ function Planner({
   }
   function card(s: Item) {
     const src = byId.get(s.channel_id)!;
-    const canEdit = s.owner_id === me || (!!s.channel_id && admin);
+    const owns = s.owner_id === me || (!!s.channel_id && admin);
+    // A channel's schedule belongs to its members until its owner locks it.
+    const canEdit = owns || (!!s.channel_id && !s.is_locked);
     const multi =
       date(s.start_at) !==
       date(Math.max(s.start_at, s.end_at - (s.all_day ? 1 : 0)));
@@ -602,6 +606,12 @@ function Planner({
         <small className="calSource">
           <i />
           {src.name} · {s.display_name}
+          {s.is_locked && (
+            <em className="calLocked">
+              <Lock />
+              잠김
+            </em>
+          )}
         </small>
         <strong>{s.title}</strong>
         <div className="calMeta">
@@ -661,7 +671,7 @@ function Planner({
             <Copy />
             복사
           </button>
-          {s.channel_id && canEdit && (
+          {s.channel_id && owns && (
             <button
               disabled={saving}
               onClick={() => void action(s.id + "/share", true)}
@@ -854,6 +864,8 @@ function Planner({
         (!editor.item ||
           sources.some((c) => c.id === editor.item?.channel_id)) && (
           <ScheduleEditor
+            me={me}
+            admin={admin}
             {...editor}
             sources={sources}
             selected={selected}
@@ -885,9 +897,13 @@ function ScheduleEditor({
   copy,
   selected,
   sources,
+  me,
+  admin,
   close,
   done,
 }: Editor & {
+  me: string;
+  admin: boolean;
   selected: number;
   sources: Source[];
   close: () => void;
@@ -921,6 +937,9 @@ function ScheduleEditor({
   const [saving, busy] = useState(false),
     [error, warn] = useState("");
   const scope = cid ? "channel" : "personal";
+  const [fixed, fix] = useState(!!item?.is_locked && !copy);
+  // Only its author and an administrator decide who else may change it.
+  const canLock = !!cid && !copy && (!item || item.owner_id === me || admin);
   const upload = useAttachments(cid, saving, scope);
   const label = copy ? "일정 복사" : updating ? "일정 수정" : "일정 추가";
   const hasFiles = item?.files.some((f) => !f.deleted);
@@ -988,6 +1007,7 @@ function ScheduleEditor({
               share_to_channel: !updating && !!cid && share,
               file_ids: upload.files.map((f) => f.id),
               remove_file_ids: removed,
+              ...(canLock ? { is_locked: fixed } : {}),
             },
       );
       upload.clear();
@@ -1162,6 +1182,16 @@ function ScheduleEditor({
                   onChange={(e) => announce(e.target.checked)}
                 />
                 채널 채팅창에 일정 안내 공유
+              </label>
+            )}
+            {canLock && (
+              <label className="remember">
+                <input
+                  type="checkbox"
+                  checked={fixed}
+                  onChange={(e) => fix(e.target.checked)}
+                />
+                다른 참여자가 수정할 수 없도록 잠금
               </label>
             )}
           </>

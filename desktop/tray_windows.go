@@ -5,6 +5,7 @@ import (
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"golang.org/x/sys/windows"
 	"runtime"
+	"sync"
 	"sync/atomic"
 	"unsafe"
 )
@@ -58,8 +59,12 @@ func appIcon() uintptr {
 }
 
 type systemTray struct {
-	hwnd  atomic.Uintptr
-	ready atomic.Bool
+	hwnd   atomic.Uintptr
+	ready  atomic.Bool
+	mu     sync.Mutex
+	next   uintptr
+	queued map[uintptr]notificationTarget
+	target notificationTarget
 }
 
 func (t *systemTray) post(id uintptr) bool {
@@ -70,8 +75,57 @@ func (t *systemTray) post(id uintptr) bool {
 	ok, _, _ := postMessage.Call(h, id, 0, 0)
 	return ok != 0
 }
-func (c *Client) NotifySchedule() { c.tray.post(traySchedule) }
-func (c *Client) Notify()         { c.tray.post(trayAlert) }
+
+type notificationTarget struct{ kind, id string }
+
+func (t *systemTray) clearTarget() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.target = notificationTarget{}
+	clear(t.queued)
+}
+func (t *systemTray) postTarget(message uintptr, target notificationTarget) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	h := t.hwnd.Load()
+	if h == 0 {
+		return
+	}
+	if t.queued == nil {
+		t.queued = make(map[uintptr]notificationTarget)
+	}
+	if len(t.queued) >= 128 {
+		return
+	}
+	t.next++
+	t.queued[t.next] = target
+	if ok, _, _ := postMessage.Call(h, message, t.next, 0); ok == 0 {
+		delete(t.queued, t.next)
+	}
+}
+func (t *systemTray) takeTarget(click uintptr) notificationTarget {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if click != balloonClick {
+		return notificationTarget{}
+	}
+	target := t.target
+	t.target = notificationTarget{}
+	return target
+}
+func channelTarget(id string) notificationTarget {
+	if chanID.MatchString(id) {
+		return notificationTarget{"channel", id}
+	}
+	return notificationTarget{}
+}
+func (c *Client) NotifySchedule() {
+	c.tray.postTarget(traySchedule, notificationTarget{kind: "schedule"})
+}
+func (c *Client) Notify() { c.tray.postTarget(trayAlert, notificationTarget{}) }
+func (c *Client) NotifyChannel(channelID string) {
+	c.tray.postTarget(trayAlert, channelTarget(channelID))
+}
 func (c *Client) MinimizeToTray() bool {
 	if !c.tray.ready.Load() {
 		return false
@@ -103,7 +157,7 @@ func (t *systemTray) run(ctx context.Context, quit func(context.Context)) {
 		ok, _, _ := shellIcon.Call(op, uintptr(unsafe.Pointer(&data)))
 		return ok != 0
 	}
-	restore := func() { wailsruntime.WindowShow(ctx); wailsruntime.WindowUnminimise(ctx) }
+	restore := func() { restoreInstance(ctx, instanceName("")) }
 	add := func() {
 		ok := shell(0, 7)
 		t.ready.Store(ok)
@@ -136,7 +190,16 @@ func (t *systemTray) run(ctx context.Context, quit func(context.Context)) {
 					postMessage.Call(h, trayExit, 0, 0)
 				}
 			} else if l == 0x202 || l == balloonClick {
-				go restore()
+				target := t.takeTarget(l)
+				go func() {
+					restore()
+					switch target.kind {
+					case "channel":
+						wailsruntime.EventsEmit(ctx, "lm:open-channel", target.id)
+					case "schedule":
+						wailsruntime.EventsEmit(ctx, "lm:open-calendar")
+					}
+				}()
 			}
 			return 0
 		case trayAlert, traySchedule:
@@ -144,8 +207,17 @@ func (t *systemTray) run(ctx context.Context, quit func(context.Context)) {
 			if msg == traySchedule {
 				text = "곧 시작하는 일정이 있습니다."
 			}
-			copy(data.Info[:], windows.StringToUTF16(text))
-			shell(1, 16)
+			t.mu.Lock()
+			target, exists := t.queued[w]
+			delete(t.queued, w)
+			if exists {
+				clear(data.Info[:])
+				copy(data.Info[:], windows.StringToUTF16(text))
+				if shell(1, 16) {
+					t.target = target
+				}
+			}
+			t.mu.Unlock()
 			return 0
 		case trayExit:
 			go quit(ctx)
@@ -169,7 +241,7 @@ func (t *systemTray) run(ctx context.Context, quit func(context.Context)) {
 	defer subclass.Call(h, ^uintptr(3), original)
 	t.hwnd.Store(h)
 	add()
-	defer func() { t.hwnd.Store(0); t.ready.Store(false); shell(2, 0) }()
+	defer func() { t.hwnd.Store(0); t.ready.Store(false); t.clearTarget(); shell(2, 0) }()
 	get, dispatch := user32.NewProc("GetMessageW"), user32.NewProc("DispatchMessageW")
 	var m trayMessage
 	for {

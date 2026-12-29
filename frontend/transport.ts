@@ -9,6 +9,15 @@ export type FileMeta = {
 };
 export type Selection = { Key: string; Name: string };
 export type NativePrefs = { Close: string; Startup: boolean; Warning: string };
+// The one version of this build; versions.test.mjs holds the other two to it.
+export const APP_VERSION = "0.23.0.0";
+let serverVersion = "";
+export const serverVersionSeen = () => serverVersion;
+export function noteServerVersion(v: unknown) {
+  if (typeof v !== "string" || !v || v === serverVersion) return;
+  serverVersion = v;
+  window.dispatchEvent(new Event("lm-version"));
+}
 type Native = {
   Avatar: (id: string, size: string, v: number) => Promise<string>;
   UploadAvatar: (data: string) => Promise<void>;
@@ -26,6 +35,7 @@ type Native = {
     key: string,
   ) => Promise<string>;
   Notify: () => Promise<void>;
+  NotifyChannel: (channelID: string) => Promise<void>;
   MinimizeToTray: () => Promise<boolean>;
   Activity: () => Promise<any[]>;
   PickFiles: () => Promise<Selection[]>;
@@ -201,6 +211,8 @@ export type Channel = {
   unread: number;
   mentions: number;
   peer_id: string | null;
+  is_favorite?: number;
+  favorite_order?: number;
 };
 export type Post = {
   channel_id: string;
@@ -306,6 +318,7 @@ let online: Record<string, string> = {};
 export const usersOnline = () => ({ ...online });
 function event(f: any) {
   const kind = f.type || f.Type;
+  if (kind === "hello") noteServerVersion(f.server_version);
   if (kind === "profile_change" || kind === "hello")
     window.dispatchEvent(new Event("lm-profiles"));
   if (kind === "schedule_change" || kind === "hello")

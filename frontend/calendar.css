@@ -626,3 +626,23 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
   display: grid;
   gap: 6px;
 }
+
+/* Channel rooms add two check boxes; the editor may use the height for them. */
+.workspace .scheduleEditor {
+  max-height: min(94vh, 820px);
+}
+.scheduleEditor label.remember {
+  margin: 3px 0;
+}
+.calSource .calLocked {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 5px;
+  font-style: normal;
+  color: var(--muted);
+}
+.calSource .calLocked svg {
+  width: 11px;
+  height: 11px;
+}

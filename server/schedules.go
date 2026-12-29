@@ -28,6 +28,7 @@ type scheduleInput struct {
 	Start     *int64   `json:"start_at"`
 	End       *int64   `json:"end_at"`
 	AllDay    *bool    `json:"all_day"`
+	Locked    *bool    `json:"is_locked"`
 	Rule      *string  `json:"repeat_rule"`
 	Until     *int64   `json:"repeat_until"`
 	Remind    *int     `json:"remind_minutes"`
@@ -50,6 +51,7 @@ type schedule struct {
 	Start       int64          `json:"start_at"`
 	End         int64          `json:"end_at"`
 	AllDay      bool           `json:"all_day"`
+	IsLocked    bool           `json:"is_locked"`
 	Rule        string         `json:"repeat_rule"`
 	Until       int64          `json:"repeat_until"`
 	Remind      int            `json:"remind_minutes"`
@@ -89,6 +91,12 @@ func (o *operation) destination(scope, cid string) error {
 }
 
 func (s *schedule) apply(i scheduleInput) error {
+	if i.Locked != nil {
+		if s.Scope == "personal" && *i.Locked {
+			return invalid
+		}
+		s.IsLocked = *i.Locked
+	}
 	if i.Title != nil {
 		s.Title = strings.TrimSpace(*i.Title)
 	}
@@ -125,7 +133,7 @@ func (s *schedule) apply(i scheduleInput) error {
 }
 
 const selectCalendar = `select s.id,s.owner_id,u.display_name,s.scope,coalesce(s.channel_id,''),s.title,s.memo,s.color,
- s.start_at,s.end_at,s.all_day,s.repeat_rule,s.repeat_until,s.remind_minutes,
+ s.start_at,s.end_at,s.all_day,s.repeat_rule,s.repeat_until,s.remind_minutes,s.is_locked,
  (select json_group_array(json_object('id',id,'name',case when delete_at=0 then original_name_nfc else '' end,
  'size',size_bytes,'preview',json(case when preview_path!='' and delete_at=0 then 'true' else 'false' end),
  'deleted',json(case when delete_at>0 then 'true' else 'false' end)) order by created_at,id)
@@ -139,7 +147,7 @@ type calendarScanner interface{ Scan(...any) error }
 func scanSchedule(row calendarScanner) (schedule, error) {
 	var s schedule
 	var files string
-	e := row.Scan(&s.ID, &s.Owner, &s.Author, &s.Scope, &s.Channel, &s.Title, &s.Memo, &s.Color, &s.Start, &s.End, &s.AllDay, &s.Rule, &s.Until, &s.Remind, &files)
+	e := row.Scan(&s.ID, &s.Owner, &s.Author, &s.Scope, &s.Channel, &s.Title, &s.Memo, &s.Color, &s.Start, &s.End, &s.AllDay, &s.Rule, &s.Until, &s.Remind, &s.IsLocked, &files)
 	if e == nil {
 		e = json.Unmarshal([]byte(files), &s.Files)
 	}
@@ -148,7 +156,7 @@ func scanSchedule(row calendarScanner) (schedule, error) {
 }
 func (o *operation) calendarItem(id string, edit bool) (schedule, error) {
 	s, e := scanSchedule(o.tx.QueryRow(selectCalendar+"s.id=?", o.user.Id, id))
-	if errors.Is(e, sql.ErrNoRows) || (e == nil && edit && s.Owner != o.user.Id && o.user.Role != "admin") {
+	if errors.Is(e, sql.ErrNoRows) || (e == nil && edit && s.Owner != o.user.Id && o.user.Role != "admin" && (s.Scope != "channel" || s.IsLocked)) {
 		return s, forbidden
 	}
 	return s, e
@@ -236,10 +244,10 @@ func (o *operation) saveCalendar(s schedule, create bool, i scheduleInput, copie
 	now := time.Now().UnixMilli()
 	var e error
 	if create {
-		_, e = o.tx.Exec(`insert into schedules(id,scope,owner_id,channel_id,title,memo,color,start_at,end_at,all_day,repeat_rule,repeat_until,remind_minutes,created_at,updated_at)
-   values(?,?,?,nullif(?,''),?,?,?,?,?,?,?,?,?,?,?)`, s.ID, s.Scope, s.Owner, s.Channel, s.Title, s.Memo, s.Color, s.Start, s.End, s.AllDay, s.Rule, s.Until, s.Remind, now, now)
+		_, e = o.tx.Exec(`insert into schedules(id,scope,owner_id,channel_id,title,memo,color,start_at,end_at,all_day,repeat_rule,repeat_until,remind_minutes,is_locked,created_at,updated_at)
+   values(?,?,?,nullif(?,''),?,?,?,?,?,?,?,?,?,?,?,?)`, s.ID, s.Scope, s.Owner, s.Channel, s.Title, s.Memo, s.Color, s.Start, s.End, s.AllDay, s.Rule, s.Until, s.Remind, s.IsLocked, now, now)
 	} else {
-		_, e = o.tx.Exec(`update schedules set title=?,memo=?,color=?,start_at=?,end_at=?,all_day=?,repeat_rule=?,repeat_until=?,remind_minutes=?,updated_at=? where id=?`, s.Title, s.Memo, s.Color, s.Start, s.End, s.AllDay, s.Rule, s.Until, s.Remind, now, s.ID)
+		_, e = o.tx.Exec(`update schedules set title=?,memo=?,color=?,start_at=?,end_at=?,all_day=?,repeat_rule=?,repeat_until=?,remind_minutes=?,is_locked=?,updated_at=? where id=?`, s.Title, s.Memo, s.Color, s.Start, s.End, s.AllDay, s.Rule, s.Until, s.Remind, s.IsLocked, now, s.ID)
 	}
 	if e != nil {
 		return e
@@ -429,7 +437,13 @@ func (a *app) schedules(w http.ResponseWriter, r *http.Request, parts []string, 
 				return e
 			}
 		}
+		if edit && (i.Share || i.Locked != nil && *i.Locked != s.IsLocked) && s.Owner != user.Id && user.Role != "admin" {
+			return forbidden
+		}
 		if share {
+			if s.Owner != user.Id && user.Role != "admin" {
+				return forbidden
+			}
 			if e = o.shareSchedule(s); e != nil {
 				return e
 			}
@@ -463,6 +477,9 @@ func (a *app) schedules(w http.ResponseWriter, r *http.Request, parts []string, 
 				return invalid
 			}
 			if copyItem {
+				if s.Scope == "personal" && i.Locked != nil && *i.Locked {
+					return invalid
+				}
 				if i.CopyFiles && !slices.Equal(original, s.Files) {
 					return problem{409, "원본 첨부가 변경되었습니다"}
 				}
@@ -470,6 +487,7 @@ func (a *app) schedules(w http.ResponseWriter, r *http.Request, parts []string, 
 					end := *i.Start + (s.End - s.Start)
 					i.End = &end
 				}
+				s.IsLocked = false
 				i = scheduleInput{Start: i.Start, End: i.End}
 			}
 			if len(i.Add)+len(i.Files) > 100 || len(i.Remove) > 100 {

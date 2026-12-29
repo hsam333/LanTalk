@@ -95,7 +95,7 @@ export function notify(previous: Channel[], next: Channel[], selected: string) {
   const scope = pref("scope") as NotifyLevel;
   if (scope === "off") return;
   const before = new Map(previous.map((c) => [c.id, c]));
-  const changed = next.some((c) => {
+  const changed = next.filter((c) => {
     const old = before.get(c.id);
     const level = effectiveNotify(scope, roomLevel(c));
     if (
@@ -109,10 +109,16 @@ export function notify(previous: Channel[], next: Channel[], selected: string) {
       ((level === "all" || c.type === "D") && c.unread > (old?.unread || 0))
     );
   });
-  if (!changed) return;
+  if (!changed.length) return;
+  // One alert: a mention first, then whichever room spoke last.
+  const called = (c: Channel) =>
+    Number(c.mentions > (before.get(c.id)?.mentions || 0));
+  const room = changed.sort(
+    (a, b) => called(b) - called(a) || b.last_post_at - a.last_post_at,
+  )[0].id;
   alertSound();
   if (desktop) {
-    void desktop.Notify().catch(() => {});
+    void desktop.NotifyChannel(room).catch(() => {});
     return;
   }
   if ("Notification" in window && Notification.permission === "granted") {
@@ -125,6 +131,9 @@ export function notify(previous: Channel[], next: Channel[], selected: string) {
       });
       n.onclick = () => {
         window.focus();
+        window.dispatchEvent(
+          new CustomEvent("lm-open-channel", { detail: room }),
+        );
         n.close();
       };
     } catch {

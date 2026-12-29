@@ -38,6 +38,8 @@ import {
   type Channel,
   type NotifyLevel,
   type History,
+  APP_VERSION,
+  serverVersionSeen,
 } from "./transport";
 import { FileBrowserModal } from "./fileBrowser";
 import { DownloadPanel, resetDownloads } from "./downloads";
@@ -311,6 +313,31 @@ export function Workspace({
   const [display, rename] = useState(user.DisplayName),
     [online, status] = useState(usersOnline);
   useEffect(() => resetDownloads, []);
+  const [serverVersion, seeVersion] = useState(serverVersionSeen),
+    [versionSeen, dismissVersion] = useState("");
+  useEffect(() => {
+    const sync = () => seeVersion(serverVersionSeen());
+    window.addEventListener("lm-version", sync);
+    sync();
+    return () => window.removeEventListener("lm-version", sync);
+  }, []);
+  // A clicked alert: the tray in the desktop app, the notification on the web.
+  const jumps = useRef({ room: (_: string) => {}, calendar: () => {} });
+  useEffect(() => {
+    if (popout) return;
+    const room = (cid: string) => jumps.current.room(cid);
+    const web = (e: Event) => room((e as CustomEvent<string>).detail);
+    window.addEventListener("lm-open-channel", web);
+    const runtime = (window as any).runtime;
+    const off = [
+      runtime?.EventsOn("lm:open-channel", room),
+      runtime?.EventsOn("lm:open-calendar", () => jumps.current.calendar()),
+    ];
+    return () => {
+      window.removeEventListener("lm-open-channel", web);
+      for (const stop of off) stop?.();
+    };
+  }, []);
   useEffect(() => {
     function sync() {
       status(usersOnline());
@@ -350,6 +377,19 @@ export function Workspace({
         is_muted: Number(level === "off"),
       },
     );
+  // Its place in the list is the server's to choose, so it is asked first.
+  async function toggleFavorite(c: Channel) {
+    try {
+      await request("channels/" + c.id + "/favorite", "PATCH", {
+        favorite: !c.is_favorite,
+      });
+      syncToken.current++;
+    } catch (e) {
+      report(e);
+    } finally {
+      pending.current = true;
+    }
+  }
   // Shown at once, and taken back if the server refuses.
   async function change(
     c: Channel,
@@ -421,6 +461,7 @@ export function Workspace({
     report,
     togglePin,
     setNotify,
+    toggleFavorite,
   );
   function openFinder() {
     find(true);
@@ -1125,6 +1166,14 @@ export function Workspace({
     );
   }
   const choices = channels.filter((c) => c.joined_seq === null);
+  jumps.current = {
+    room: (cid) => {
+      if (!channels.some((c) => c.id === cid && c.joined_seq !== null)) return;
+      showFiles(false);
+      choose(cid);
+    },
+    calendar: () => openTool("calendar"),
+  };
   function openConversation(next: string) {
     closeFinder();
     const previous = timeline.current;
@@ -1238,6 +1287,7 @@ export function Workspace({
               browse={show}
               menu={actionsPanel.show}
               togglePin={togglePin}
+              toggleFavorite={toggleFavorite}
               setNotify={setNotify}
               refresh={() => {
                 pending.current = true;
@@ -1308,6 +1358,23 @@ export function Workspace({
               <strong>대화</strong>
             )}
           </header>
+          {!popout &&
+            serverVersion &&
+            serverVersion !== APP_VERSION &&
+            versionSeen !== serverVersion && (
+              <div className="warning versionBanner" role="status">
+                <span>
+                  서버 버전(v{serverVersion})과 앱 버전(v{APP_VERSION})이
+                  다릅니다. 최신 버전으로 업데이트하세요.
+                </span>
+                <button
+                  aria-label="버전 안내 닫기"
+                  onClick={() => dismissVersion(serverVersion)}
+                >
+                  <X />
+                </button>
+              </div>
+            )}
           {offline && (
             <div className="warning">
               연결이 끊겼습니다. 자동으로 다시 연결합니다.

@@ -17,7 +17,7 @@ import { NewPassword, Password, fields, Fingerprint } from "./password";
 import { Workspace } from "./workspace";
 import { WikiApp } from "./wiki";
 import { CalendarApp } from "./calendar";
-import { webConnect, stopWeb, configure } from "./transport";
+import { webConnect, stopWeb, configure, noteServerVersion } from "./transport";
 import { initDrop } from "./drop";
 import "./phase9.css";
 import "./phase10.css";
@@ -52,6 +52,7 @@ async function api(path: string, data?: object) {
         })
       ).json();
   if (result.csrf) csrf = result.csrf;
+  noteServerVersion(result.server_version);
   if (result.error) throw Error(result.error);
   return result;
 }

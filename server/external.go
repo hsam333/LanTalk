@@ -283,6 +283,19 @@ func (ep endpoints) guard(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+func (ep endpoints) certificateWarning() string {
+	var missing []string
+	for _, ip := range localCertificateIPs(localPrefixes()) {
+		if ip.Is4() && ep.inside.Leaf.VerifyHostname(ip.String()) != nil {
+			missing = append(missing, ip.String())
+		}
+	}
+	if len(missing) > 0 {
+		return "안내: 현재 PC IP(" + strings.Join(missing, ", ") + ")가 기존 인증서에 없어 해당 주소로 접속할 수 없습니다. [S] → [5]에서 재발급 후 재시작하세요."
+	}
+	return ""
+}
+
 func (ep endpoints) info(addr string) string {
 	local := localCertificateIPs(localPrefixes())
 	info := "내부망\r\n" + access(addr, ep.inside.Leaf, local)
@@ -293,15 +306,7 @@ func (ep endpoints) info(addr string) string {
 		}
 		info += "\r\n추가 내부망 대역: " + strings.Join(values, ", ")
 	}
-	var missing []string
-	for _, ip := range local {
-		if ip.Is4() && ep.inside.Leaf.VerifyHostname(ip.String()) != nil {
-			missing = append(missing, ip.String())
-		}
-	}
-	if len(missing) > 0 {
-		info += "\r\n안내: 현재 PC IP(" + strings.Join(missing, ", ") + ")가 기존 인증서에 없어 해당 주소로 접속할 수 없습니다. data\\certs 삭제 후 재시작하면 자동 포함됩니다."
-	}
+
 	if len(ep.hosts) == 0 {
 		return info + "\r\n외부망 OFF"
 	}

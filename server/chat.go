@@ -140,6 +140,8 @@ func (o *operation) dispatch(r *http.Request, path string) (any, error) {
 			return nil, invalid
 		}
 		return o.create(false)
+	case "POST channels/favorites/reorder":
+		return o.reorderFavorites()
 	case "POST channels/dm":
 		return o.create(true)
 	}
@@ -232,6 +234,18 @@ func (o *operation) dispatch(r *http.Request, path string) (any, error) {
 		return nil, missing
 	}
 	switch r.Method + " " + parts[2] {
+	case "PATCH favorite":
+		if i.Favorite == nil {
+			return nil, invalid
+		}
+		var e error
+		if *i.Favorite {
+			_, e = o.tx.Exec(`update channel_members set is_favorite=1,favorite_order=(select coalesce(max(favorite_order),-1)+1 from channel_members where user_id=? and is_favorite=1) where channel_id=? and user_id=? and is_favorite=0`, o.user.Id, cid, o.user.Id)
+		} else {
+			_, e = o.tx.Exec("update channel_members set is_favorite=0,favorite_order=0 where channel_id=? and user_id=?", cid, o.user.Id)
+		}
+		o.personal = o.user.Id
+		return M{"ok": true}, e
 	case "PATCH pin":
 		if i.Pinned == nil {
 			return nil, invalid
@@ -303,9 +317,40 @@ func (o *operation) dispatch(r *http.Request, path string) (any, error) {
 	}
 	return nil, missing
 }
+func (o *operation) reorderFavorites() (any, error) {
+	if o.input.OrderedIDs == nil {
+		return nil, invalid
+	}
+	ids := *o.input.OrderedIDs
+	var count int
+	if e := o.tx.QueryRow("select count(*) from channel_members where user_id=? and is_favorite=1", o.user.Id).Scan(&count); e != nil {
+		return nil, e
+	}
+	if len(ids) != count {
+		return nil, invalid
+	}
+	seen := map[string]bool{}
+	for order, id := range ids {
+		if seen[id] {
+			return nil, invalid
+		}
+		seen[id] = true
+		r, e := o.tx.Exec("update channel_members set favorite_order=? where channel_id=? and user_id=? and is_favorite=1", order, id, o.user.Id)
+		if e != nil {
+			return nil, e
+		}
+		if n, e := r.RowsAffected(); e != nil {
+			return nil, e
+		} else if n != 1 {
+			return nil, invalid
+		}
+	}
+	o.personal = o.user.Id
+	return M{"ok": true}, nil
+}
 func (o *operation) list() ([]M, error) {
 	return o.rows(`select c.id,c.type,c.creator_id,c.description,case when c.type='D' then other.display_name else c.name end as name,
- c.last_post_at,coalesce(m.is_pinned,0) as is_pinned,coalesce(m.notify_level,'all') as notify_level,
+ c.last_post_at,coalesce(m.is_pinned,0) as is_pinned,coalesce(m.is_favorite,0) as is_favorite,coalesce(m.favorite_order,0) as favorite_order,coalesce(m.notify_level,'all') as notify_level,
  case when m.notify_level='off' then 1 else 0 end as is_muted,other.id as peer_id, m.joined_seq,coalesce(m.last_read_root_seq,0) as last_read_root_seq,
  case when m.user_id is null then 0 else c.last_seq end as latest_seq,
  (select count(*) from post_mentions pm join posts p on p.id=pm.post_id left join posts root on root.id=p.root_id where pm.mentioned_user_id=m.user_id and pm.channel_id=c.id and pm.is_read=0 and p.delete_at=0 and (c.type!='P' or coalesce(root.created_seq,p.created_seq)>=m.joined_seq)) as mentions,

@@ -257,3 +257,9 @@ CREATE TABLE custom_holidays (
 );
 CREATE INDEX idx_custom_holidays_date ON custom_holidays(date, id);
 PRAGMA user_version=10;
+
+-- Migration v11
+ALTER TABLE channel_members ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0 CHECK (is_favorite IN (0,1));
+ALTER TABLE channel_members ADD COLUMN favorite_order INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE schedules ADD COLUMN is_locked INTEGER NOT NULL DEFAULT 0 CHECK (is_locked IN (0,1));
+PRAGMA user_version=11;

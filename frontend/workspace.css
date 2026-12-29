@@ -835,3 +835,50 @@
 .workspace .channel svg.draftFailed[aria-label] {
   color: #ffb27a;
 }
+
+/* Unified favourites: one list at the top of both tabs. */
+.favorites .channel {
+  position: relative;
+  user-select: none;
+}
+.favorites .channel[data-drop]::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 2px;
+  background: #7be0c6;
+}
+.favorites .channel[data-drop="before"]::after {
+  top: -1px;
+}
+.favorites .channel[data-drop="after"]::after {
+  bottom: -1px;
+}
+.favorites .channel[data-dragging] {
+  opacity: 0.55;
+}
+.favorites .favEmpty {
+  margin: 2px 10px 6px;
+  font-size: 11px;
+  opacity: 0.7;
+}
+.favFilter label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+.versionBanner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.versionBanner span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

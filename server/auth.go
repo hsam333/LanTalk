@@ -24,7 +24,8 @@ import (
 
 type M = map[string]any
 type input struct {
-	Pinned, Muted                                  *bool
+	Pinned, Muted, Favorite                        *bool
+	OrderedIDs                                     *[]string
 	Level                                          string `json:"level"`
 	DeleteFiles                                    *bool  `json:"delete_files"`
 	Remember                                       bool
@@ -200,7 +201,19 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 			Muted json.RawMessage `json:"muted"`
 		}{}
 		mute := r.Method == "PATCH" && len(parts0) == 3 && parts0[0] == "channels" && parts0[2] == "mute"
-		if parts0[0] == "schedules" {
+		favoriteBody := struct {
+			Favorite *bool `json:"favorite"`
+		}{}
+		orderBody := struct {
+			OrderedIDs *[]string `json:"ordered_ids"`
+		}{}
+		favorite := r.Method == "PATCH" && len(parts0) == 3 && parts0[0] == "channels" && parts0[2] == "favorite"
+		reorder := action == "POST channels/favorites/reorder"
+		if favorite {
+			target = &favoriteBody
+		} else if reorder {
+			target = &orderBody
+		} else if parts0[0] == "schedules" {
 			target = &scheduleBody
 		} else if parts0[0] == "holidays" {
 			target = &holidayBody
@@ -215,6 +228,7 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 			reject(w, 400, "입력 형식을 확인하세요")
 			return
 		}
+		i.Favorite, i.OrderedIDs = favoriteBody.Favorite, orderBody.OrderedIDs
 		if mute {
 			var err error
 			switch {
@@ -395,7 +409,7 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 			reject(w, 400, "상태를 확인하세요")
 		}
 	case "GET auth/me":
-		reply(w, 200, M{"user": user, "csrf": csrf, "fingerprint": w.Header().Get("X-LanTalk-Fingerprint")})
+		reply(w, 200, M{"user": user, "csrf": csrf, "fingerprint": w.Header().Get("X-LanTalk-Fingerprint"), "server_version": appVersion})
 	case "POST auth/logout":
 		if _, err = a.db.Exec("delete from sessions where token_hash=?", key); err != nil {
 			fail()

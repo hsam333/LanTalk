@@ -150,10 +150,10 @@ func key() string {
 	}
 	return strings.ToUpper(string(rune(buf[0])))
 }
-func (a *app) settingsMenu(cfg *settings, port int, status *string) error {
+func (a *app) settingsMenu(cfg *settings, active settings, certDir string, port int, status *string) error {
 	clearScreen()
 	fmt.Println("\n[1] 서버 설정  [2] 관리자 암호 복구  [3] 데이터 폴더 열기")
-	fmt.Println("[4] Windows 방화벽 허용 등록  [5] 돌아가기")
+	fmt.Println("[4] Windows 방화벽 허용 등록  [5] 내부용 인증서 재발급  [6] 돌아가기")
 	choice := key()
 	clearScreen()
 	switch choice {
@@ -255,18 +255,57 @@ func (a *app) settingsMenu(cfg *settings, port int, status *string) error {
 		return exec.Command(filepath.Join(os.Getenv("SystemRoot"), "explorer.exe"), a.dir).Start()
 	case "4":
 		*status = registerFirewall(port)
+	case "5":
+		fmt.Println("내부 자체 서명 인증서만 재발급합니다. 외부 인증서와 개인 키는 변경하지 않습니다.")
+		fmt.Println("재시작 후 모든 내부망 클라이언트에서 새 SHA-256 지문을 다시 승인해야 합니다.")
+		fmt.Println("재발급할까요? [Y/N]")
+		if key() != "Y" {
+			*status = "재발급을 취소했습니다."
+			return nil
+		}
+		pair, e := rotateConsoleCertificate(a.dir, certDir, active, *cfg)
+		if e != nil {
+			return e
+		}
+		*status = "내부 인증서 재발급 완료. 재시작 후 적용됩니다. 새 SHA-256: " + groupFingerprint(trust.Fingerprint(pair.Leaf))
 	}
 	return nil
 }
-func (a *app) console(cfg settings, port int, info string, stop func(), draw func()) {
+func (a *app) activeSetupCode() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.setup != "" && time.Now().Before(a.deadline) && a.tries < 5 {
+		return a.setup
+	}
+	return ""
+}
+
+func (a *app) console(cfg settings, certDir string, port int, info string, stop func(), draw func(string)) {
+	active := cfg
 	status := ""
 	for {
-		fmt.Println("[S] 설정·관리    [C] 주소·지문 복사    [I] 상태    [Q] 안전 종료")
-		if status != "" {
-			fmt.Println(status)
+		// Refresh only the main screen when the setup code expires or is used.
+		// A single outstanding key reader avoids interfering with menu input.
+		shownSetup := a.activeSetupCode()
+		draw(status)
+		keys := make(chan string, 1)
+		go func() { keys <- key() }()
+		ticker := time.NewTicker(time.Second)
+		var choice string
+	waitKey:
+		for {
+			select {
+			case choice = <-keys:
+				break waitKey
+			case <-ticker.C:
+				if current := a.activeSetupCode(); current != shownSetup {
+					shownSetup = current
+					draw(status)
+				}
+			}
 		}
+		ticker.Stop()
 		status = ""
-		choice := key()
 		switch choice {
 		case "":
 			return
@@ -279,7 +318,7 @@ func (a *app) console(cfg settings, port int, info string, stop func(), draw fun
 			}
 			status = "종료를 취소했습니다."
 		case "S":
-			if e := a.settingsMenu(&cfg, port, &status); e != nil {
+			if e := a.settingsMenu(&cfg, active, certDir, port, &status); e != nil {
 				status = fmt.Sprint("설정 오류: ", e)
 			}
 		case "C":
@@ -306,10 +345,10 @@ func (a *app) console(cfg settings, port int, info string, stop func(), draw fun
 		default:
 			continue
 		}
-		draw()
+
 	}
 }
-func (a *app) serve(srv *http.Server, l net.Listener, cfg settings, info string, draw func()) error {
+func (a *app) serve(srv *http.Server, l net.Listener, cfg settings, certDir, info string, draw func(string)) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	watchSmokeStdin(stop)
@@ -321,7 +360,7 @@ func (a *app) serve(srv *http.Server, l net.Listener, cfg settings, info string,
 		if windows.GetConsoleMode(h, &mode) == nil {
 			defer windows.SetConsoleMode(h, mode)
 		}
-		go a.console(cfg, l.Addr().(*net.TCPAddr).Port, info, stop, draw)
+		go a.console(cfg, certDir, l.Addr().(*net.TCPAddr).Port, info, stop, draw)
 	}
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()

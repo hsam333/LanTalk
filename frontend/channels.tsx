@@ -5,6 +5,7 @@ import {
   Pin,
   Users,
   LogOut,
+  Star,
   Trash2,
   Pencil,
 } from "lucide-react";
@@ -40,6 +41,7 @@ export function useChannelActions(
   report: (e: unknown) => void,
   togglePin: (c: Channel) => Promise<void>,
   setNotify: (c: Channel, level: NotifyLevel) => Promise<void>,
+  toggleFavorite: (c: Channel) => Promise<void>,
 ) {
   const [target, set] = useState<Target>();
   const [note, say] = useState({ text: "", id: 0 });
@@ -81,6 +83,7 @@ export function useChannelActions(
               report,
               togglePin,
               setNotify,
+              toggleFavorite,
             }}
             toast={(text) => say({ text, id: Date.now() })}
           />
@@ -102,7 +105,9 @@ function ChannelActions({
   toast,
   togglePin,
   setNotify,
+  toggleFavorite,
 }: {
+  toggleFavorite: (c: Channel) => Promise<void>;
   togglePin: (c: Channel) => Promise<void>;
   setNotify: (c: Channel, level: NotifyLevel) => Promise<void>;
   channel: Channel;
@@ -297,7 +302,7 @@ function ChannelActions({
           close={close}
           style={{
             left: Math.max(5, Math.min(target.x!, innerWidth - 218)),
-            top: Math.max(5, Math.min(target.y!, innerHeight - 340)),
+            top: Math.max(5, Math.min(target.y!, innerHeight - 374)),
           }}
         >
           <button data-focus onClick={pop}>
@@ -312,6 +317,16 @@ function ChannelActions({
           >
             <Pin />
             {c.is_pinned ? "상단 고정 해제" : "상단 고정"}
+          </button>
+          <button
+            disabled={busy}
+            onClick={() => {
+              close();
+              void toggleFavorite(c);
+            }}
+          >
+            <Star />
+            {c.is_favorite ? "즐겨찾기 해제" : "즐겨찾기 추가"}
           </button>
           <NotifySetting
             channel={c}

@@ -146,7 +146,7 @@ func (a *app) servePeer(c *websocket.Conn, key, uid string, exp int64) {
 		}
 		sent = heads
 		seq++
-		frame := M{"type": kind, "seq": seq, "connection_id": id, "server_version": "phase3", "channels_latest_seq": heads}
+		frame := M{"type": kind, "seq": seq, "connection_id": id, "server_version": appVersion, "channels_latest_seq": heads}
 		if kind == "hello" {
 			frame["online"], frame["statuses"] = a.snapshotStatus()
 		}
