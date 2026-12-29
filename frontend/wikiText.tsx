@@ -74,7 +74,27 @@ export const plain = (s: string) =>
     .replace(/[*`|]|~~/g, "")
     .replace(/\s+/g, " ")
     .trim();
-const plugins = [remarkGfm, wikiLinks];
+// Enter once is a line break, as it looks in the editor. Code keeps its text
+// in "value" on its own node types, so only plain text is split here.
+function softBreaks() {
+  const walk = (node: any) => {
+    if (!node.children) return;
+    node.children = node.children.flatMap((child: any) => {
+      if (child.type !== "text" || !/[\r\n]/.test(child.value)) {
+        walk(child);
+        return [child];
+      }
+      return child.value
+        .split(/\r?\n|\r/)
+        .flatMap((value: string, i: number) => [
+          ...(i ? [{ type: "break" }] : []),
+          ...(value ? [{ type: "text", value }] : []),
+        ]);
+    });
+  };
+  return walk;
+}
+const plugins = [remarkGfm, wikiLinks, softBreaks];
 
 // Same boundary as chat: no raw HTML, no remote images and no external
 // navigation from the privileged WebView. Only wiki titles are clickable.

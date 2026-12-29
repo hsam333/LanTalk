@@ -1,9 +1,14 @@
 import { useChannelActions } from "./channels";
 import { Form, Segments, useConfirm, Modal, Toast } from "./ui";
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   Pin,
-  SmilePlus,
   AtSign,
   MessagesSquare,
   MessageSquare,
@@ -18,9 +23,6 @@ import {
   X,
   Check,
   ArrowDown,
-  MessageCircle,
-  Pencil,
-  Trash2,
   ArrowRight,
   RefreshCw,
   Search,
@@ -34,6 +36,7 @@ import {
   Failure,
   type Post,
   type Channel,
+  type NotifyLevel,
   type History,
 } from "./transport";
 import { FileBrowserModal } from "./fileBrowser";
@@ -46,17 +49,29 @@ import {
   useFrame,
   Skeleton,
 } from "./motion";
-import { Profiles, Photo, Person } from "./profiles";
+import { Profiles, Photo } from "./profiles";
 import { Sidebar } from "./sidebar";
-import { CopyButton } from "./phase4";
+import { PostRow, type PostActions } from "./post";
+import {
+  draftMarks,
+  draftOf,
+  dropDrafts,
+  keepRooms,
+  readMarks,
+  releaseDraft,
+  roomKey,
+  threadDrafts,
+  watchDrafts,
+  type Draft,
+} from "./drafts";
 import { desktop } from "./transport";
 import { fields } from "./password";
 import { Preferences, SettingsPanel, Status, usePrefs, pref } from "./settings";
 import { Reminders } from "./calendar";
 import { openPopup } from "./popup";
-import { MessageText, notify } from "./phase4";
+import { notify } from "./phase4";
 import "./phase4.css";
-import { useMention, useAttachments, Attachments, Typing } from "./extras";
+import { useMention, useAttachments, Typing } from "./extras";
 
 type User = {
   address: string;
@@ -66,18 +81,12 @@ type User = {
   Role: string;
 };
 type Mode = "" | "설정" | "채널 만들기" | "채널 찾기";
-const time = (t: number) =>
-  new Date(t).toLocaleTimeString("ko-KR", {
-    hour12: pref("clock") === "12",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-const day = (t: number) =>
-  new Date(t).toLocaleDateString("ko-KR", {
-    month: "long",
-    day: "numeric",
-    weekday: "short",
-  });
+const days = new Intl.DateTimeFormat("ko-KR", {
+  month: "long",
+  day: "numeric",
+  weekday: "short",
+});
+const day = (t: number) => days.format(t);
 const Icon = ({ ch }: { ch: Channel }) =>
   ch.type === "D" ? (
     <MessageSquare />
@@ -89,6 +98,7 @@ const Icon = ({ ch }: { ch: Channel }) =>
 function Composer({
   me,
   editLast,
+  draft,
   cid,
   label,
   send,
@@ -97,34 +107,29 @@ function Composer({
 }: {
   me: string;
   editLast: () => void;
+  draft: Draft;
   cid: string;
   label: string;
   send: (body: string, key: string, file_ids: string[]) => Promise<void>;
   disabled: boolean;
   wideArea?: React.RefObject<HTMLElement | null>;
 }) {
-  const [text, set] = useState(""),
-    [busy, wait] = useState(false),
-    [retry, failed] = useState(false);
-  const key = useRef(""),
-    area = useRef<HTMLTextAreaElement>(null);
+  // useAttachments subscribes to the draft, so this redraws with it.
+  const { text, busy, retry } = draft;
+  const area = useRef<HTMLTextAreaElement>(null);
   const frame = useFrame();
   const lastSignal = useRef(0);
   const sizing = useRef({ y: 0, height: 0 });
-  function changed() {
-    key.current = "";
-    failed(false);
-  }
+  useEffect(() => () => releaseDraft(draft), [draft]);
   const files = useAttachments(
     cid,
-    changed,
     busy || disabled,
     undefined,
     wideArea,
+    draft,
   );
   const mention = useMention(me, cid, text, (value, at) => {
-    changed();
-    set(value);
+    draft.write(value);
     frame(() => {
       area.current?.focus();
       area.current?.setSelectionRange(at, at);
@@ -134,25 +139,8 @@ function Composer({
     (!text.trim() && !files.files.length) || busy || disabled || files.loading;
   async function submit() {
     if (blocked) return;
-    if (!key.current) key.current = crypto.randomUUID();
-    wait(true);
-    try {
-      await send(
-        text,
-        key.current,
-        files.files.map((f) => f.id),
-      );
-      files.clear();
-      mention.update(-1);
-      set("");
-      key.current = "";
-      failed(false);
-    } catch {
-      failed(true);
-    } finally {
-      wait(false);
-      frame(() => area.current?.focus());
-    }
+    if (await draft.send(send)) mention.update(-1);
+    frame(() => area.current?.focus());
   }
   return (
     <div className="composer">
@@ -217,7 +205,6 @@ function Composer({
           }}
           onBlur={() => mention.update(-1)}
           onChange={(e) => {
-            changed();
             mention.update(e.target.selectionStart);
             if (
               e.target.value.trim() &&
@@ -228,7 +215,7 @@ function Composer({
                 () => {},
               );
             }
-            set(e.target.value);
+            draft.write(e.target.value);
           }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -342,20 +329,37 @@ export function Workspace({
       .map((c) => ({ ...c, ...flags[c.id + ":" + c.joined_seq] }))
       .sort((a, b) => b.is_pinned - a.is_pinned);
   }, [serverChannels, flags]);
-  async function toggle(c: Channel, kind: "pin" | "mute") {
+  const togglePin = (c: Channel) =>
+    change(
+      c,
+      "pin",
+      { pinned: !c.is_pinned },
+      {
+        is_pinned: Number(!c.is_pinned),
+      },
+    );
+  const setNotify = (c: Channel, level: NotifyLevel) =>
+    change(
+      c,
+      "mute",
+      { level },
+      {
+        notify_level: level,
+        is_muted: Number(level === "off"),
+      },
+    );
+  // Shown at once, and taken back if the server refuses.
+  async function change(
+    c: Channel,
+    kind: "pin" | "mute",
+    body: object,
+    patch: Partial<Channel>,
+  ) {
     const key = c.id + ":" + c.joined_seq;
     if (flags[key]) return;
-    const patch =
-      kind === "pin"
-        ? { is_pinned: Number(!c.is_pinned) }
-        : { is_muted: Number(!c.is_muted) };
     setFlags((v) => ({ ...v, [key]: patch }));
     try {
-      await request(
-        "channels/" + c.id + "/" + kind,
-        "PATCH",
-        kind === "pin" ? { pinned: !c.is_pinned } : { muted: !c.is_muted },
-      );
+      await request("channels/" + c.id + "/" + kind, "PATCH", body);
       syncToken.current++;
       setChannels((rows) =>
         rows
@@ -413,7 +417,8 @@ export function Workspace({
       pending.current = true;
     },
     report,
-    toggle,
+    togglePin,
+    setNotify,
   );
   function openFinder() {
     find(true);
@@ -495,6 +500,46 @@ export function Workspace({
     emoji?: string;
   }>();
   const [threadLoading, loadingThread] = useState(false);
+  const room = active ? roomKey(id, active.joined_seq) : "";
+  const allMarks = useSyncExternalStore(watchDrafts, draftMarks);
+  const marks = React.useMemo(() => readMarks(allMarks).byKey, [allMarks]);
+  // A reply has nowhere to go once its first message is deleted.
+  useEffect(() => {
+    const gone = new Set(
+      [...posts, ...(parent ? [parent] : [])]
+        .filter((p) => p.delete_at)
+        .map((p) => room + p.id),
+    );
+    if (room && gone.size) void dropDrafts((key) => gone.has(key));
+  }, [room, hist, replies]);
+  // Those further back are not in the list, so ask once on entering the room.
+  const entered = !!room && !!posts.length;
+  useEffect(() => {
+    if (!entered) return;
+    for (const rootId of threadDrafts(room)) {
+      if (posts.some((p) => p.id === rootId)) continue;
+      const drop = () => void dropDrafts((key) => key === room + rootId);
+      request("posts/" + rootId + "/thread")
+        .then((rows: Post[]) => {
+          if (rows[0]?.delete_at) drop();
+        })
+        .catch((e) => {
+          if (e instanceof Failure && [403, 404, 410].includes(e.status))
+            drop();
+        });
+    }
+  }, [room, entered]);
+  // Another account, another server, or the window itself closing.
+  useEffect(() => {
+    const quit = (e: PageTransitionEvent) => {
+      if (!e.persisted) void dropDrafts(() => true);
+    };
+    window.addEventListener("pagehide", quit);
+    return () => {
+      window.removeEventListener("pagehide", quit);
+      void dropDrafts(() => true);
+    };
+  }, []);
   const openRoot = useRef("");
   useArrival(
     timeline,
@@ -510,13 +555,20 @@ export function Workspace({
     anchor = useRef<{ height: number; top: number; id: string } | undefined>(
       undefined,
     );
-  const parent = roots.find((p) => p.id === root);
+  // The thread's first message stays with the open thread even when the list
+  // behind it has let go of it.
+  const held = useRef<Post | undefined>(undefined);
+  const parent =
+    roots.find((p) => p.id === root) ||
+    (held.current?.id === root ? held.current : undefined);
+  held.current = parent;
   useEffect(() => {
     let stale = false;
     if (root && parent)
       request("posts/" + root + "/thread")
         .then((rows: Post[]) => {
           if (!stale) {
+            held.current = rows[0];
             setReplies(rows.slice(1));
             loadingThread(false);
           }
@@ -639,6 +691,9 @@ export function Workspace({
       return () => clearTimeout(timer);
     }
   }, [focusPost]);
+  // Only at the newest end, with nothing being read, reached or edited above.
+  const following = useRef(false);
+  following.current = bottom && !jumpTo && !focusPost && !editing;
   const last = roots.filter((p) => !p.delete_at && !p.post_type).at(-1);
   const firstUnread = roots.find(
     (p) =>
@@ -663,17 +718,17 @@ export function Workspace({
     loadingThread(!!key);
     thread(key);
   }
-  const searchRevision =
-    scopeSearch === "all" && panel === "검색"
-      ? channels
-          .filter((c) => c.joined_seq !== null)
-          .map((c) => c.id + ":" + c.joined_seq + ":" + c.latest_seq)
-          .join(",")
-      : "";
+  // Searching every room asks again only when told to: a new message
+  // elsewhere must not rerun it. The one room on screen follows its history.
+  const [asked, again] = useState(0),
+    answered = useRef(0);
+  const follow = panel === "검색" && scopeSearch === "all" ? undefined : hist;
   useEffect(() => {
     results([]);
     if (!panel || !id || (panel === "검색" && !term.trim())) return;
     let cancelled = false;
+    const now = panel !== "검색" || answered.current !== asked;
+    answered.current = asked;
     const timeout = setTimeout(
       () => {
         request(
@@ -691,13 +746,13 @@ export function Workspace({
             if (!cancelled) report(e);
           });
       },
-      panel === "검색" ? 180 : 0,
+      now ? 0 : 180,
     );
     return () => {
       cancelled = true;
       clearTimeout(timeout);
     };
-  }, [id, panel, term, hist, scopeSearch, searchRevision]);
+  }, [id, panel, term, follow, scopeSearch, asked]);
   function choose(next: string) {
     if (current.current !== next) {
       current.current = next;
@@ -749,6 +804,7 @@ export function Workspace({
             notify(previous.current, chans, selected);
           previous.current = chans;
           setChannels(chans);
+          keepRooms(chans);
           let ch = chans.find(
             (c) => c.id === current.current && c.joined_seq !== null,
           );
@@ -770,7 +826,11 @@ export function Workspace({
               popup("");
             }
             const base = cache.current;
-            const data = await history(ch, base);
+            const data = await history(
+              ch,
+              base,
+              () => following.current && ch.id === current.current,
+            );
             if (data !== base && version < 0) data.live = false;
             if (cache.current !== base) pending.current = true;
             if (!ended && current.current === key && cache.current === base) {
@@ -869,6 +929,14 @@ export function Workspace({
     window.addEventListener("focus", mark);
     return () => window.removeEventListener("focus", mark);
   }, [id, last?.created_seq, active?.last_read_root_seq, bottom, offline]);
+  // Attachments can only be given back while the session still lives.
+  async function leave() {
+    await Promise.race([
+      dropDrafts(() => true),
+      new Promise((done) => setTimeout(done, 2000)),
+    ]);
+    await exit(true);
+  }
   async function task(fn: () => Promise<void>) {
     if (busy) return;
     wait(true);
@@ -935,13 +1003,19 @@ export function Workspace({
             );
           }
         }
-        if (!parentId && active.id === current.current) {
+        if (active.id !== current.current) return;
+        if (!parentId) {
           if (cache.current?.has_newer) cache.current = undefined;
           pinned(true);
         }
         error("");
       } catch (e) {
-        report(e);
+        // Elsewhere by now: the sidebar and the thread button say so instead.
+        if (
+          active.id === current.current &&
+          (!parentId || parentId === openRoot.current)
+        )
+          report(e);
         throw e;
       }
     };
@@ -991,199 +1065,61 @@ export function Workspace({
       pending.current = true;
     }
   }
-  function message(p: Post, inThread = false) {
-    if (patch?.id === p.id && !p.delete_at) p = { ...p, ...patch.values };
-    if (p.post_type === "system")
-      return (
-        <div className="systemPost" key={p.id}>
-          <span>{p.message}</span>
-        </div>
+  const act = useRef<PostActions>(null!);
+  act.current = {
+    write,
+    cancel: () => edit(""),
+    save: (p) => {
+      if (draft.trim()) modify(p, draft);
+    },
+    remove: (p) =>
+      ask({
+        title: "메시지 삭제",
+        detail: "이 메시지를 삭제할까요?",
+        action: () => modify(p),
+      }),
+    edit: start,
+    decorate: (p, value) => void decorate(p, value),
+    pick: emoji,
+    openThread: showThread,
+    readMention: (p) =>
+      void task(async () => {
+        await request("mentions/read", "POST", { post_ids: [p.id] });
+      }),
+  };
+  // Without a text, deletes.
+  function modify(p: Post, text?: string) {
+    void task(async () => {
+      await request(
+        "posts/" + p.id,
+        text === undefined ? "DELETE" : "PATCH",
+        text === undefined ? undefined : { message: text },
       );
-    const count = inThread ? 0 : p.reply_count;
-    const mine = p.user_id === user.Id;
-    const react = (value: string) => {
-      emoji("");
-      void decorate(p, value);
-    };
-    const modify = (remove: boolean) => {
-      const value = draft;
-      if (!remove && !value.trim()) return;
-      const apply = () =>
-        void task(async () => {
-          await request(
-            "posts/" + p.id,
-            remove ? "DELETE" : "PATCH",
-            remove ? undefined : { message: value },
-          );
-          edit("");
-          write("");
-        });
-      if (remove)
-        ask({
-          title: "메시지 삭제",
-          detail: "이 메시지를 삭제할까요?",
-          action: apply,
-        });
-      else apply();
-    };
+      edit("");
+      write("");
+      again((n) => n + 1);
+    });
+  }
+  function message(p: Post, inThread = false) {
+    const patched = patch?.id === p.id && !p.delete_at;
+    if (patched) p = { ...p, ...patch.values };
+    const key = p.id + inThread,
+      open = editing === key;
     return (
-      <div
+      <PostRow
         key={p.id}
-        tabIndex={-1}
-        data-post={p.id}
-        className={"post" + (focusPost === p.id ? " highlighted" : "")}
-      >
-        <Person id={p.user_id}>
-          <Photo id={p.user_id} name={p.display_name} />
-        </Person>
-        <div className="body">
-          <Person id={p.user_id}>
-            <b>{p.display_name}</b>
-          </Person>{" "}
-          <time>
-            {time(p.created_at)}
-            {p.edit_at && !p.delete_at ? " · 수정됨" : ""}
-          </time>
-          {!p.delete_at && mine && editing === p.id + inThread ? (
-            <div className="inlineEdit">
-              <textarea
-                aria-label="메시지 수정"
-                autoFocus
-                value={draft}
-                onChange={(e) => write(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    edit("");
-                  }
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    modify(false);
-                  }
-                }}
-              />
-              <button onClick={() => edit("")}>취소</button>
-              <button
-                disabled={busy || !draft.trim()}
-                className="solid"
-                onClick={() => modify(false)}
-              >
-                저장
-              </button>
-            </div>
-          ) : (
-            <div className={p.delete_at ? "deleted" : "text"}>
-              {p.delete_at ? (
-                "삭제된 메시지입니다."
-              ) : (
-                <MessageText
-                  text={
-                    p.message ||
-                    (!p.files.length ? "첨부파일이 삭제되었습니다." : "")
-                  }
-                />
-              )}
-            </div>
-          )}
-          {!p.delete_at && (
-            <>
-              <Attachments files={p.files} />{" "}
-              <section className="chips">
-                {!!p.is_pinned && (
-                  <small>
-                    <Pin /> 고정됨
-                  </small>
-                )}
-                {!!p.mentioned && (
-                  <button
-                    onClick={() =>
-                      task(async () => {
-                        await request("mentions/read", "POST", {
-                          post_ids: [p.id],
-                        });
-                      })
-                    }
-                  >
-                    @ 멘션 읽음 처리
-                  </button>
-                )}
-                {[...new Set(p.reactions.map((r) => r.emoji))].map((value) => (
-                  <button
-                    key={value}
-                    data-reacting={
-                      patch?.id === p.id && patch.emoji === value
-                        ? "yes"
-                        : undefined
-                    }
-                    aria-pressed={p.reactions.some(
-                      (r) => r.user === user.Id && r.emoji === value,
-                    )}
-                    onClick={() => react(value)}
-                  >
-                    {value}{" "}
-                    {p.reactions.filter((r) => r.emoji === value).length}
-                  </button>
-                ))}
-              </section>
-              {picker === p.id + inThread && (
-                <section className="chips">
-                  {["👍", "❤️", "✅", "👏", "😂", "👀"].map((v) => (
-                    <button key={v} onClick={() => react(v)}>
-                      {v}
-                    </button>
-                  ))}
-                </section>
-              )}
-            </>
-          )}
-          {count > 0 && (
-            <button onClick={() => showThread(p.id)} className="replies">
-              <MessageCircle />
-              답글 {count}개
-            </button>
-          )}
-        </div>
-        {!p.delete_at && (
-          <div className="tools">
-            {p.message && <CopyButton text={p.message} />}
-            <button
-              aria-label="반응"
-              onClick={() =>
-                emoji(picker === p.id + inThread ? "" : p.id + inThread)
-              }
-            >
-              <SmilePlus />
-            </button>
-            <button
-              aria-label={p.is_pinned ? "고정 해제" : "고정"}
-              data-reacting={
-                patch?.id === p.id && !patch.emoji ? "yes" : undefined
-              }
-              aria-pressed={!!p.is_pinned}
-              disabled={!!patch}
-              onClick={() => void decorate(p)}
-            >
-              <Pin />
-            </button>
-            {!inThread && (
-              <button aria-label="답글 달기" onClick={() => showThread(p.id)}>
-                <MessageCircle />
-              </button>
-            )}
-            {mine && (
-              <>
-                <button aria-label="수정" onClick={() => start(p, inThread)}>
-                  <Pencil />
-                </button>
-                <button aria-label="삭제" onClick={() => modify(true)}>
-                  <Trash2 />
-                </button>
-              </>
-            )}
-          </div>
-        )}
-      </div>
+        p={p}
+        me={user.Id}
+        inThread={inThread}
+        half={pref("clock") === "12"}
+        highlighted={focusPost === p.id}
+        draft={open ? draft : undefined}
+        busy={open && busy}
+        picking={picker === key}
+        reacting={patched ? patch.emoji || "pin" : ""}
+        unsent={(!inThread && root !== p.id && marks.get(room + p.id)) || ""}
+        act={act}
+      />
     );
   }
   const choices = channels.filter((c) => c.joined_seq === null);
@@ -1299,7 +1235,8 @@ export function Workspace({
               }}
               browse={show}
               menu={actionsPanel.show}
-              toggle={toggle}
+              togglePin={togglePin}
+              setNotify={setNotify}
               refresh={() => {
                 pending.current = true;
               }}
@@ -1317,7 +1254,7 @@ export function Workspace({
               />
               <Preferences
                 open={() => show("설정")}
-                logout={() => void exit(true)}
+                logout={() => void leave()}
               />
             </div>
           </nav>
@@ -1488,6 +1425,7 @@ export function Workspace({
               <Composer
                 me={user.Id}
                 cid={id}
+                draft={draftOf(roomKey(id, active.joined_seq), id)}
                 editLast={() =>
                   start(
                     [...roots]
@@ -1522,7 +1460,10 @@ export function Workspace({
             {panel === "검색" && (
               <Segments
                 label="검색 범위"
-                choices={{ current: "현재 채널", all: "전체 채널" }}
+                choices={{
+                  current: active.type === "D" ? "현재 대화" : "현재 채널",
+                  all: "전체 채널",
+                }}
                 value={scopeSearch}
                 onChange={scopeTo}
               />
@@ -1535,10 +1476,16 @@ export function Workspace({
                 placeholder={
                   scopeSearch === "all"
                     ? "모든 참여 채널에서 검색"
-                    : "현재 채널에서 검색"
+                    : active.type === "D"
+                      ? "현재 대화에서 검색"
+                      : "현재 채널에서 검색"
                 }
                 value={term}
                 onChange={(e) => search(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing)
+                    again((n) => n + 1);
+                }}
               />
             )}
             {panel === "멘션" && active.mentions > 0 && (
@@ -1622,6 +1569,7 @@ export function Workspace({
                 <Composer
                   me={user.Id}
                   cid={id}
+                  draft={draftOf(roomKey(id, active!.joined_seq) + root, id)}
                   editLast={() =>
                     start(
                       [...replies]

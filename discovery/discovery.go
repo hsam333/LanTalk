@@ -32,7 +32,7 @@ func networks() []*net.IPNet {
 		addrs, _ := i.Addrs()
 		for _, a := range addrs {
 			n, ok := a.(*net.IPNet)
-			if !ok || n.IP.To4() == nil || !(n.IP.IsPrivate() || n.IP.IsLinkLocalUnicast()) {
+			if !ok || n.IP.To4() == nil || !(n.IP.IsGlobalUnicast() || n.IP.IsLinkLocalUnicast()) {
 				continue
 			}
 			if ones, bits := n.Mask.Size(); bits == 32 && ones > 0 && ones < 31 {
@@ -46,7 +46,7 @@ func nearby(ip net.IP, nets []*net.IPNet) bool {
 	if ip.IsLoopback() {
 		return true
 	}
-	if !ip.IsPrivate() && !ip.IsLinkLocalUnicast() {
+	if ip.To4() == nil || !(ip.IsGlobalUnicast() || ip.IsLinkLocalUnicast()) {
 		return false
 	}
 	for _, n := range nets {
@@ -82,19 +82,27 @@ func serve(addr *net.UDPAddr, port int, name string) (*net.UDPConn, error) {
 	if e != nil {
 		return nil, e
 	}
-	nets := networks()
 	go func() {
 		var buf [512]byte
+		var nets []*net.IPNet
+		var refresh time.Time
 		for {
 			n, peer, e := c.ReadFromUDP(buf[:])
 			if e != nil {
 				return
 			}
-			if n == len(buf) || !nearby(peer.IP, nets) {
+			if n == len(buf) {
 				continue
 			}
 			var q packet
 			if json.Unmarshal(buf[:n], &q) != nil || q.Protocol != protocol || len(q.Nonce) != 26 || q.Port != 0 {
+				continue
+			}
+			if !peer.IP.IsLoopback() && time.Now().After(refresh) {
+				nets = networks()
+				refresh = time.Now().Add(time.Second)
+			}
+			if !nearby(peer.IP, nets) {
 				continue
 			}
 			q.Name = name

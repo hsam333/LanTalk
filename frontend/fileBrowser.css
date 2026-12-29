@@ -80,6 +80,40 @@
   color: var(--muted);
   flex: none;
 }
+.fbSummary {
+  gap: 8px;
+}
+.fbSummary small {
+  flex: 1;
+  min-width: 0;
+}
+.fbActions {
+  display: flex;
+  gap: 5px;
+  flex: none;
+}
+.workspace .fbActions button {
+  font-size: 12px;
+  min-height: 24px;
+  padding: 1px 8px;
+}
+.fbCheck {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 13px 0 0 2px;
+  accent-color: #17977c;
+}
+.fbCard {
+  position: relative;
+}
+.fbCard .fbCheck {
+  position: absolute;
+  z-index: 1;
+  top: 10px;
+  left: 10px;
+  margin: 0;
+}
 .fbList {
   flex: 1;
   min-height: 0;

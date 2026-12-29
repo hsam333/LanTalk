@@ -1,12 +1,12 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useSyncExternalStore } from "react";
 import {
   ArrowUpRight,
-  Bell,
-  BellOff,
   ChevronDown,
   ChevronRight,
+  CircleAlert,
   Hash,
   LockKeyhole,
+  Pencil,
   Pin,
   Plus,
   Search,
@@ -15,7 +15,19 @@ import {
 import { Photo, useProfiles } from "./profiles";
 import { Dot } from "./settings";
 import { Modal } from "./ui";
-import { desktop, request, type Channel, type Profile } from "./transport";
+import { draftMarks, readMarks, watchDrafts } from "./drafts";
+import { NotifyIcon, NotifySetting } from "./notifyMenu";
+import {
+  desktop,
+  request,
+  roomLevel,
+  type Channel,
+  type NotifyLevel,
+  type Profile,
+} from "./transport";
+
+// One rule for every unread count in the sidebar.
+export const formatUnread = (n: number) => (n >= 100 ? "+99" : String(n));
 
 type Props = {
   channels: Channel[];
@@ -29,7 +41,8 @@ type Props = {
   start: (uid: string) => void;
   browse: (mode: "채널 만들기" | "채널 찾기") => void;
   menu: (channel: Channel, event: React.MouseEvent) => void;
-  toggle: (channel: Channel, kind: "pin" | "mute") => Promise<void>;
+  togglePin: (channel: Channel) => Promise<void>;
+  setNotify: (channel: Channel, level: NotifyLevel) => Promise<void>;
   refresh: () => void;
   report: (err: unknown) => void;
 };
@@ -46,11 +59,14 @@ export function Sidebar({
   start,
   browse,
   menu,
-  toggle,
+  togglePin,
+  setNotify,
   refresh,
   report,
 }: Props) {
   const { users, me, show } = useProfiles();
+  const marks = useSyncExternalStore(watchDrafts, draftMarks);
+  const drafts = useMemo(() => readMarks(marks).byRoom, [marks]);
   const [tab, select] = useState("사용자"),
     [fold, collapse] = useState<Record<string, boolean>>({}),
     [target, setTarget] = useState<{ uid: string; x: number; y: number }>();
@@ -78,7 +94,11 @@ export function Sidebar({
   const peer = target && users.get(target.uid),
     dm = peer && dms.get(peer.id);
   const close = () => setTarget(undefined);
-  async function userAction(p: Profile, kind: "pop" | "pin" | "mute") {
+  async function userAction(
+    p: Profile,
+    kind: "pop" | "pin" | "mute",
+    level: NotifyLevel = "all",
+  ) {
     close();
     const win =
       kind === "pop" && !desktop
@@ -93,12 +113,13 @@ export function Sidebar({
         if (desktop) await desktop.OpenChannelWindow(id, p.display_name);
         else
           win!.location.href = "/?popout=1&channel=" + encodeURIComponent(id);
-      } else if (dm) await toggle(dm, kind);
+      } else if (dm)
+        await (kind === "pin" ? togglePin(dm) : setNotify(dm, level));
       else
         await request(
           "channels/" + id + "/" + kind,
           "PATCH",
-          kind === "pin" ? { pinned: true } : { muted: true },
+          kind === "pin" ? { pinned: true } : { level },
         );
     } catch (e) {
       win?.close();
@@ -109,6 +130,8 @@ export function Sidebar({
   }
   function row(c?: Channel, p?: Profile) {
     const name = p?.display_name || c!.name;
+    // The open room shows its own input, so only the others need a mark.
+    const draft = c && c.id !== selected ? drafts.get(c.id) : "";
     return (
       <button
         key={p?.id || c!.id}
@@ -137,10 +160,29 @@ export function Sidebar({
           <Hash />
         )}
         <span>{name}</span>
+        {draft === "failed" ? (
+          <CircleAlert className="draftFailed" aria-label="전송 실패">
+            <title>보내지 못한 글이나 첨부가 있습니다</title>
+          </CircleAlert>
+        ) : (
+          draft && (
+            <Pencil aria-label="작성 중">
+              <title>작성 중인 글이 있습니다</title>
+            </Pencil>
+          )
+        )}
         {!!c?.is_pinned && <Pin aria-label="상단 고정됨" />}
-        {!!c?.is_muted && <BellOff aria-label="알림 꺼짐" />}
-        {!!c?.mentions && <em key={"m" + c.mentions}>@{c.mentions}</em>}
-        {!!c?.unread && <em key={"u" + c.unread}>{c.unread}</em>}
+        <NotifyIcon channel={c} />
+        {!!c?.mentions && (
+          <em className="mentionBadge" key={"m" + c.mentions}>
+            @{c.mentions}
+          </em>
+        )}
+        {!!c?.unread && (
+          <em className="unreadBadge" key={"u" + formatUnread(c.unread)}>
+            {formatUnread(c.unread)}
+          </em>
+        )}
       </button>
     );
   }
@@ -178,9 +220,9 @@ export function Sidebar({
           if (finding) toggleFinder();
         }}
       >
-        {name}
-        {!!mentions && <em>@{mentions}</em>}
-        {!!unread && <em>{unread}</em>}
+        <span>{name}</span>
+        {!!mentions && <em className="mentionBadge">@{mentions}</em>}
+        {!!unread && <em className="unreadBadge">{formatUnread(unread)}</em>}
       </button>
     );
   }
@@ -276,10 +318,15 @@ export function Sidebar({
             <Pin />
             {dm?.is_pinned ? "상단 고정 해제" : "상단 고정"}
           </button>
-          <button onClick={() => void userAction(peer, "mute")}>
-            {dm?.is_muted ? <Bell /> : <BellOff />}
-            {dm?.is_muted ? "알림 켜기" : "알림 끄기"}
-          </button>
+          <NotifySetting
+            channel={dm}
+            direct
+            pick={(level) => {
+              // Nothing to store, and no chat to open, for what already is.
+              if (level === roomLevel(dm)) close();
+              else void userAction(peer, "mute", level);
+            }}
+          />
           <button
             onClick={() => {
               close();

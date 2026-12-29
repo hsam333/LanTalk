@@ -175,7 +175,7 @@ export function WikiEditor({
   // without saving returns to it.
   const [kept, settle] = useState({ values, draft });
   const { ask, dialog } = useConfirm();
-  const upload = useAttachments("", () => {}, saving, "wiki");
+  const upload = useAttachments("", saving, "wiki");
   const locked = saving || upload.loading;
   const changed =
     !same(values, kept.values) || !!tag.trim() || removed.length > 0;

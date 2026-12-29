@@ -143,6 +143,36 @@ dialog::backdrop {
   justify-content: flex-start;
   font-size: 12.5px;
 }
+.workspace .contextMenu .more {
+  margin-left: auto;
+}
+.workspace .contextMenu [aria-expanded="true"] {
+  background: #17977c1f;
+}
+.subMenu {
+  inset: auto;
+  position: fixed;
+  margin: 0;
+  padding: 4px;
+  width: max-content;
+  min-width: 146px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: white;
+  color: inherit;
+  box-shadow: 0 12px 36px #08282733;
+}
+.subMenu [aria-checked="false"] svg {
+  visibility: hidden;
+}
+.subMenu small {
+  display: block;
+  margin-top: 3px;
+  padding: 4px 8px 2px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+}
 .contextMenu hr {
   margin: 3px;
   border-color: var(--line);
@@ -272,7 +302,7 @@ dialog::backdrop {
 .workspace .confirmDialog .destructive:hover {
   background: #952e20;
 }
-[data-theme="dark"] .contextMenu {
+[data-theme="dark"] :is(.contextMenu, .subMenu) {
   background: #1b2f35;
 }
 [data-theme="dark"] :is(.fieldError, .text-red-700) {

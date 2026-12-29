@@ -1,10 +1,14 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Meter } from "./motion";
 import { Download, Paperclip, X, ZoomIn, ZoomOut } from "lucide-react";
 import {
   desktop,
   request,
-  upload,
   type FileMeta,
   type Profile,
   monitor,
@@ -14,6 +18,7 @@ import {
 import { bytes } from "./fileManager";
 import { Modal } from "./ui";
 import { registerDropTarget } from "./drop";
+import { Uploads } from "./uploads";
 export function Preview({ file: f }: { file: FileMeta }) {
   const ref = useRef<HTMLImageElement>(null);
   const [src, set] = useState("");
@@ -340,98 +345,36 @@ export function Typing({ id }: { id: string }) {
 
 export function useAttachments(
   cid: string,
-  changed: () => void,
   locked: boolean,
   scope?: string,
   // A wider drop zone that replaces the input box, such as the whole chat.
   dropArea?: React.RefObject<HTMLElement | null>,
+  // Attachments that outlive this input. Without it they end with the input.
+  kept?: Uploads,
 ) {
-  const [folded, fold] = useState(false);
-  const [files, set] = useState<FileMeta[]>([]),
-    [loading, wait] = useState(false),
-    [err, error] = useState(""),
-    [status, progress] = useState(""),
-    [percent, meter] = useState(0);
-  const input = useRef<HTMLInputElement>(null),
-    box = useRef<HTMLDivElement>(null),
-    active = useRef<AbortController | null>(null),
-    current = useRef<FileMeta[]>([]);
-  function update(list: FileMeta[]) {
-    current.current = list;
-    set(list);
-  }
-  async function remove(f: FileMeta) {
-    try {
-      await request("files/" + f.id, "DELETE");
-    } catch (e) {
-      error("미연결 첨부 정리 지연 · " + String(e));
-    }
-  }
+  const [own] = useState(() => kept || new Uploads(cid, scope));
+  const box = useRef<HTMLDivElement>(null),
+    input = useRef<HTMLInputElement>(null);
+  const up = kept || own;
+  // The calendar can move its new entry to another room until it holds files.
+  if (!kept) Object.assign(own, { cid, scope });
+  useSyncExternalStore(up.subscribe, up.snapshot);
+  const [folded, fold] = useState(false),
+    [hover, hovering] = useState(false);
   useEffect(
     () => () => {
-      active.current?.abort();
-      current.current.forEach((f) => void remove(f));
+      if (!kept) void own.dispose();
     },
     [],
   );
+  const { files, loading } = up;
   async function add(items?: (File | Selection)[]) {
-    if (locked || active.current || loading) return;
-    const controller = new AbortController();
-    active.current = controller;
-    wait(true);
-    error("");
-    meter(0);
-    progress("파일 선택 중");
-    let list = items || [];
-    try {
-      if (!items) list = (await desktop!.PickFiles()) || [];
-      if (list.length + current.current.length > 100)
-        throw Error(
-          scope === "wiki"
-            ? "한 번에 최대 100개까지 첨부할 수 있습니다."
-            : scope
-              ? "일정당 최대 100개입니다."
-              : "메시지당 최대 100개입니다.",
-        );
-      for (const [i, item] of list.entries()) {
-        controller.signal.throwIfAborted();
-        const show = (n: number) => {
-          meter(n);
-          progress(
-            i +
-              1 +
-              "/" +
-              list.length +
-              " · " +
-              ("Key" in item ? item.Name : item.name) +
-              " · " +
-              n +
-              "%",
-          );
-        };
-        show(0);
-        const f = await upload(cid, item, controller.signal, show, scope);
-        if (controller.signal.aborted) {
-          await remove(f);
-          break;
-        }
-        changed();
-        update([...current.current, f]);
-      }
-    } catch (e) {
-      error(controller.signal.aborted ? "첨부를 취소했습니다." : String(e));
-    } finally {
-      for (const f of list)
-        if ("Key" in f && f.Key) void desktop!.CancelTransfer(f.Key);
-      active.current = null;
-      wait(false);
-    }
+    if (!locked) await up.add(items);
   }
   const drop = useRef(add);
   drop.current = add;
   const lockedRef = useRef(locked);
   lockedRef.current = locked;
-  const [hover, hovering] = useState(false);
   // Exactly one target per composer. It reads the latest state through refs,
   // so typing or a changed lock never registers it again.
   useEffect(() => {
@@ -441,7 +384,7 @@ export function useAttachments(
     const release = registerDropTarget({
       element,
       accept: (items) => void drop.current(items),
-      onError: (message) => error(message),
+      onError: (message) => up.fail(message),
       onHover: (active) =>
         wide ? wide.classList.toggle("dropping", active) : hovering(active),
       disabled: () => lockedRef.current,
@@ -455,10 +398,7 @@ export function useAttachments(
     files,
     loading,
     drag: hover,
-    clear: () => {
-      update([]);
-      error("");
-    },
+    clear: () => up.clear(),
     box,
     add,
     picker: (
@@ -492,17 +432,7 @@ export function useAttachments(
             </button>
             <button
               disabled={loading || locked}
-              onClick={async () => {
-                const list = current.current;
-                changed();
-                update([]);
-                wait(true);
-                try {
-                  for (const f of list) await remove(f);
-                } finally {
-                  wait(false);
-                }
-              }}
+              onClick={() => void up.removeAll()}
             >
               전체 제거
             </button>
@@ -514,11 +444,7 @@ export function useAttachments(
               <button
                 key={f.id}
                 disabled={locked || loading}
-                onClick={() => {
-                  changed();
-                  update(current.current.filter((v) => v !== f));
-                  void remove(f);
-                }}
+                onClick={() => up.remove(f)}
               >
                 {f.name}
                 <X />
@@ -526,12 +452,12 @@ export function useAttachments(
             ))}
           {loading && (
             <small className="progressText" role="status">
-              {status}
-              <Meter value={percent} />
-              <button onClick={() => active.current?.abort()}>전송 취소</button>
+              {up.status}
+              <Meter value={up.percent} />
+              <button onClick={up.cancel}>전송 취소</button>
             </small>
           )}
-          {err && <small role="alert">{err}</small>}
+          {up.error && <small role="alert">{up.error}</small>}
         </section>
       </>
     ),

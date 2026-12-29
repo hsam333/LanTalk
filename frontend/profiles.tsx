@@ -3,6 +3,7 @@ import React, {
   useContext,
   useEffect,
   createContext,
+  useMemo,
   useRef,
 } from "react";
 import { request, desktop, uploadPhoto, type Profile } from "./transport";
@@ -51,8 +52,13 @@ export function Profiles({
     };
   }, []);
   const p = users.get(id);
+  // Stable, or every name and photo on screen redraws with the workspace.
+  const context = useMemo(
+    () => ({ me, users, show, images: images.current }),
+    [me, users],
+  );
   return (
-    <Context.Provider value={{ me, users, show, images: images.current }}>
+    <Context.Provider value={context}>
       {children}
       {p && (
         <Modal

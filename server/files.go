@@ -36,11 +36,24 @@ func (a *app) initFiles(dir string) error {
 			return e
 		}
 	}
-	// Run before listening, while the data directory is exclusively held.
-	if _, e := a.db.Exec("delete from file_infos where post_id is null and schedule_id is null and wiki_id is null and is_preserved=0 and delete_at=0 and created_at<?", time.Now().Add(-24*time.Hour).UnixMilli()); e != nil {
+	tmp := filepath.Join(dir, "files", "tmp")
+	entries, e := os.ReadDir(tmp)
+	if e != nil {
 		return e
 	}
-	for _, sub := range []string{"files/tmp", "files", "thumbs"} {
+	for _, f := range entries {
+		if !f.IsDir() && strings.HasPrefix(f.Name(), "lm-part-") {
+			if e := os.Remove(filepath.Join(tmp, f.Name())); e != nil {
+				return e
+			}
+		}
+	}
+	// Run before listening, while the data directory is exclusively held.
+	if e := a.sweep(); e != nil {
+		return e
+	}
+	preserved := 0
+	for _, sub := range []string{"files", "thumbs"} {
 		entries, e := os.ReadDir(filepath.Join(dir, sub))
 		if e != nil {
 			return e
@@ -49,29 +62,28 @@ func (a *app) initFiles(dir string) error {
 			if f.IsDir() {
 				continue
 			}
-			if sub == "files/tmp" {
-				if !strings.HasPrefix(f.Name(), "lm-part-") {
-					continue
-				}
-			} else {
-				id := strings.TrimSuffix(f.Name(), ".jpg")
-				if _, e := uuid.Parse(id); e != nil {
-					continue
-				}
-				var n int
-				e := a.db.QueryRow("select 1 from file_infos where id=? and delete_at=0", id).Scan(&n)
-				if e == nil {
-					continue
-				}
-				if e != sql.ErrNoRows {
-					return e
-				}
+			id := strings.TrimSuffix(f.Name(), ".jpg")
+			if _, e := uuid.Parse(id); e != nil {
+				continue
+			}
+			var deleted int64
+			e := a.db.QueryRow("select delete_at from file_infos where id=?", id).Scan(&deleted)
+			if errors.Is(e, sql.ErrNoRows) {
+				preserved++
+				continue
+			}
+			if e != nil {
+				return e
+			}
+			if deleted <= 0 {
+				continue
 			}
 			if e := os.Remove(filepath.Join(dir, sub, f.Name())); e != nil {
 				return e
 			}
 		}
 	}
+	a.preservedAttachments = preserved
 	return nil
 }
 func validFile(s string) bool {
@@ -209,6 +221,7 @@ type fileListItem struct {
 	UploaderID       string `json:"uploader_id"`
 	UploaderName     string `json:"uploader_name"`
 	UploaderUsername string `json:"uploader_username"`
+	CanDelete        bool   `json:"can_delete"`
 	Location         string `json:"location"`
 	Summary          string `json:"summary"`
 	ChannelID        string `json:"channel_id"`
@@ -262,6 +275,8 @@ var fileKindSQL = func() string {
 const visibleFilesSQL = `with viewer(id) as (values (?)), visible as (
  select f.id, f.original_name_nfc, f.size_bytes, f.preview_path!='' as preview, f.created_at,
         f.uploader_id, u.display_name, u.username,
+        (f.uploader_id=viewer.id and (w.id is null or w.is_locked=0 or w.created_by=viewer.id
+         or u.role='admin')) as can_delete,
         case when s.id is not null then 'schedule' when w.id is not null then 'wiki'
              when c.type='D' then 'dm' else 'channel' end as source,
         case when s.scope='personal' then '내 일정 · '||s.title
@@ -292,7 +307,7 @@ const visibleFilesSQL = `with viewer(id) as (values (?)), visible as (
    or (f.schedule_id is null and f.wiki_id is null and p.delete_at=0 and m.user_id is not null
        and (c.type!='P' or coalesce(root.created_seq,p.created_seq)>=m.joined_seq))
  )
-), classified as (select visible.*, ` + "%s" + ` as kind from visible)
+)
 `
 
 func (a *app) listFiles(w http.ResponseWriter, r *http.Request, uid string) {
@@ -370,7 +385,7 @@ func (a *app) listFiles(w http.ResponseWriter, r *http.Request, uid string) {
 	if len(filters) > 0 {
 		from += " where " + strings.Join(filters, " and ")
 	}
-	visible := fmt.Sprintf(visibleFilesSQL, fileKindSQL)
+	visible := visibleFilesSQL + ", classified as (select visible.*, " + fileKindSQL + " as kind from visible) "
 	result := fileList{Items: []fileListItem{}}
 	err = tx.QueryRowContext(ctx, visible+"select count(*),coalesce(sum(size_bytes),0)"+from, args...).
 		Scan(&result.TotalCount, &result.TotalBytes)
@@ -380,7 +395,7 @@ func (a *app) listFiles(w http.ResponseWriter, r *http.Request, uid string) {
 	}
 	if offset < result.TotalCount {
 		items, err := fileListPage(r, tx, visible+`select id,original_name_nfc,size_bytes,preview,kind,source,created_at,
- uploader_id,display_name,username,location,summary,channel_id,channel_type,post_id,root_id,created_seq,
+ uploader_id,display_name,username,can_delete,location,summary,channel_id,channel_type,post_id,root_id,created_seq,
  schedule_id,schedule_scope,schedule_start_at,wiki_id`+from+" order by "+order+" limit ? offset ?",
 			append(args, limit, offset))
 		if err != nil {
@@ -407,7 +422,7 @@ func fileListPage(r *http.Request, tx *sql.Tx, query string, args []any) ([]file
 	for rows.Next() {
 		var i fileListItem
 		if err := rows.Scan(&i.ID, &i.Name, &i.Size, &i.Preview, &i.Kind, &i.Source, &i.CreatedAt,
-			&i.UploaderID, &i.UploaderName, &i.UploaderUsername, &i.Location, &i.Summary,
+			&i.UploaderID, &i.UploaderName, &i.UploaderUsername, &i.CanDelete, &i.Location, &i.Summary,
 			&i.ChannelID, &i.ChannelType, &i.PostID, &i.RootID, &i.CreatedSeq,
 			&i.ScheduleID, &i.ScheduleScope, &i.ScheduleStartAt, &i.WikiID); err != nil {
 			return nil, err
@@ -418,6 +433,88 @@ func fileListPage(r *http.Request, tx *sql.Tx, query string, args []any) ([]file
 		items = append(items, i)
 	}
 	return items, rows.Err()
+}
+
+func (a *app) deleteOwnFiles(w http.ResponseWriter, r *http.Request, uid, key string, ids []string) {
+	if len(ids) == 0 || len(ids) > 1000 {
+		reject(w, 400, invalid.text)
+		return
+	}
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if seen[id] {
+			reject(w, 400, invalid.text)
+			return
+		}
+		seen[id] = true
+	}
+
+	ctx := r.Context()
+	fail := func() { reject(w, 500, "첨부 삭제에 실패했습니다") }
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		fail()
+		return
+	}
+	defer tx.Rollback()
+	if !live(tx, key) {
+		reject(w, 403, forbidden.text)
+		return
+	}
+
+	o := operation{tx: tx}
+	channels, calendars := map[string]bool{}, map[string]bool{}
+	wikiChanged := false
+	now := time.Now().UnixMilli()
+	for _, id := range ids {
+		var cid, pid, sid, wid string
+		err := tx.QueryRowContext(ctx, visibleFilesSQL+
+			"select channel_id,post_id,schedule_id,wiki_id from visible where id=? and can_delete", uid, id).
+			Scan(&cid, &pid, &sid, &wid)
+		if errors.Is(err, sql.ErrNoRows) {
+			reject(w, 403, forbidden.text)
+			return
+		}
+		if err != nil {
+			fail()
+			return
+		}
+		if pid != "" {
+			_, err = tx.ExecContext(ctx, `update file_infos
+ set delete_at=?,size_bytes=0,preview_path='',storage_path='' where id=? and delete_at=0`, now, id)
+			if err == nil {
+				_, err = o.event(cid, "post_edited", pid)
+			}
+			channels[cid] = true
+		} else {
+			_, err = tx.ExecContext(ctx, "delete from file_infos where id=?", id)
+			if sid != "" {
+				calendars[sid] = true
+			}
+			wikiChanged = wikiChanged || wid != ""
+		}
+		if err != nil {
+			fail()
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		fail()
+		return
+	}
+	for _, id := range ids {
+		_ = a.erase(id) // Failed removals are retried by sweep.
+	}
+	for cid := range channels {
+		a.notifyChannel(cid)
+	}
+	for sid := range calendars {
+		a.notifySchedule(sid)
+	}
+	if wikiChanged {
+		a.signalWiki()
+	}
+	reply(w, 200, M{"deleted": len(ids)})
 }
 
 func (a *app) download(w http.ResponseWriter, r *http.Request, parts []string, uid string) {

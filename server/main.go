@@ -117,6 +117,7 @@ func run() error {
 	if err = a.initFiles(*dir); err != nil {
 		return fmt.Errorf("첨부 저장소 오류: %w", err)
 	}
+	backupErr := dailyBackup(db, *dir, time.Now())
 	ep, err := endpointsFor(*dir, cfg)
 	if err != nil {
 		return fmt.Errorf("인증서 읽기 실패: %w", err)
@@ -167,6 +168,12 @@ func run() error {
 		fmt.Printf("| 파일당 최대 %d 바이트 · 메시지당 100개\n", cfg.Max)
 		if a.setup != "" {
 			fmt.Println("| 최초 설정 코드 (10분, 5회):", a.setup)
+		}
+		if a.preservedAttachments > 0 {
+			fmt.Printf("| 주의: DB 기록이 없는 첨부 파일(원본·미리보기) %d개를 보존했습니다. 백업 복원 시 data 폴더 전체를 같은 시점으로 복원하세요.\n", a.preservedAttachments)
+		}
+		if backupErr != nil {
+			fmt.Println("| 주의: 일일 DB 백업을 완료하지 못했습니다:", backupErr)
 		}
 		fmt.Println("| HTTPS 서버 시작", *addr)
 		fmt.Println("| 접속 주소 및 인증서 지문\n|", strings.ReplaceAll(info, "\r\n", "\n| "))

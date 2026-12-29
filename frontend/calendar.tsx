@@ -896,7 +896,7 @@ function ScheduleEditor({
   const [saving, busy] = useState(false),
     [error, warn] = useState("");
   const scope = cid ? "channel" : "personal";
-  const upload = useAttachments(cid, () => {}, saving, scope);
+  const upload = useAttachments(cid, saving, scope);
   const label = copy ? "일정 복사" : updating ? "일정 수정" : "일정 추가";
   const hasFiles = item?.files.some((f) => !f.deleted);
   const locked = upload.loading || saving;

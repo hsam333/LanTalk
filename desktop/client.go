@@ -373,7 +373,7 @@ func (c *Client) Generation() int {
 	return c.generation
 }
 
-var route = regexp.MustCompile("^(wiki/templates(/[0-9a-f-]{36})?|wiki/pages/reorder|wiki/pages(/[0-9a-f-]{36}(/(move|copy|lock|star|restore|share|revisions(/[0-9]+/restore)?|files(/[0-9a-f-]{36})?))?)?|schedules(/[0-9a-f-]{36}(/(share|copy|files(/[0-9a-f-]{36})?))?)?|files(/[0-9a-f-]{36})?|users|users/me/avatar|users/me/status|admin/files(/delete)?|admin/storage|admin/users(/[A-Z2-7]+/(role|status|reset-password|profile))?|search|mentions/read|auth/profile|channels(/dm|/[A-Z2-7]+(/(mentions|pin|mute|join|posts|typing|pins|events|snapshot|read|members(/[A-Z2-7]+)?))?)?|posts/[A-Z2-7]+(/(thread|reactions|pin))?)$")
+var route = regexp.MustCompile("^(wiki/templates(/[0-9a-f-]{36})?|wiki/pages/reorder|wiki/pages(/[0-9a-f-]{36}(/(move|copy|lock|star|restore|share|revisions(/[0-9]+/restore)?|files(/[0-9a-f-]{36})?))?)?|schedules(/[0-9a-f-]{36}(/(share|copy|files(/[0-9a-f-]{36})?))?)?|files(/[0-9a-f-]{36}|/delete)?|users|users/me/avatar|users/me/status|admin/files(/delete)?|admin/storage|admin/users(/[A-Z2-7]+/(role|status|reset-password|profile))?|search|mentions/read|auth/profile|channels(/dm|/[A-Z2-7]+(/(mentions|pin|mute|join|posts|typing|pins|events|snapshot|read|members(/[A-Z2-7]+)?))?)?|posts/[A-Z2-7]+(/(thread|reactions|pin))?)$")
 
 func (c *Client) Chat(method, path, body string) (string, error) {
 	c.mu.Lock()

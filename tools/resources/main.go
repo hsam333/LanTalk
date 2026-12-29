@@ -31,8 +31,8 @@ func main() {
 		check(v.Set(version.LangDefault, version.ProductName, "LanTalk"))
 		check(v.Set(version.LangDefault, version.FileDescription, "랜톡 (LanTalk) "+app))
 		check(v.Set(version.LangDefault, version.OriginalFilename, "lantalk-"+app+".exe"))
-		v.SetFileVersion("0.16.0.0")
-		v.SetProductVersion("0.16.0.0")
+		v.SetFileVersion("0.20.0.0")
+		v.SetProductVersion("0.20.0.0")
 		resources.SetVersionInfo(v)
 		for _, arch := range []winres.Arch{winres.ArchAMD64, winres.ArchARM64} {
 			var buf bytes.Buffer

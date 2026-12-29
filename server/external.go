@@ -30,7 +30,67 @@ func source(addr string) (netip.Addr, bool) {
 	ip := ap.Addr().WithZone("").Unmap()
 	return ip, ip.IsGlobalUnicast() || ip.IsLoopback() || ip.IsLinkLocalUnicast()
 }
-func internalLeaf(c *x509.Certificate) bool {
+func localInterfacePrefixes(subnetsOnly bool) []netip.Prefix {
+	var prefixes []netip.Prefix
+	ifaces, _ := net.Interfaces()
+	for _, iface := range ifaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, _ := iface.Addrs()
+		for _, addr := range addrs {
+			n, ok := addr.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			ip, ok := netip.AddrFromSlice(n.IP)
+			if !ok {
+				continue
+			}
+			ip = ip.Unmap()
+			if !ip.IsGlobalUnicast() && !ip.IsLinkLocalUnicast() {
+				continue
+			}
+			ones, bits := n.Mask.Size()
+			if bits != ip.BitLen() {
+				continue
+			}
+			if subnetsOnly && (ones == 0 || ones == bits ||
+				(ip.Is4() && (ones >= 31 || iface.Flags&net.FlagBroadcast == 0))) {
+				continue
+			}
+			prefixes = append(prefixes, netip.PrefixFrom(ip, ones))
+		}
+	}
+	return prefixes
+}
+
+func localSubnets() []netip.Prefix { return localInterfacePrefixes(true) }
+
+var localPrefixes = localSubnets
+
+func localCertificateIPs(prefixes []netip.Prefix) []netip.Addr {
+	var ips []netip.Addr
+	// Point-to-point and host-mask addresses can be SANs without authorizing a subnet.
+	for _, list := range [][]netip.Prefix{prefixes, localInterfacePrefixes(false)} {
+		for _, p := range list {
+			ips = append(ips, p.Addr())
+		}
+	}
+	slices.SortFunc(ips, netip.Addr.Compare)
+	return slices.Compact(ips)
+}
+
+func containsIP(prefixes []netip.Prefix, ip netip.Addr) bool {
+	return slices.ContainsFunc(prefixes, func(p netip.Prefix) bool { return p.Contains(ip) })
+}
+
+func internalLeaf(c *x509.Certificate, allowed ...netip.Prefix) bool {
+	local := localPrefixes()
+	return validInternalLeaf(c, local, localCertificateIPs(local), allowed)
+}
+
+func validInternalLeaf(c *x509.Certificate, local []netip.Prefix, assigned []netip.Addr, allowed []netip.Prefix) bool {
 	host, _ := os.Hostname()
 	for _, n := range c.DNSNames {
 		if !strings.EqualFold(n, host) && n != "localhost" {
@@ -39,11 +99,30 @@ func internalLeaf(c *x509.Certificate) bool {
 	}
 	for _, v := range c.IPAddresses {
 		ip, ok := netip.AddrFromSlice(v)
-		if !ok || !internalIP(ip) {
+		ip = ip.Unmap()
+		if !ok || !(internalIP(ip) || containsIP(local, ip) || containsIP(allowed, ip) || slices.Contains(assigned, ip)) {
 			return false
 		}
 	}
 	return true
+}
+
+func (s settings) validInternal() ([]netip.Prefix, error) {
+	if len(s.InternalCIDRs) > 64 {
+		return nil, errors.New("추가 내부망 대역은 최대 64개입니다")
+	}
+	var prefixes []netip.Prefix
+	for _, v := range s.InternalCIDRs {
+		p, e := netip.ParsePrefix(v)
+		if e != nil || p.Bits() <= 0 || p.Addr().Zone() != "" || (p.Addr().Is4In6() && p.Bits() <= 96) {
+			return nil, fmt.Errorf("추가 내부망 CIDR 형식 오류: %q", v)
+		}
+		if p.Addr().Is4In6() {
+			p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
+		}
+		prefixes = append(prefixes, p.Masked())
+	}
+	return prefixes, nil
 }
 
 var label = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
@@ -109,6 +188,12 @@ func (s settings) checkLeaf(c *x509.Certificate) error {
 type endpoints struct {
 	inside, outside tls.Certificate
 	hosts           []string
+	internalCIDRs   []netip.Prefix
+}
+
+func (ep endpoints) isInternal(ip netip.Addr) bool {
+	ip = ip.WithZone("").Unmap()
+	return internalIP(ip) || containsIP(ep.internalCIDRs, ip) || containsIP(localPrefixes(), ip)
 }
 
 func endpointsFor(dir string, s settings) (endpoints, error) {
@@ -116,7 +201,12 @@ func endpointsFor(dir string, s settings) (endpoints, error) {
 	if e := s.validExternal(); e != nil {
 		return ep, e
 	}
-	in, e := certificate(dir)
+	prefixes, e := s.validInternal()
+	if e != nil {
+		return ep, e
+	}
+	ep.internalCIDRs = prefixes
+	in, e := certificate(dir, prefixes...)
 	if e != nil {
 		return ep, e
 	}
@@ -156,7 +246,7 @@ func (ep endpoints) tlsConfig() *tls.Config {
 			// Literal IP clients omit SNI. NAT may rewrite the destination only.
 			if hello.ServerName == "" {
 				for _, a := range []net.Addr{hello.Conn.RemoteAddr(), hello.Conn.LocalAddr()} {
-					if ip, ok := source(a.String()); ok && !internalIP(ip) {
+					if ip, ok := source(a.String()); ok && !ep.isInternal(ip) {
 						return &ep.outside, nil
 					}
 				}
@@ -168,7 +258,8 @@ func (ep endpoints) tlsConfig() *tls.Config {
 func (ep endpoints) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip, ok := source(r.RemoteAddr)
-		if !ok || (!internalIP(ip) && len(ep.hosts) == 0) {
+		internal := ok && ep.isInternal(ip)
+		if !ok || (!internal && len(ep.hosts) == 0) {
 			reject(w, 403, "내부망에서만 접속할 수 있습니다")
 			return
 		}
@@ -178,7 +269,7 @@ func (ep endpoints) guard(next http.Handler) http.Handler {
 		leaf := ep.inside.Leaf
 		if ep.outsideHost(host) {
 			leaf = ep.outside.Leaf
-		} else if !internalIP(ip) {
+		} else if !internal {
 			reject(w, 403, "허용되지 않은 외부 주소입니다")
 			return
 		}
@@ -193,7 +284,24 @@ func (ep endpoints) guard(next http.Handler) http.Handler {
 	})
 }
 func (ep endpoints) info(addr string) string {
-	info := "내부망\r\n" + access(addr, ep.inside.Leaf)
+	local := localCertificateIPs(localPrefixes())
+	info := "내부망\r\n" + access(addr, ep.inside.Leaf, local)
+	if len(ep.internalCIDRs) > 0 {
+		var values []string
+		for _, p := range ep.internalCIDRs {
+			values = append(values, p.String())
+		}
+		info += "\r\n추가 내부망 대역: " + strings.Join(values, ", ")
+	}
+	var missing []string
+	for _, ip := range local {
+		if ip.Is4() && ep.inside.Leaf.VerifyHostname(ip.String()) != nil {
+			missing = append(missing, ip.String())
+		}
+	}
+	if len(missing) > 0 {
+		info += "\r\n안내: 현재 PC IP(" + strings.Join(missing, ", ") + ")가 기존 인증서에 없어 해당 주소로 접속할 수 없습니다. data\\certs 삭제 후 재시작하면 자동 포함됩니다."
+	}
 	if len(ep.hosts) == 0 {
 		return info + "\r\n외부망 OFF"
 	}

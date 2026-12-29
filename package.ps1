@@ -8,7 +8,8 @@ try {
  foreach ($name in @('lantalk-desktop.exe','lantalk-server.exe')) {
   $common[$name]=(Resolve-Path "build/bin/amd64/$name").Path
  }
- $common['README.md']=(Resolve-Path docs/PHASE16.md).Path
+ $common['README.md']=(Resolve-Path docs/PHASE20.md).Path
+ $common['LanTalk-Firewall.cmd']=(Resolve-Path LanTalk-Firewall.cmd).Path
  $versions=@($common['lantalk-desktop.exe'],$common['lantalk-server.exe'] | ForEach-Object { (Get-Item -LiteralPath $_).VersionInfo.ProductVersion } | Select-Object -Unique)
  if ($versions.Count -ne 1 -or $versions[0] -notmatch '^\d+(\.\d+){3}$') { throw ('Unexpected product version: '+($versions -join ', ')) }
  $version=$versions[0]

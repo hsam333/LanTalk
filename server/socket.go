@@ -72,12 +72,32 @@ func (a *app) signalWiki() {
 
 func (a *app) servePeer(c *websocket.Conn, key, uid string, exp int64) {
 	p := &peer{key: key, uid: uid, revoked: make(chan struct{}), notify: make(chan struct{}, 1), schedule: make(chan struct{}, 1), wiki: make(chan struct{}, 1), transient: make(chan M, 32)}
+	goingAway := func() {
+		_ = c.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseGoingAway, ""), time.Now().Add(time.Second))
+	}
 	a.mu.Lock()
+	select {
+	case <-a.shutdown:
+		a.mu.Unlock()
+		goingAway()
+		c.Close()
+		return
+	default:
+	}
+	a.peers.Add(1)
 	a.sockets[p] = true
 	a.mu.Unlock()
-	defer func() { c.Close(); a.mu.Lock(); delete(a.sockets, p); a.mu.Unlock(); a.presence(uid) }()
 	c.SetReadLimit(1024)
 	done := make(chan struct{})
+	defer func() {
+		c.Close()
+		<-done
+		a.mu.Lock()
+		delete(a.sockets, p)
+		a.mu.Unlock()
+		a.presence(uid)
+		a.peers.Done()
+	}()
 	c.SetReadDeadline(time.Now().Add(75 * time.Second))
 	c.SetPongHandler(func(string) error { return c.SetReadDeadline(time.Now().Add(75 * time.Second)) })
 	go func() {
@@ -145,6 +165,14 @@ func (a *app) servePeer(c *websocket.Conn, key, uid string, exp int64) {
 	for {
 		select {
 		case <-done:
+			return
+		case <-a.shutdown:
+			select {
+			case <-p.revoked:
+				write(M{"type": "session_revoked"})
+			default:
+				goingAway()
+			}
 			return
 		case <-p.revoked:
 			write(M{"type": "session_revoked"})

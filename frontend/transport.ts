@@ -78,6 +78,8 @@ export async function request(path: string, method = "GET", input?: unknown) {
       method,
       headers: { "Content-Type": "application/json", "X-CSRF-Token": token() },
       body: data || undefined,
+      // Cleanup of unsent attachments still leaves with a closing page.
+      keepalive: method === "DELETE",
       signal: AbortSignal.timeout(path.endsWith("/copy") ? 7200000 : 15000),
     });
     status = res.status;
@@ -161,9 +163,13 @@ export async function reconnect() {
     await webConnect();
   }
 }
+export type NotifyLevel = "all" | "direct" | "off";
+export const roomLevel = (c?: Channel): NotifyLevel =>
+  c?.notify_level || (c?.is_muted ? "off" : "all");
 export type Channel = {
   is_pinned: number;
   is_muted: number;
+  notify_level?: NotifyLevel;
   last_post_at: number;
   id: string;
   name: string;
@@ -213,7 +219,16 @@ export type History = {
   cursor: number;
   posts: Post[];
 };
-export async function history(ch: Channel, prev?: History): Promise<History> {
+// How many messages a room that is only followed at its end keeps. Trimming
+// starts a little above the target, so it is not done for every new message.
+const KEEP = 200,
+  SLACK = 40;
+export async function history(
+  ch: Channel,
+  prev?: History,
+  // Asked at the last moment: the user may have scrolled up meanwhile.
+  trim: () => boolean = () => false,
+): Promise<History> {
   const prefix = "channels/" + ch.id;
   const snapshot = async () => {
     const s = await request(prefix + "/snapshot?limit=50");
@@ -257,11 +272,14 @@ export async function history(ch: Channel, prev?: History): Promise<History> {
     if (e instanceof Failure && e.status === 410) return snapshot();
     throw e;
   }
+  const posts = [...all.values()].sort((a, b) => a.created_seq - b.created_seq);
+  const cut = !prev.has_newer && posts.length > KEEP + SLACK && trim();
   return {
     ...prev,
     live: true,
     cursor,
-    posts: [...all.values()].sort((a, b) => a.created_seq - b.created_seq),
+    posts: cut ? posts.slice(-KEEP) : posts,
+    has_more: prev.has_more || cut,
   };
 }
 
@@ -366,6 +384,7 @@ export async function upload(
       await desktop.CancelFile(id);
     }
   }
+  signal.throwIfAborted();
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open(

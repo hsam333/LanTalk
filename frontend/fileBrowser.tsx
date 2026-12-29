@@ -10,10 +10,11 @@ import {
   ExternalLink,
   RefreshCw,
   MoreVertical,
+  Trash2,
   X,
 } from "lucide-react";
 import { desktop, request, type Channel, type Post } from "./transport";
-import { Segments, Modal, Toast } from "./ui";
+import { Segments, Modal, Toast, useConfirm } from "./ui";
 import { Combo, type Option } from "./combo";
 import { bytes } from "./fileManager";
 import { Attachment, Preview, Viewer } from "./extras";
@@ -46,6 +47,7 @@ export type FileItem = {
   schedule_scope: string;
   schedule_start_at: number;
   wiki_id: string;
+  can_delete: boolean;
 };
 type Response = {
   items: FileItem[];
@@ -123,7 +125,10 @@ export function FileBrowserModal({
     [expanded, expand] = useState<Set<string>>(new Set()),
     [viewer, setViewer] = useState(-1),
     [menu, setMenu] = useState<{ x: number; y: number; item: FileItem }>(),
-    [toast, say] = useState("");
+    [toast, say] = useState(""),
+    [selected, choose] = useState<Set<string>>(new Set()),
+    [busy, work] = useState(false);
+  const { ask, dialog } = useConfirm();
   const offset = useRef(0);
   const menuBox = useRef<HTMLDivElement>(null),
     find = useRef<HTMLInputElement>(null);
@@ -137,7 +142,11 @@ export function FileBrowserModal({
     el.style.left = menu.x + x - r.left + "px";
     el.style.top = menu.y + y - r.top + "px";
   }, [menu]);
-  const gen = useRef(0);
+  const gen = useRef(0),
+    timer = useRef(0),
+    // The conditions of the list on screen, and the text they were typed with.
+    loaded = useRef(""),
+    typed = useRef("");
 
   function params(at: number) {
     const p = new URLSearchParams();
@@ -156,8 +165,12 @@ export function FileBrowserModal({
     return p.toString();
   }
 
+  const condition = params(0);
   async function load(reset: boolean) {
+    clearTimeout(timer.current);
     const my = ++gen.current;
+    const key = params(0);
+    if (reset) loaded.current = "";
     const at = reset ? 0 : offset.current;
     wait(true);
     error("");
@@ -165,6 +178,8 @@ export function FileBrowserModal({
       const res: Response = await request("files?" + params(at));
       if (my !== gen.current) return;
       setItems((cur) => (reset ? res.items : [...cur, ...res.items]));
+      if (reset) choose(new Set());
+      loaded.current = key;
       setTotal(res.total_count);
       setTotalBytes(res.total_bytes);
       setMore(res.has_more);
@@ -176,9 +191,21 @@ export function FileBrowserModal({
     }
   }
   useEffect(() => {
-    void load(true);
+    // An answer to the previous conditions is stale from here on, even while
+    // this one still waits for the typing to end.
+    gen.current++;
+    clearTimeout(timer.current);
+    if (loaded.current === condition) return wait(false);
+    wait(true);
+    const typing = typed.current !== q;
+    typed.current = q;
+    timer.current = window.setTimeout(
+      () => void load(true),
+      typing && q ? 280 : 0,
+    );
+    return () => clearTimeout(timer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, scope, channelId, source, kind, mine, sort]);
+  }, [condition]);
 
   useEffect(() => {
     function away() {
@@ -200,6 +227,65 @@ export function FileBrowserModal({
   }, []);
 
   const images = items.filter((f) => f.preview);
+  // Only what is on the list now: a filtered-out file is never deleted.
+  const removable = items.filter((f) => f.can_delete),
+    chosen = removable.filter((f) => selected.has(f.id));
+
+  function pick(id: string) {
+    choose((cur) => {
+      const next = new Set(cur);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+  async function erase(files: FileItem[]) {
+    work(true);
+    let failed = "",
+      done = 0;
+    try {
+      for (let i = 0; i < files.length; i += 1000) {
+        const part = files.slice(i, i + 1000);
+        await request("files/delete", "POST", {
+          file_ids: part.map((f) => f.id),
+        });
+        done += part.length;
+      }
+    } catch (e) {
+      failed = String(e);
+    }
+    await load(true);
+    work(false);
+    // After the reload, which clears older errors.
+    if (failed) error(failed);
+    if (done) say("파일 " + done + "개를 삭제했습니다.");
+  }
+  function askErase(files: FileItem[]) {
+    const chat = files.filter(
+        (f) => f.source === "channel" || f.source === "dm",
+      ).length,
+      rest = files.length - chat;
+    ask({
+      title:
+        files.length === 1 ? "파일 삭제" : "파일 " + files.length + "개 삭제",
+      detail:
+        (files.length === 1
+          ? "‘" + files[0].name + "’ 파일의 "
+          : "선택한 파일의 ") +
+        "원본과 미리보기를 영구 삭제합니다. 되돌릴 수 없습니다." +
+        (chat
+          ? " 채팅·채널" +
+            (rest ? " 파일 " + chat + "개는" : "에서는") +
+            " 글을 남기고 ‘삭제된 파일입니다.’로 표시합니다."
+          : "") +
+        (rest
+          ? " 일정·위키" +
+            (chat ? " 파일 " + rest + "개는" : "에서는") +
+            " 첨부 목록에서 사라집니다."
+          : ""),
+      accept: "삭제",
+      action: () => void erase(files),
+    });
+  }
 
   function go(f: FileItem) {
     if (f.source === "channel" || f.source === "dm") {
@@ -282,6 +368,10 @@ export function FileBrowserModal({
               placeholder="파일명 · 내용 · 보낸이 검색"
               value={q}
               onChange={(e) => query(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing)
+                  void load(true);
+              }}
             />
             {q && (
               <button
@@ -378,6 +468,31 @@ export function FileBrowserModal({
           총 {total}개 · {bytes(totalBytes)}
         </span>
         <small>항목 우클릭으로 첨부 위치 이동 · 다운로드</small>
+        <div className="fbActions">
+          <button
+            disabled={busy || !removable.length}
+            aria-pressed={
+              !!removable.length && chosen.length === removable.length
+            }
+            title="지금 목록에 보이는 파일 중 내가 올려 삭제할 수 있는 파일"
+            onClick={() =>
+              choose(
+                chosen.length === removable.length
+                  ? new Set()
+                  : new Set(removable.map((f) => f.id)),
+              )
+            }
+          >
+            내 파일 전체선택 ({removable.length})
+          </button>
+          <button
+            className="danger"
+            disabled={busy || !chosen.length}
+            onClick={() => askErase(chosen)}
+          >
+            <Trash2 /> 선택 삭제 ({chosen.length})
+          </button>
+        </div>
       </div>
       {err && (
         <p role="alert" className="warning">
@@ -398,6 +513,16 @@ export function FileBrowserModal({
                     setMenu({ x: e.clientX, y: e.clientY, item: f });
                   }}
                 >
+                  {f.can_delete && (
+                    <input
+                      type="checkbox"
+                      className="fbCheck"
+                      aria-label={f.name + " 선택"}
+                      checked={selected.has(f.id)}
+                      disabled={busy}
+                      onChange={() => pick(f.id)}
+                    />
+                  )}
                   <button
                     className="fbThumb"
                     onClick={() =>
@@ -477,6 +602,16 @@ export function FileBrowserModal({
                     setMenu({ x: e.clientX, y: e.clientY, item: f });
                   }}
                 >
+                  {f.can_delete && (
+                    <input
+                      type="checkbox"
+                      className="fbCheck"
+                      aria-label={f.name + " 선택"}
+                      checked={selected.has(f.id)}
+                      disabled={busy}
+                      onChange={() => pick(f.id)}
+                    />
+                  )}
                   <button
                     className="fbThumb"
                     onClick={() =>
@@ -554,6 +689,18 @@ export function FileBrowserModal({
           >
             <Copy /> 파일명 복사
           </button>
+          {menu.item.can_delete && (
+            <button
+              className="danger"
+              disabled={busy}
+              onClick={() => {
+                askErase([menu.item]);
+                setMenu(undefined);
+              }}
+            >
+              <Trash2 /> 파일 삭제
+            </button>
+          )}
         </div>
       )}
       {viewer >= 0 && images[viewer] && (
@@ -565,6 +712,7 @@ export function FileBrowserModal({
         />
       )}
       {toast && <Toast key={toast + Date.now()} text={toast} />}
+      {dialog}
     </Modal>
   );
 }

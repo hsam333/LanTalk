@@ -25,7 +25,8 @@ import (
 type M = map[string]any
 type input struct {
 	Pinned, Muted                                  *bool
-	DeleteFiles                                    *bool `json:"delete_files"`
+	Level                                          string `json:"level"`
+	DeleteFiles                                    *bool  `json:"delete_files"`
 	Remember                                       bool
 	Role, Status                                   string
 	Username, DisplayName, Password, Code, Current string
@@ -57,10 +58,14 @@ type app struct {
 	deadline  time.Time
 	tries     int
 	sockets   map[*peer]bool
+	shutdown  chan struct{}
+	peers     sync.WaitGroup
 	typed     map[[2]string]time.Time
 	lastSweep time.Time
 	attempts  map[string]int
 	reset     time.Time
+
+	preservedAttachments int // Counted once at startup for the console warning.
 }
 
 func token() string          { return rand.Text() + rand.Text() }
@@ -85,7 +90,7 @@ func valid(i input) bool {
 }
 func goodPass(s string) bool { return len([]rune(s)) >= 4 && len(s) <= 512 }
 func newApp(db *sql.DB) (*app, error) {
-	a := &app{db: db, sockets: map[*peer]bool{}, attempts: map[string]int{}}
+	a := &app{db: db, sockets: map[*peer]bool{}, shutdown: make(chan struct{}), attempts: map[string]int{}}
 	var n int
 	if err := db.QueryRow("select exists(select 1 from app_meta where key='setup_completed') or exists(select 1 from users)").Scan(&n); err != nil {
 		return nil, err
@@ -188,16 +193,37 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 		}
 		limit := int64(65536)
 		var target any = &i
+		// Keep field presence for /mute so null cannot count as omission.
+		muteBody := struct {
+			Level json.RawMessage `json:"level"`
+			Muted json.RawMessage `json:"muted"`
+		}{}
+		mute := r.Method == "PATCH" && len(parts0) == 3 && parts0[0] == "channels" && parts0[2] == "mute"
 		if parts0[0] == "schedules" {
 			target = &scheduleBody
 		} else if parts0[0] == "wiki" {
 			target, limit = wikiBody, 262144
+		} else if mute {
+			target = &muteBody
 		}
 		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 		dec.DisallowUnknownFields()
 		if dec.Decode(target) != nil || dec.Decode(new(any)) != io.EOF {
 			reject(w, 400, "입력 형식을 확인하세요")
 			return
+		}
+		if mute {
+			var err error
+			switch {
+			case muteBody.Level != nil && muteBody.Muted == nil:
+				err = json.Unmarshal(muteBody.Level, &i.Level)
+			case muteBody.Muted != nil && muteBody.Level == nil:
+				err = json.Unmarshal(muteBody.Muted, &i.Muted)
+			}
+			if err != nil {
+				reject(w, 400, "입력 형식을 확인하세요")
+				return
+			}
 		}
 	}
 	ok := func() { reply(w, 200, M{"ok": true}) }
@@ -347,6 +373,8 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	}
 	switch action {
 
+	case "POST files/delete":
+		a.deleteOwnFiles(w, r, user.Id, key, i.Files)
 	case "PATCH users/me/status":
 		switch i.Status {
 		case "online", "away", "busy", "offline":

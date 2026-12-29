@@ -3,9 +3,25 @@ import { Photo } from "./profiles";
 import { Form, Modal, Segments, useConfirm, Toast } from "./ui";
 import React, { memo, useEffect, useState } from "react";
 import Markdown from "react-markdown";
+import { useCopy } from "./copy";
+import { ChatLink, plainLinks, splitLinks } from "./links";
 import { pref, alertSound } from "./settings";
 import { NewPassword, fields } from "./password";
-import { desktop, request, type Channel, type Profile } from "./transport";
+import {
+  desktop,
+  request,
+  roomLevel,
+  type Channel,
+  type NotifyLevel,
+  type Profile,
+} from "./transport";
+
+const plugins = [plainLinks];
+// "_" or "#" inside an address is not formatting.
+const withoutLinks = (text: string) =>
+  splitLinks(text)
+    .map((p) => (p.href ? "" : p.text))
+    .join("");
 
 // Keep remote resources and HTML inert, including in the privileged WebView.
 export const MessageText = memo(function MessageText({
@@ -13,10 +29,24 @@ export const MessageText = memo(function MessageText({
 }: {
   text: string;
 }) {
-  if (!/[#*_~\x60<>\[\]\\]|^(?:>|[-+] |\d+\. )/m.test(text)) return <>{text}</>;
+  if (!/[#*_~\x60<>\[\]\\]|^(?:>|[-+] |\d+\. )/m.test(withoutLinks(text)))
+    return (
+      <>
+        {splitLinks(text).map((p, i) =>
+          p.href ? (
+            <ChatLink key={i} href={p.href}>
+              {p.text}
+            </ChatLink>
+          ) : (
+            p.text
+          ),
+        )}
+      </>
+    );
   return (
     <div className="chatMarkdown">
       <Markdown
+        remarkPlugins={plugins}
         components={{
           pre: ({ children }) => (
             <div className="codeBlock">
@@ -31,12 +61,20 @@ export const MessageText = memo(function MessageText({
             </div>
           ),
           img: ({ alt }) => <span>[이미지 · {alt || "자동 표시 안 함"}]</span>,
-          a: ({ children, href }) => (
-            <span>
-              {children}
-              {href && " (" + href + ")"}
-            </span>
-          ),
+          // The real address stays in sight when the label says otherwise.
+          a: ({ children, href }) => {
+            const body = (
+              <>
+                {children}
+                {href && href !== children && " (" + href + ")"}
+              </>
+            );
+            return href && /^(?:https?|ftp|mailto):/i.test(href) ? (
+              <ChatLink href={href}>{body}</ChatLink>
+            ) : (
+              <span>{body}</span>
+            );
+          },
         }}
       >
         {text}
@@ -45,21 +83,30 @@ export const MessageText = memo(function MessageText({
   );
 });
 
+const rank = { off: 0, direct: 1, all: 2 } as const;
+// The global setting is the ceiling: whichever is stricter applies.
+export function effectiveNotify(
+  globalScope: NotifyLevel,
+  level: NotifyLevel,
+): NotifyLevel {
+  return rank[globalScope] <= rank[level] ? globalScope : level;
+}
 export function notify(previous: Channel[], next: Channel[], selected: string) {
-  if (pref("scope") === "off") return;
+  const scope = pref("scope") as NotifyLevel;
+  if (scope === "off") return;
   const before = new Map(previous.map((c) => [c.id, c]));
   const changed = next.some((c) => {
     const old = before.get(c.id);
+    const level = effectiveNotify(scope, roomLevel(c));
     if (
-      c.is_muted ||
+      level === "off" ||
       c.joined_seq === null ||
       (c.id === selected && document.hasFocus() && !document.hidden)
     )
       return false;
     return (
       c.mentions > (old?.mentions || 0) ||
-      ((pref("scope") === "all" || c.type === "D") &&
-        c.unread > (old?.unread || 0))
+      ((level === "all" || c.type === "D") && c.unread > (old?.unread || 0))
     );
   });
   if (!changed) return;
@@ -388,41 +435,14 @@ export function CopyButton({
   code?: boolean;
   label?: string;
 }) {
-  const [note, set] = useState<{ time: number; text: string }>();
-  useEffect(() => {
-    if (!note) return;
-    const clear = () => {
-      clearTimeout(timer);
-      set(undefined);
-    };
-    const timer = setTimeout(clear, 2000);
-    document.addEventListener("visibilitychange", clear);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", clear);
-    };
-  }, [note]);
+  const { note, copy } = useCopy("복사했습니다.");
   return (
     <>
       <button
         aria-label={label || (code ? "코드 복사" : "메시지 복사")}
-        onClick={async () => {
-          try {
-            if (desktop) {
-              if (!(await (window as any).runtime.ClipboardSetText(text)))
-                throw Error();
-            } else await navigator.clipboard.writeText(text);
-            set({ time: Date.now(), text: "복사했습니다." });
-          } catch {
-            set({ time: Date.now(), text: "클립보드 권한을 확인하세요." });
-          }
-        }}
+        onClick={() => void copy(text)}
       >
-        {note?.text === "복사했습니다." ? (
-          <Check className="copied" />
-        ) : (
-          <Copy />
-        )}
+        {note?.ok ? <Check className="copied" /> : <Copy />}
         {label}
       </button>
       {note && <Toast key={note.time} text={note.text} />}

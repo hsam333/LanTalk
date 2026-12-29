@@ -12,6 +12,7 @@ import (
 	"localmessenger/trust"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -25,19 +26,23 @@ import (
 )
 
 type settings struct {
-	External  bool     `json:"external_access"`
-	Hosts     []string `json:"external_hosts"`
-	CertPath  string   `json:"tls_cert_path"`
-	KeyPath   string   `json:"tls_key_path"`
-	Port      int      `json:"port"`
-	Name      string   `json:"name"`
-	Discovery bool     `json:"discovery"`
-	Max       int64    `json:"max_upload_bytes"`
+	InternalCIDRs []string `json:"internal_cidrs"`
+	External      bool     `json:"external_access"`
+	Hosts         []string `json:"external_hosts"`
+	CertPath      string   `json:"tls_cert_path"`
+	KeyPath       string   `json:"tls_key_path"`
+	Port          int      `json:"port"`
+	Name          string   `json:"name"`
+	Discovery     bool     `json:"discovery"`
+	Max           int64    `json:"max_upload_bytes"`
 }
 
 func (s settings) valid() error {
 	if s.Port < 1 || s.Port > 65535 || strings.TrimSpace(s.Name) == "" || len(s.Name) > 96 || strings.IndexFunc(s.Name, unicode.IsControl) >= 0 || s.Max < 1 || s.Max > fileLimit {
 		return errors.New("포트(1~65535), 서버 이름, 첨부 상한(1~10737418240 바이트)을 확인하세요")
+	}
+	if _, e := s.validInternal(); e != nil {
+		return e
 	}
 	return s.validExternal()
 }
@@ -68,7 +73,7 @@ func (s settings) save(dir string) error {
 	return os.Rename(f.Name(), filepath.Join(dir, "config.json"))
 }
 func loadSettings(dir, host string) (settings, error) {
-	s := settings{Port: 8443, Name: host, Discovery: true, Max: fileLimit, Hosts: []string{}}
+	s := settings{Port: 8443, Name: host, Discovery: true, Max: fileLimit, Hosts: []string{}, InternalCIDRs: []string{}}
 	b, e := os.ReadFile(filepath.Join(dir, "config.json"))
 	if os.IsNotExist(e) {
 		return s, s.save(dir)
@@ -97,16 +102,14 @@ func groupFingerprint(fp string) string {
 	}
 	return strings.Join(groups, " ")
 }
-func access(addr string, cert *x509.Certificate) string {
+func access(addr string, cert *x509.Certificate, local []netip.Addr) string {
 	host, port, _ := net.SplitHostPort(addr)
 	var urls []string
 	if host != "" && !net.ParseIP(host).IsUnspecified() {
 		urls = append(urls, "https://"+addr)
 	} else {
-		list, _ := net.InterfaceAddrs()
-		for _, a := range list {
-			ip, _, e := net.ParseCIDR(a.String())
-			if e == nil && ip.To4() != nil && ip.IsGlobalUnicast() && cert.VerifyHostname(ip.String()) == nil {
+		for _, ip := range local {
+			if ip.Is4() && cert.VerifyHostname(ip.String()) == nil {
 				urls = append(urls, "https://"+net.JoinHostPort(ip.String(), port))
 			}
 		}
@@ -147,9 +150,10 @@ func key() string {
 	}
 	return strings.ToUpper(string(rune(buf[0])))
 }
-func (a *app) settingsMenu(cfg *settings, status *string) error {
+func (a *app) settingsMenu(cfg *settings, port int, status *string) error {
 	clearScreen()
-	fmt.Println("\n[1] 서버 설정  [2] 관리자 암호 복구  [3] 데이터 폴더 열기  [4] 돌아가기")
+	fmt.Println("\n[1] 서버 설정  [2] 관리자 암호 복구  [3] 데이터 폴더 열기")
+	fmt.Println("[4] Windows 방화벽 허용 등록  [5] 돌아가기")
 	choice := key()
 	clearScreen()
 	switch choice {
@@ -170,6 +174,16 @@ func (a *app) settingsMenu(cfg *settings, status *string) error {
 		}
 		if v := line(fmt.Sprintf("파일당 최대 바이트 [%d] (10GiB = 10737418240) > ", s.Max)); v != "" {
 			s.Max, _ = strconv.ParseInt(v, 10, 64)
+		}
+		switch v := line("추가 내부망 대역(CIDR, 쉼표 구분, 예: 98.0.0.0/8 · 초기화: -, Enter 유지) [" + strings.Join(s.InternalCIDRs, ",") + "] > "); v {
+		case "":
+		case "-":
+			s.InternalCIDRs = []string{}
+		default:
+			s.InternalCIDRs = strings.Split(v, ",")
+			for i, cidr := range s.InternalCIDRs {
+				s.InternalCIDRs[i] = strings.TrimSpace(cidr)
+			}
 		}
 		mode := map[bool]string{true: "ON", false: "OFF"}[s.External]
 		switch strings.ToUpper(line("외부망 접속 ON/OFF [" + mode + "] > ")) {
@@ -239,10 +253,12 @@ func (a *app) settingsMenu(cfg *settings, status *string) error {
 		*status = "암호를 변경하고 해당 관리자의 기존 세션을 종료했습니다."
 	case "3":
 		return exec.Command(filepath.Join(os.Getenv("SystemRoot"), "explorer.exe"), a.dir).Start()
+	case "4":
+		*status = registerFirewall(port)
 	}
 	return nil
 }
-func (a *app) console(cfg settings, info string, stop func(), draw func()) {
+func (a *app) console(cfg settings, port int, info string, stop func(), draw func()) {
 	status := ""
 	for {
 		fmt.Println("[S] 설정·관리    [C] 주소·지문 복사    [I] 상태    [Q] 안전 종료")
@@ -263,7 +279,7 @@ func (a *app) console(cfg settings, info string, stop func(), draw func()) {
 			}
 			status = "종료를 취소했습니다."
 		case "S":
-			if e := a.settingsMenu(&cfg, &status); e != nil {
+			if e := a.settingsMenu(&cfg, port, &status); e != nil {
 				status = fmt.Sprint("설정 오류: ", e)
 			}
 		case "C":
@@ -296,6 +312,7 @@ func (a *app) console(cfg settings, info string, stop func(), draw func()) {
 func (a *app) serve(srv *http.Server, l net.Listener, cfg settings, info string, draw func()) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	watchSmokeStdin(stop)
 	done := make(chan error, 1)
 	go func() { done <- srv.ServeTLS(l, "", "") }()
 	if interactive() {
@@ -304,7 +321,7 @@ func (a *app) serve(srv *http.Server, l net.Listener, cfg settings, info string,
 		if windows.GetConsoleMode(h, &mode) == nil {
 			defer windows.SetConsoleMode(h, mode)
 		}
-		go a.console(cfg, info, stop, draw)
+		go a.console(cfg, l.Addr().(*net.TCPAddr).Port, info, stop, draw)
 	}
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
@@ -318,19 +335,22 @@ func (a *app) serve(srv *http.Server, l net.Listener, cfg settings, info string,
 			}
 		case <-ctx.Done():
 			fmt.Println("서버를 종료합니다.")
-			timeout, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			if err := srv.Shutdown(timeout); err != nil {
-				srv.Close()
-			}
-			a.mu.Lock()
-			for p := range a.sockets {
-				delete(a.sockets, p)
-				close(p.revoked)
-			}
-			a.mu.Unlock()
-			_, err := a.db.Exec("pragma wal_checkpoint(truncate)")
-			return err
+			return a.shutdownServer(srv)
 		}
 	}
+}
+
+func (a *app) shutdownServer(srv *http.Server) error {
+	// Serialize shutdown with WebSocket admission before waiting for peers.
+	a.mu.Lock()
+	close(a.shutdown)
+	a.mu.Unlock()
+	timeout, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(timeout); err != nil {
+		srv.Close()
+	}
+	a.peers.Wait()
+	_, err := a.db.Exec("pragma wal_checkpoint(truncate)")
+	return err
 }

@@ -3,14 +3,20 @@ import {
   X,
   ArrowUpRight,
   Pin,
-  BellOff,
-  Bell,
   Users,
   LogOut,
   Trash2,
   Pencil,
 } from "lucide-react";
-import { request, desktop, type Channel, type Profile } from "./transport";
+import { NotifySetting } from "./notifyMenu";
+import {
+  request,
+  desktop,
+  roomLevel,
+  type Channel,
+  type NotifyLevel,
+  type Profile,
+} from "./transport";
 import { Photo, Person } from "./profiles";
 import { Dot } from "./settings";
 import { Modal, Form, Segments, useConfirm, Toast } from "./ui";
@@ -32,7 +38,8 @@ export function useChannelActions(
   online: Record<string, string>,
   refresh: () => void,
   report: (e: unknown) => void,
-  toggle: (c: Channel, kind: "pin" | "mute") => Promise<void>,
+  togglePin: (c: Channel) => Promise<void>,
+  setNotify: (c: Channel, level: NotifyLevel) => Promise<void>,
 ) {
   const [target, set] = useState<Target>();
   const [note, say] = useState({ text: "", id: 0 });
@@ -64,7 +71,17 @@ export function useChannelActions(
         {channel && target && (
           <ChannelActions
             key={channel.id + ":" + channel.joined_seq}
-            {...{ channel, target, set, user, online, refresh, report, toggle }}
+            {...{
+              channel,
+              target,
+              set,
+              user,
+              online,
+              refresh,
+              report,
+              togglePin,
+              setNotify,
+            }}
             toast={(text) => say({ text, id: Date.now() })}
           />
         )}
@@ -83,9 +100,11 @@ function ChannelActions({
   refresh,
   report,
   toast,
-  toggle,
+  togglePin,
+  setNotify,
 }: {
-  toggle: (c: Channel, kind: "pin" | "mute") => Promise<void>;
+  togglePin: (c: Channel) => Promise<void>;
+  setNotify: (c: Channel, level: NotifyLevel) => Promise<void>;
   channel: Channel;
   target: Target;
   set: (v?: Target) => void;
@@ -288,22 +307,20 @@ function ChannelActions({
             disabled={busy}
             onClick={() => {
               close();
-              void toggle(c, "pin");
+              void togglePin(c);
             }}
           >
             <Pin />
             {c.is_pinned ? "상단 고정 해제" : "상단 고정"}
           </button>
-          <button
-            disabled={busy}
-            onClick={() => {
+          <NotifySetting
+            channel={c}
+            direct={c.type === "D"}
+            pick={(level) => {
               close();
-              void toggle(c, "mute");
+              if (level !== roomLevel(c)) void setNotify(c, level);
             }}
-          >
-            {c.is_muted ? <Bell /> : <BellOff />}
-            {c.is_muted ? "알림 켜기" : "알림 끄기"}
-          </button>
+          />
           {c.type !== "D" && (
             <>
               <hr />

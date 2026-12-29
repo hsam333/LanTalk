@@ -221,3 +221,8 @@ CREATE TABLE wiki_templates (
 );
 CREATE INDEX idx_wiki_templates_updated ON wiki_templates(updated_at DESC, id);
 PRAGMA user_version=7;
+
+-- Migration v8
+ALTER TABLE channel_members ADD COLUMN notify_level TEXT NOT NULL DEFAULT 'all' CHECK (notify_level IN ('all','direct','off'));
+UPDATE channel_members SET notify_level = 'off' WHERE is_muted = 1;
+PRAGMA user_version=8;

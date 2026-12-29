@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -16,9 +17,11 @@ import (
 	"math/big"
 	_ "modernc.org/sqlite"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -28,6 +31,8 @@ var schema string
 
 //go:embed migrate_v3.sql
 var filesV3 string
+
+const currentSchemaVersion = 8
 
 func lockData(dir string) (*os.File, error) {
 	dir, err := filepath.Abs(dir)
@@ -87,14 +92,19 @@ func database(dir string) (*sql.DB, error) {
 	if _, err = fmt.Sscanf(v, "%d.%d.%d", &a, &b, &c); err != nil || a*1000000+b*1000+c < 3051003 {
 		return nil, fmt.Errorf("SQLite 3.51.3 이상이 필요합니다: %s", v)
 	}
+	if err = db.QueryRow("pragma user_version").Scan(&n); err != nil {
+		return nil, err
+	}
+	if n > 0 && n < currentSchemaVersion {
+		if err = backupBeforeMigration(db, filepath.Dir(path), n); err != nil {
+			return nil, fmt.Errorf("이관 전 DB 스냅샷 실패: %w", err)
+		}
+	}
 	tx, err := db.Begin()
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	if err = tx.QueryRow("pragma user_version").Scan(&n); err != nil {
-		return nil, err
-	}
 	switch n {
 	case 0:
 		if _, err = tx.Exec(schema); err != nil {
@@ -143,13 +153,23 @@ PRAGMA user_version=4;`); err != nil {
 		fallthrough
 	case 6:
 		_, migration, found := strings.Cut(schema, "-- Migration v7")
+		migration, _, _ = strings.Cut(migration, "-- Migration v8")
 		if !found {
 			return nil, errors.New("위키 템플릿 DB 전환문 누락")
 		}
 		if _, err = tx.Exec(migration); err != nil {
 			return nil, fmt.Errorf("위키 템플릿 DB 전환 실패: %w", err)
 		}
+		fallthrough
 	case 7:
+		_, migration, found := strings.Cut(schema, "-- Migration v8")
+		if !found {
+			return nil, errors.New("알림 설정 DB 전환문 누락")
+		}
+		if _, err = tx.Exec(migration); err != nil {
+			return nil, fmt.Errorf("알림 설정 DB 전환 실패: %w", err)
+		}
+	case currentSchemaVersion:
 	default:
 		return nil, errors.New("지원하지 않는 DB 버전")
 	}
@@ -167,23 +187,44 @@ PRAGMA user_version=4;`); err != nil {
 	ok = true
 	return db, nil
 }
-func certificate(dir string) (tls.Certificate, error) {
+func certificate(dir string, allowed ...netip.Prefix) (tls.Certificate, error) {
 	base := filepath.Join(dir, "certs")
-	pair, e := generatedPair(base, nil)
-	if e != nil {
-		return pair, e
+	prefixes := localPrefixes()
+	local := localCertificateIPs(prefixes)
+	hasLANIP := slices.ContainsFunc(local, func(ip netip.Addr) bool {
+		return !ip.IsLoopback() && !ip.IsLinkLocalUnicast()
+	})
+	// Legacy public SANs use the existing separate internal certificate path.
+	for _, path := range []string{base, filepath.Join(base, "internal")} {
+		pair, err := loadOrGeneratePair(path, nil, local)
+		if err != nil {
+			return pair, err
+		}
+		if !validInternalLeaf(pair.Leaf, prefixes, local, allowed) {
+			continue
+		}
+		if !hasLANIP || len(pair.Leaf.IPAddresses) == 0 {
+			return pair, nil
+		}
+		for _, ip := range pair.Leaf.IPAddresses {
+			if !ip.IsLoopback() && !ip.IsLinkLocalUnicast() {
+				return pair, nil
+			}
+		}
+		return reissueInternalCertificate(path, pair, local)
 	}
-	// Legacy builds included public interface IPs. Preserve their files for rollback.
-	if internalLeaf(pair.Leaf) {
-		return pair, nil
-	}
-	pair, e = generatedPair(filepath.Join(base, "internal"), nil)
-	if e == nil && !internalLeaf(pair.Leaf) {
-		return tls.Certificate{}, errors.New("내부 인증서의 주소를 확인하세요")
-	}
-	return pair, e
+	return tls.Certificate{}, errors.New("내부 인증서의 주소를 확인하세요")
 }
+
 func generatedPair(dir string, external []string) (tls.Certificate, error) {
+	var local []netip.Addr
+	if len(external) == 0 {
+		local = localCertificateIPs(localPrefixes())
+	}
+	return loadOrGeneratePair(dir, external, local)
+}
+
+func loadOrGeneratePair(dir string, external []string, local []netip.Addr) (tls.Certificate, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return tls.Certificate{}, err
 	}
@@ -195,34 +236,7 @@ func generatedPair(dir string, external []string) (tls.Certificate, error) {
 		if err != nil {
 			return tls.Certificate{}, err
 		}
-		serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
-		if err != nil {
-			return tls.Certificate{}, err
-		}
-		host, _ := os.Hostname()
-		t := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "LanTalk"}, NotBefore: time.Now().Add(-5 * time.Minute), NotAfter: time.Now().AddDate(2, 0, 0), DNSNames: []string{"localhost", host}, IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1), net.IPv6loopback}, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
-		if len(external) > 0 {
-			t.DNSNames = nil
-			t.IPAddresses = nil
-			for _, name := range external {
-				if ip := net.ParseIP(name); ip != nil {
-					t.IPAddresses = append(t.IPAddresses, ip)
-				} else {
-					t.DNSNames = append(t.DNSNames, name)
-				}
-			}
-		} else {
-			addrs, err := net.InterfaceAddrs()
-			if err != nil {
-				return tls.Certificate{}, err
-			}
-			for _, addr := range addrs {
-				if ip, _, e := net.ParseCIDR(addr.String()); e == nil && (ip.IsPrivate() || ip.IsLinkLocalUnicast()) {
-					t.IPAddresses = append(t.IPAddresses, ip)
-				}
-			}
-		}
-		der, err := x509.CreateCertificate(rand.Reader, t, t, &priv.PublicKey, priv)
+		cert, err := certificatePEM(priv, external, local)
 		if err != nil {
 			return tls.Certificate{}, err
 		}
@@ -233,9 +247,75 @@ func generatedPair(dir string, external []string) (tls.Certificate, error) {
 		if err = os.WriteFile(key, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: k}), 0600); err != nil {
 			return tls.Certificate{}, err
 		}
-		if err = os.WriteFile(crt, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0600); err != nil {
+		if err = os.WriteFile(crt, cert, 0600); err != nil {
 			return tls.Certificate{}, err
 		}
 	}
 	return tls.LoadX509KeyPair(crt, key)
+}
+
+func certificatePEM(priv crypto.Signer, external []string, local []netip.Addr) ([]byte, error) {
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	t := &x509.Certificate{
+		SerialNumber: serial, Subject: pkix.Name{CommonName: "LanTalk"},
+		NotBefore: now.Add(-5 * time.Minute), NotAfter: now.AddDate(2, 0, 0),
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	if len(external) == 0 {
+		host, _ := os.Hostname()
+		t.DNSNames = []string{"localhost", host}
+		t.IPAddresses = []net.IP{net.IPv4(127, 0, 0, 1), net.IPv6loopback}
+		for _, ip := range local {
+			t.IPAddresses = append(t.IPAddresses, net.IP(ip.AsSlice()))
+		}
+	} else {
+		for _, name := range external {
+			if ip := net.ParseIP(name); ip != nil {
+				t.IPAddresses = append(t.IPAddresses, ip)
+			} else {
+				t.DNSNames = append(t.DNSNames, name)
+			}
+		}
+	}
+	der, err := x509.CreateCertificate(rand.Reader, t, t, priv.Public(), priv)
+	if err != nil {
+		return nil, err
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), nil
+}
+
+func reissueInternalCertificate(dir string, pair tls.Certificate, local []netip.Addr) (tls.Certificate, error) {
+	// Keep the key so the single-file replacement cannot leave a mismatched pair.
+	priv, ok := pair.PrivateKey.(crypto.Signer)
+	if !ok {
+		return tls.Certificate{}, errors.New("내부 인증서 개인 키의 서명 방식을 확인하세요")
+	}
+	cert, err := certificatePEM(priv, nil, local)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	staged, err := os.CreateTemp(dir, "server-crt-*")
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	defer os.Remove(staged.Name())
+	if _, err = staged.Write(cert); err == nil {
+		err = staged.Sync()
+	}
+	closeErr := staged.Close()
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	if closeErr != nil {
+		return tls.Certificate{}, closeErr
+	}
+	crt := filepath.Join(dir, "server.crt")
+	if err = os.Rename(staged.Name(), crt); err != nil {
+		return tls.Certificate{}, err
+	}
+	return tls.LoadX509KeyPair(crt, filepath.Join(dir, "server.key"))
 }

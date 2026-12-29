@@ -232,17 +232,32 @@ func (o *operation) dispatch(r *http.Request, path string) (any, error) {
 		return nil, missing
 	}
 	switch r.Method + " " + parts[2] {
-	case "PATCH pin", "PATCH mute":
-		value, query := i.Pinned, "update channel_members set is_pinned=? where channel_id=? and user_id=?"
-		if parts[2] == "mute" {
-			value, query = i.Muted, "update channel_members set is_muted=? where channel_id=? and user_id=?"
-		}
-		if value == nil {
+	case "PATCH pin":
+		if i.Pinned == nil {
 			return nil, invalid
 		}
-		_, e := o.tx.Exec(query, *value, cid, o.user.Id)
+		_, e := o.tx.Exec("update channel_members set is_pinned=? where channel_id=? and user_id=?", *i.Pinned, cid, o.user.Id)
 		o.personal = o.user.Id
 		return M{"ok": true}, e
+	case "PATCH mute":
+		level := i.Level
+		if i.Muted != nil {
+			level = "all"
+			if *i.Muted {
+				level = "off"
+			}
+		}
+		var isMuted int
+		switch level {
+		case "all", "direct":
+		case "off":
+			isMuted = 1
+		default:
+			return nil, invalid
+		}
+		_, e := o.tx.Exec("update channel_members set notify_level=?,is_muted=? where channel_id=? and user_id=?", level, isMuted, cid, o.user.Id)
+		o.personal = o.user.Id
+		return M{"ok": true, "notify_level": level, "is_muted": isMuted}, e
 	case "GET search":
 		q := norm.NFC.String(strings.TrimSpace(r.URL.Query().Get("q")))
 		if q == "" {
@@ -290,7 +305,8 @@ func (o *operation) dispatch(r *http.Request, path string) (any, error) {
 }
 func (o *operation) list() ([]M, error) {
 	return o.rows(`select c.id,c.type,c.creator_id,c.description,case when c.type='D' then other.display_name else c.name end as name,
- c.last_post_at,coalesce(m.is_pinned,0) as is_pinned,coalesce(m.is_muted,0) as is_muted,other.id as peer_id, m.joined_seq,coalesce(m.last_read_root_seq,0) as last_read_root_seq,
+ c.last_post_at,coalesce(m.is_pinned,0) as is_pinned,coalesce(m.notify_level,'all') as notify_level,
+ case when m.notify_level='off' then 1 else 0 end as is_muted,other.id as peer_id, m.joined_seq,coalesce(m.last_read_root_seq,0) as last_read_root_seq,
  case when m.user_id is null then 0 else c.last_seq end as latest_seq,
  (select count(*) from post_mentions pm join posts p on p.id=pm.post_id left join posts root on root.id=p.root_id where pm.mentioned_user_id=m.user_id and pm.channel_id=c.id and pm.is_read=0 and p.delete_at=0 and (c.type!='P' or coalesce(root.created_seq,p.created_seq)>=m.joined_seq)) as mentions,
  (select count(*) from posts p where p.channel_id=c.id and p.root_id is null and p.post_type='' and p.delete_at=0 and p.user_id!=? and p.created_seq>m.last_read_root_seq and (c.type!='P' or p.created_seq>=m.joined_seq)) as unread
