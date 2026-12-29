@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"cmp"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -9,7 +11,6 @@ import (
 	_ "image/gif"
 	"image/jpeg"
 	_ "image/png"
-	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -84,15 +85,15 @@ func (a *app) initFiles(dir string) error {
 		}
 	}
 	a.preservedAttachments = preserved
-	return nil
+	return a.storage.migrateFiles(dir)
 }
 func validFile(s string) bool {
 	return utf8.ValidString(s) && len([]rune(s)) <= 256 && strings.Trim(s, " .") != "" && !strings.ContainsAny(s, "/\\:*?\"<>|") && strings.IndexFunc(s, unicode.IsControl) < 0 && filepath.IsLocal(s)
 }
-func preview(src, dst string) bool {
+func (a *app) preview(src, dst string) bool {
 	decoding <- struct{}{}
 	defer func() { <-decoding }()
-	f, e := os.Open(src)
+	f, e := a.storage.openStoredFile(src)
 	if e != nil {
 		return false
 	}
@@ -117,16 +118,12 @@ func preview(src, dst string) bool {
 			small.SetRGBA(x, y, color.RGBA{R: uint8((r + white) >> 8), G: uint8((g + white) >> 8), B: uint8((b + white) >> 8), A: 255})
 		}
 	}
-	out, e := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if e != nil {
+	var out bytes.Buffer
+	if e = jpeg.Encode(&out, small, &jpeg.Options{Quality: 85}); e != nil {
 		return false
 	}
-	e = jpeg.Encode(out, small, &jpeg.Options{Quality: 85})
-	if out.Close() != nil || e != nil {
-		os.Remove(dst)
-		return false
-	}
-	return true
+	_, e = a.storage.writeEncryptedFile(dst, &out)
+	return e == nil
 }
 func (a *app) upload(w http.ResponseWriter, r *http.Request, cid, uid, key, scope string) {
 	name := norm.NFC.String(r.URL.Query().Get("name"))
@@ -157,7 +154,10 @@ func (a *app) upload(w http.ResponseWriter, r *http.Request, cid, uid, key, scop
 		return
 	}
 	defer os.Remove(tmp.Name())
-	n, e := io.Copy(tmp, http.MaxBytesReader(w, r.Body, limit))
+	n, e := a.storage.encryptStream(tmp, http.MaxBytesReader(w, r.Body, limit), limit)
+	if e == nil {
+		e = tmp.Sync()
+	}
 	ce := tmp.Close()
 	var tooLarge *http.MaxBytesError
 	if errors.As(e, &tooLarge) {
@@ -191,9 +191,9 @@ func (a *app) upload(w http.ResponseWriter, r *http.Request, cid, uid, key, scop
 	path := ""
 	width, height := 0, 0
 	mime := "application/octet-stream"
-	if preview(dst, thumb) {
+	if a.preview(dst, thumb) {
 		path = id + ".jpg"
-		if f, err := os.Open(dst); err == nil {
+		if f, err := a.storage.openStoredFile(dst); err == nil {
 			cfg, kind, err := image.DecodeConfig(f)
 			f.Close()
 			if err == nil && cfg.Width > 0 && cfg.Height > 0 && cfg.Width <= ltMaxDim && cfg.Height <= ltMaxDim && cfg.Width*cfg.Height <= ltMaxPixels {
@@ -205,7 +205,7 @@ func (a *app) upload(w http.ResponseWriter, r *http.Request, cid, uid, key, scop
 		}
 	}
 	res, e := a.db.ExecContext(r.Context(), `insert into file_infos(id,uploader_id,channel_id,original_name_nfc,mime_type,size_bytes,storage_path,preview_path,created_at,width,height,pending_scope)
- select ?,?,nullif(?,''),?,?,?,?,?,?,?,?,? where (? or exists(select 1 from channel_members where user_id=? and channel_id=? and joined_seq=?)) and exists(select 1 from sessions where token_hash=? and user_id=? and expires_at>unixepoch())`, id, uid, cid, name, mime, n, id, path, time.Now().UnixMilli(), width, height, scope, withoutChannel, uid, cid, joined, key, uid)
+ select ?,?,nullif(?,''),lt_enc(?),?,?,?,?,?,?,?,? where (? or exists(select 1 from channel_members where user_id=? and channel_id=? and joined_seq=?)) and exists(select 1 from sessions where token_hash=? and user_id=? and expires_at>unixepoch())`, id, uid, cid, name, mime, n, id, path, time.Now().UnixMilli(), width, height, scope, withoutChannel, uid, cid, joined, key, uid)
 	if e != nil {
 		fail()
 		return
@@ -254,50 +254,60 @@ type fileList struct {
 	HasMore    bool           `json:"has_more"`
 }
 
-var fileListOrders = map[string]string{
-	"recent":    "created_at desc, id desc",
-	"oldest":    "created_at asc, id asc",
-	"size_desc": "size_bytes desc, created_at desc, id desc",
-	"name_asc":  "lower(original_name_nfc) asc, created_at desc, id desc",
+var fileExtensions = map[string]string{
+	"png": "image", "jpg": "image", "jpeg": "image", "gif": "image", "webp": "image", "bmp": "image", "svg": "image", "ico": "image", "heic": "image", "tif": "image", "tiff": "image",
+	"pdf": "document", "doc": "document", "docx": "document", "xls": "document", "xlsx": "document", "ppt": "document", "pptx": "document", "hwp": "document", "hwpx": "document", "txt": "document", "md": "document", "csv": "document", "rtf": "document", "odt": "document", "ods": "document", "odp": "document",
+	"zip": "archive", "7z": "archive", "rar": "archive", "tar": "archive", "gz": "archive", "tgz": "archive", "bz2": "archive", "xz": "archive",
 }
 
-var fileListMatches = map[string][]string{
-	"name":    {"original_name_nfc"},
-	"content": {"content_title", "content_text"},
-	"sender":  {"display_name", "username"},
-	"all":     {"original_name_nfc", "content_title", "content_text", "display_name", "username"},
-}
-
-var fileKindSQL = func() string {
-	extensions := func(list string) string {
-		var predicates []string
-		for _, ext := range strings.Fields(list) {
-			predicates = append(predicates, "lower(original_name_nfc) glob '*."+ext+"'")
-		}
-		return strings.Join(predicates, " or ")
+func classifyFile(name string, preview bool) string {
+	if preview {
+		return "image"
 	}
-	return "case when preview or " + extensions("png jpg jpeg gif webp bmp svg ico heic tif tiff") +
-		" then 'image' when " + extensions("pdf doc docx xls xlsx ppt pptx hwp hwpx txt md csv rtf odt ods odp") +
-		" then 'document' when " + extensions("zip 7z rar tar gz tgz bz2 xz") +
-		" then 'archive' else 'other' end"
-}()
+	if kind := fileExtensions[strings.TrimPrefix(strings.ToLower(filepath.Ext(name)), ".")]; kind != "" {
+		return kind
+	}
+	return "other"
+}
+func fileSearchText(s string) string { return strings.ToLower(norm.NFC.String(s)) }
+func fileOrder(order string, a, b fileListItem) int {
+	switch order {
+	case "oldest":
+		if c := cmp.Compare(a.CreatedAt, b.CreatedAt); c != 0 {
+			return c
+		}
+		return strings.Compare(a.ID, b.ID)
+	case "size_desc":
+		if c := cmp.Compare(b.Size, a.Size); c != 0 {
+			return c
+		}
+	case "name_asc":
+		if c := strings.Compare(fileSearchText(a.Name), fileSearchText(b.Name)); c != 0 {
+			return c
+		}
+	}
+	if c := cmp.Compare(b.CreatedAt, a.CreatedAt); c != 0 {
+		return c
+	}
+	return strings.Compare(b.ID, a.ID)
+}
 
 // The listing uses the download membership and private-root check for linked files.
 // Only active attachment locations belong here, even when download allows direct access.
 const visibleFilesSQL = `with viewer(id) as (values (?)), visible as (
- select f.id, f.original_name_nfc, f.size_bytes, f.preview_path!='' as preview, f.created_at,
+ select f.id, lt_dec(f.original_name_nfc) as original_name_nfc, f.size_bytes, f.preview_path!='' as preview, f.created_at,
         f.uploader_id, u.display_name, u.username,
         (f.uploader_id=viewer.id and (w.id is null or w.is_locked=0 or w.created_by=viewer.id
          or u.role='admin')) as can_delete,
         case when s.id is not null then 'schedule' when w.id is not null then 'wiki'
              when c.type='D' then 'dm' else 'channel' end as source,
-        case when s.scope='personal' then '내 일정 · '||s.title
-             when s.scope='channel' then c.name||' · '||s.title
-             when w.id is not null then w.title when c.type='D' then coalesce(peer.display_name,'')
-             else c.name end as location,
-        coalesce(s.memo,w.content,p.message,'') as summary,
-        coalesce(s.title,w.title,'') as content_title,
-        coalesce(s.memo,w.content,p.search_text_nfc,'') as content_text,
+        case when s.scope='personal' then '내 일정 · '||lt_dec(s.title)
+             when s.scope='channel' then lt_dec(c.name)||' · '||lt_dec(s.title)
+             when w.id is not null then lt_dec(w.title) when c.type='D' then coalesce(peer.display_name,'')
+             else lt_dec(c.name) end as location,
+        lt_dec(coalesce(s.memo,w.content,p.message,'')) as summary,
+        lt_dec(coalesce(s.title,w.title,'')) as content_title,
+        case when w.id is not null then lt_dec(w.content)||' '||lt_dec(w.search_text) else lt_dec(coalesce(s.memo,p.search_text_nfc,'')) end as content_text,
         coalesce(c.id,'') as channel_id, coalesce(c.type,'') as channel_type,
         coalesce(p.id,'') as post_id, coalesce(p.root_id,'') as root_id,
         coalesce(p.created_seq,0) as created_seq, coalesce(s.id,'') as schedule_id,
@@ -335,12 +345,12 @@ func (a *app) listFiles(w http.ResponseWriter, r *http.Request, uid string) {
 		return q.Get(name)
 	}
 	source, kind, mine := param("source", "all"), param("kind", "all"), param("mine", "0")
-	order, match := fileListOrders[param("sort", "recent")], fileListMatches[param("scope", "all")]
+	order, scope := param("sort", "recent"), param("scope", "all")
 	limit, limitErr := strconv.Atoi(param("limit", "200"))
 	offset, offsetErr := strconv.ParseInt(param("offset", "0"), 10, 64)
 	if !slices.Contains([]string{"all", "channel", "dm", "schedule", "wiki"}, source) ||
 		!slices.Contains([]string{"all", "image", "document", "archive", "other"}, kind) ||
-		(mine != "0" && mine != "1") || order == "" || match == nil ||
+		(mine != "0" && mine != "1") || !slices.Contains([]string{"recent", "oldest", "size_desc", "name_asc"}, order) || !slices.Contains([]string{"name", "content", "sender", "all"}, scope) ||
 		limitErr != nil || limit < 1 || limit > 500 || offsetErr != nil || offset < 0 {
 		reject(w, 400, invalid.text)
 		return
@@ -377,74 +387,91 @@ func (a *app) listFiles(w http.ResponseWriter, r *http.Request, uid string) {
 		filters = append(filters, "source=?")
 		args = append(args, source)
 	}
-	if kind != "all" {
-		filters = append(filters, "kind=?")
-		args = append(args, kind)
-	}
 	if mine == "1" {
 		filters = append(filters, "uploader_id=?")
 		args = append(args, uid)
 	}
-	if query := norm.NFC.String(strings.TrimSpace(q.Get("q"))); query != "" {
-		var matches []string
-		for _, column := range match {
-			matches = append(matches, "instr(lower("+column+"),lower(?))>0")
-			args = append(args, query)
-		}
-		filters = append(filters, "("+strings.Join(matches, " or ")+")")
-	}
-	from := " from classified"
+	from := " from visible"
 	if len(filters) > 0 {
 		from += " where " + strings.Join(filters, " and ")
 	}
-	visible := visibleFilesSQL + ", classified as (select visible.*, " + fileKindSQL + " as kind from visible) "
-	result := fileList{Items: []fileListItem{}}
-	err = tx.QueryRowContext(ctx, visible+"select count(*),coalesce(sum(size_bytes),0)"+from, args...).
-		Scan(&result.TotalCount, &result.TotalBytes)
+	// SQL enforces visibility and the non-content narrowing predicates. Scan
+	// authorized rows once; classify/search/order on decrypted fields in Go.
+	rows, err := tx.QueryContext(ctx, visibleFilesSQL+`select id,original_name_nfc,size_bytes,preview,source,created_at,
+ uploader_id,display_name,username,can_delete,location,summary,channel_id,channel_type,post_id,root_id,created_seq,
+ schedule_id,schedule_scope,schedule_start_at,wiki_id,content_title,content_text`+from, args...)
 	if err != nil {
 		fail()
 		return
 	}
-	if offset < result.TotalCount {
-		items, err := fileListPage(r, tx, visible+`select id,original_name_nfc,size_bytes,preview,kind,source,created_at,
- uploader_id,display_name,username,can_delete,location,summary,channel_id,channel_type,post_id,root_id,created_seq,
- schedule_id,schedule_scope,schedule_start_at,wiki_id`+from+" order by "+order+" limit ? offset ?",
-			append(args, limit, offset))
-		if err != nil {
+	defer rows.Close()
+	result := fileList{Items: []fileListItem{}}
+	items := []fileListItem{}
+	query := fileSearchText(strings.TrimSpace(q.Get("q")))
+	matches := func(values ...string) bool {
+		for _, value := range values {
+			if strings.Contains(fileSearchText(value), query) {
+				return true
+			}
+		}
+		return false
+	}
+	for rows.Next() {
+		var i fileListItem
+		var title, body string
+		if err = rows.Scan(&i.ID, &i.Name, &i.Size, &i.Preview, &i.Source, &i.CreatedAt,
+			&i.UploaderID, &i.UploaderName, &i.UploaderUsername, &i.CanDelete, &i.Location, &i.Summary,
+			&i.ChannelID, &i.ChannelType, &i.PostID, &i.RootID, &i.CreatedSeq, &i.ScheduleID, &i.ScheduleScope,
+			&i.ScheduleStartAt, &i.WikiID, &title, &body); err != nil {
 			fail()
 			return
 		}
-		result.Items = items
-	}
-	if err := tx.Commit(); err != nil {
-		fail()
-		return
-	}
-	result.HasMore = offset < result.TotalCount-int64(len(result.Items))
-	reply(w, 200, result)
-}
-
-func fileListPage(r *http.Request, tx *sql.Tx, query string, args []any) ([]fileListItem, error) {
-	rows, err := tx.QueryContext(r.Context(), query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []fileListItem{}
-	for rows.Next() {
-		var i fileListItem
-		if err := rows.Scan(&i.ID, &i.Name, &i.Size, &i.Preview, &i.Kind, &i.Source, &i.CreatedAt,
-			&i.UploaderID, &i.UploaderName, &i.UploaderUsername, &i.CanDelete, &i.Location, &i.Summary,
-			&i.ChannelID, &i.ChannelType, &i.PostID, &i.RootID, &i.CreatedSeq,
-			&i.ScheduleID, &i.ScheduleScope, &i.ScheduleStartAt, &i.WikiID); err != nil {
-			return nil, err
+		i.Kind = classifyFile(i.Name, i.Preview)
+		if kind != "all" && i.Kind != kind {
+			continue
 		}
+		if query != "" {
+			found := false
+			switch scope {
+			case "name":
+				found = matches(i.Name)
+			case "content":
+				found = matches(title, body)
+			case "sender":
+				found = matches(i.UploaderName, i.UploaderUsername)
+			default:
+				found = matches(i.Name, title, body, i.UploaderName, i.UploaderUsername)
+			}
+			if !found {
+				continue
+			}
+		}
+		result.TotalCount++
+		result.TotalBytes += i.Size
 		if utf8.RuneCountInString(i.Summary) > 500 {
 			i.Summary = string([]rune(i.Summary)[:500])
 		}
 		items = append(items, i)
 	}
-	return items, rows.Err()
+	if err = rows.Err(); err != nil {
+		fail()
+		return
+	}
+	if err = rows.Close(); err != nil {
+		fail()
+		return
+	}
+	if err = tx.Commit(); err != nil {
+		fail()
+		return
+	}
+	if offset < result.TotalCount {
+		slices.SortFunc(items, func(a, b fileListItem) int { return fileOrder(order, a, b) })
+		end := offset + min(int64(limit), result.TotalCount-offset)
+		result.Items = items[offset:end]
+	}
+	result.HasMore = offset < result.TotalCount-int64(len(result.Items))
+	reply(w, 200, result)
 }
 
 func (a *app) deleteOwnFiles(w http.ResponseWriter, r *http.Request, uid, key string, ids []string) {
@@ -552,7 +579,8 @@ func (a *app) download(w http.ResponseWriter, r *http.Request, parts []string, u
 		return
 	}
 	var name, thumb string
-	e := a.db.QueryRow(`select f.original_name_nfc,f.preview_path from file_infos f
+	var plainSize int64
+	e := a.db.QueryRow(`select lt_dec(f.original_name_nfc),f.preview_path,f.size_bytes from file_infos f
  left join channel_members m on m.channel_id=f.channel_id and m.user_id=? left join channels c on c.id=m.channel_id
  left join schedules s on s.id=f.schedule_id
  left join wiki_pages w on w.id=f.wiki_id
@@ -560,7 +588,7 @@ func (a *app) download(w http.ResponseWriter, r *http.Request, parts []string, u
  where f.id=? and f.delete_at=0 and ((f.is_preserved=1 and exists(select 1 from users where id=? and role='admin' and is_active=1))
  or (s.scope='personal' and s.owner_id=?) or (s.scope='channel' and m.channel_id=s.channel_id)
  or (w.deleted_at=0 or w.created_by=? or (w.id is not null and exists(select 1 from users where id=? and role='admin' and is_active=1)))
- or (f.wiki_id is null and f.schedule_id is null and f.is_preserved=0 and ((f.post_id is null and (f.channel_id is null or m.user_id is not null) and f.uploader_id=?) or (m.user_id is not null and p.delete_at=0 and (c.type!='P' or coalesce(root.created_seq,p.created_seq)>=m.joined_seq)))))`, uid, id, uid, uid, uid, uid, uid).Scan(&name, &thumb)
+ or (f.wiki_id is null and f.schedule_id is null and f.is_preserved=0 and ((f.post_id is null and (f.channel_id is null or m.user_id is not null) and f.uploader_id=?) or (m.user_id is not null and p.delete_at=0 and (c.type!='P' or coalesce(root.created_seq,p.created_seq)>=m.joined_seq)))))`, uid, id, uid, uid, uid, uid, uid).Scan(&name, &thumb, &plainSize)
 	if e != nil {
 		reject(w, 403, forbidden.text)
 		return
@@ -577,5 +605,23 @@ func (a *app) download(w http.ResponseWriter, r *http.Request, parts []string, u
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"download\"; filename*=UTF-8''%s", strings.ReplaceAll(url.QueryEscape(name), "+", "%20")))
 	}
-	http.ServeFile(w, r, file)
+	reader, e := a.storage.openStoredFile(file)
+	if e != nil {
+		w.Header().Del("Content-Disposition")
+		reject(w, 404, missing.text)
+		return
+	}
+	defer reader.Close()
+	if len(parts) == 2 && reader.Size() != plainSize {
+		w.Header().Del("Content-Disposition")
+		reject(w, 404, missing.text)
+		return
+	}
+	st, e := reader.Stat()
+	if e != nil {
+		w.Header().Del("Content-Disposition")
+		reject(w, 404, missing.text)
+		return
+	}
+	http.ServeContent(w, r, "", st.ModTime(), reader)
 }

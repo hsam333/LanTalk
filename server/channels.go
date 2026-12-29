@@ -18,7 +18,7 @@ func (o *operation) membership(cid, uid, suffix string) error {
 		return err
 	}
 	_, err = o.tx.Exec(`insert into posts(id,channel_id,created_seq,user_id,client_request_id,request_hash,message,search_text_nfc,post_type,created_at)
- values(?,?,?,?,?,'',?,'','system',?)`, id, cid, seq, uid, "sys:"+rand.Text(), name+" 님이 "+suffix, time.Now().UnixMilli())
+ values(?,?,?,?,?,'',lt_enc(?),'','system',?)`, id, cid, seq, uid, "sys:"+rand.Text(), name+" 님이 "+suffix, time.Now().UnixMilli())
 	return err
 }
 
@@ -29,7 +29,7 @@ func (ch conversation) manage(method string) (any, error) {
 		if name == "" || len([]rune(name)) > 64 || len(i.Description) > 1024 {
 			return nil, invalid
 		}
-		if _, e := ch.tx.Exec("update channels set name=?,description=? where id=?", name, i.Description, ch.id); e != nil {
+		if _, e := ch.tx.Exec("update channels set name=lt_enc(?),description=lt_enc(?) where id=?", name, i.Description, ch.id); e != nil {
 			return nil, e
 		}
 		_, e := ch.event(ch.id, "channel_updated", "")
@@ -39,7 +39,7 @@ func (ch conversation) manage(method string) (any, error) {
 		return nil, invalid
 	}
 	var name, kind string
-	if e := ch.tx.QueryRow("select name,type from channels where id=?", ch.id).Scan(&name, &kind); e != nil {
+	if e := ch.tx.QueryRow("select lt_dec(name),type from channels where id=?", ch.id).Scan(&name, &kind); e != nil {
 		return nil, e
 	}
 	members, e := ch.rows("select user_id from channel_members where channel_id=?", ch.id)
@@ -63,7 +63,7 @@ func (ch conversation) manage(method string) (any, error) {
 			ch.eraseIDs = append(ch.eraseIDs, f["id"].(string))
 		}
 	} else {
-		_, e = ch.tx.Exec("update file_infos set channel_id=null,post_id=null,schedule_id=null,is_preserved=1,archived_origin_name=?,archived_origin_type=? where channel_id=?", name, kind, ch.id)
+		_, e = ch.tx.Exec("update file_infos set channel_id=null,post_id=null,schedule_id=null,is_preserved=1,archived_origin_name=lt_enc(?),archived_origin_type=? where channel_id=?", name, kind, ch.id)
 		if e != nil {
 			return nil, e
 		}

@@ -17,6 +17,7 @@ import (
 // Serialize the response and wake socket writers only after the commit.
 type operation struct {
 	tx                *sql.Tx
+	storage           *storageCrypto
 	user              account
 	input             input
 	key               string
@@ -43,7 +44,7 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request, path, key string, use
 		reject(w, 503, "잠시 후 다시 시도하세요")
 		return
 	}
-	op := operation{tx: tx, user: user, input: i, key: key}
+	op := operation{tx: tx, storage: a.storage, user: user, input: i, key: key}
 	out, err := op.dispatch(r, path)
 	if err == nil {
 		err = tx.Commit()
@@ -151,7 +152,7 @@ func (o *operation) dispatch(r *http.Request, path string) (any, error) {
 			if q == "" {
 				return nil, invalid
 			}
-			return o.queryPosts("join channel_members m on m.channel_id=p.channel_id join channels c on c.id=m.channel_id where m.user_id=? and (c.type!='P' or coalesce(root.created_seq,p.created_seq)>=m.joined_seq) and p.post_type='' and p.delete_at=0 and instr(lower(p.search_text_nfc),lower(?))>0 order by p.created_at desc,p.id limit 100", o.user.Id, q)
+			return o.searchPosts(q, "join channel_members m on m.channel_id=p.channel_id join channels c on c.id=m.channel_id where m.user_id=? and (c.type!='P' or coalesce(root.created_seq,p.created_seq)>=m.joined_seq) and p.post_type='' and p.delete_at=0", "p.created_at desc,p.id", o.user.Id)
 		}
 		parts = []string{"channels", r.URL.Query().Get("channel_id"), "search"}
 	}
@@ -277,7 +278,7 @@ func (o *operation) dispatch(r *http.Request, path string) (any, error) {
 		if q == "" {
 			return nil, invalid
 		}
-		return ch.queryPosts("where "+visible+" and p.post_type='' and p.delete_at=0 and instr(lower(p.search_text_nfc),lower(?))>0 order by p.created_seq desc limit 100", ch.id, ch.min, q)
+		return ch.searchPosts(q, "where "+visible+" and p.post_type='' and p.delete_at=0", "p.created_seq desc", ch.id, ch.min)
 	case "GET mentions":
 		return ch.posts("p.delete_at=0 and exists(select 1 from post_mentions pm where pm.post_id=p.id and pm.mentioned_user_id=? and pm.is_read=0)", o.user.Id)
 	case "GET pins":
@@ -349,7 +350,7 @@ func (o *operation) reorderFavorites() (any, error) {
 	return M{"ok": true}, nil
 }
 func (o *operation) list() ([]M, error) {
-	return o.rows(`select c.id,c.type,c.creator_id,c.description,case when c.type='D' then other.display_name else c.name end as name,
+	return o.rows(`select c.id,c.type,c.creator_id,lt_dec(c.description) as description,case when c.type='D' then other.display_name else lt_dec(c.name) end as name,
  c.last_post_at,coalesce(m.is_pinned,0) as is_pinned,coalesce(m.is_favorite,0) as is_favorite,coalesce(m.favorite_order,0) as favorite_order,coalesce(m.notify_level,'all') as notify_level,
  case when m.notify_level='off' then 1 else 0 end as is_muted,other.id as peer_id, m.joined_seq,coalesce(m.last_read_root_seq,0) as last_read_root_seq,
  case when m.user_id is null then 0 else c.last_seq end as latest_seq,
@@ -385,7 +386,7 @@ func (o *operation) create(dm bool) (any, error) {
 		return nil, invalid
 	}
 	id := rand.Text()
-	_, e := o.tx.Exec("insert into channels(id,type,name,description,dm_user_a,dm_user_b,creator_id,created_at,updated_at) values(?,?,?,?,?,?,?,unixepoch(),unixepoch())", id, kind, name, i.Description, x, y, o.user.Id)
+	_, e := o.tx.Exec("insert into channels(id,type,name,description,dm_user_a,dm_user_b,creator_id,created_at,updated_at) values(?,?,lt_enc(?),lt_enc(?),?,?,?,unixepoch(),unixepoch())", id, kind, name, i.Description, x, y, o.user.Id)
 	if e != nil {
 		return nil, e
 	}
@@ -440,8 +441,8 @@ type conversation struct {
 
 // Every read including replay uses the root creation position, never edit/reply time.
 const visible = "p.channel_id=? and coalesce(root.created_seq,p.created_seq)>=?"
-const fields = `p.id,p.channel_id,root.created_seq root_seq,(select count(*) from posts replies where replies.channel_id=p.channel_id and replies.root_id=p.id and replies.delete_at=0) reply_count,p.post_type,p.user_id,u.display_name,p.root_id,p.message,p.created_seq,p.created_at,p.edit_at,p.delete_at,p.is_pinned,p.pinned_at,
- (select json_group_array(json_object('id',id,'name',case when f.delete_at=0 then original_name_nfc else '' end,
+const fields = `p.id,p.channel_id,root.created_seq root_seq,(select count(*) from posts replies where replies.channel_id=p.channel_id and replies.root_id=p.id and replies.delete_at=0) reply_count,p.post_type,p.user_id,u.display_name,p.root_id,lt_dec(p.message) as message,p.created_seq,p.created_at,p.edit_at,p.delete_at,p.is_pinned,p.pinned_at,
+ (select json_group_array(json_object('id',id,'name',case when f.delete_at=0 then lt_dec(original_name_nfc) else '' end,
  'size',case when f.delete_at=0 then size_bytes else 0 end,
  'preview',json(case when f.delete_at=0 and preview_path!='' then 'true' else 'false' end),
  'deleted',json(case when f.delete_at>0 then 'true' else 'false' end))) from file_infos f where f.post_id=p.id and p.delete_at=0) files,
@@ -451,6 +452,45 @@ const joins = " left join posts root on root.id=p.root_id join users u on u.id=p
 
 func (ch conversation) posts(where string, args ...any) ([]M, error) {
 	return ch.queryPosts("where "+visible+" and ("+where+") order by p.created_seq", append([]any{ch.id, ch.min}, args...)...)
+}
+
+// Filter only the authorized rows, in their original order. Stop after
+// 100 matches, then load full post/attachment JSON only for those IDs;
+// the same transaction keeps the D-04 membership/epoch snapshot stable.
+func (o *operation) searchPosts(q, visibleTail, order string, args ...any) ([]M, error) {
+	rows, e := o.tx.Query("select p.id,p.search_text_nfc from posts p "+joins+visibleTail+" order by "+order, args...)
+	if e != nil {
+		return nil, e
+	}
+	defer rows.Close()
+	q = strings.ToLower(norm.NFC.String(q))
+	ids := []any{}
+	for rows.Next() {
+		var id, stored string
+		if e = rows.Scan(&id, &stored); e != nil {
+			return nil, e
+		}
+		plain, e := o.storage.decText(stored)
+		if e != nil {
+			return nil, e
+		}
+		if strings.Contains(strings.ToLower(norm.NFC.String(plain)), q) {
+			ids = append(ids, id)
+			if len(ids) == 100 {
+				break
+			}
+		}
+	}
+	if e = rows.Err(); e != nil {
+		return nil, e
+	}
+	if e = rows.Close(); e != nil {
+		return nil, e
+	}
+	if len(ids) == 0 {
+		return []M{}, nil
+	}
+	return o.queryPosts("where p.id in ("+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+") order by "+order, ids...)
 }
 func (o *operation) queryPosts(tail string, args ...any) ([]M, error) {
 	rows, e := o.rows("select "+fields+" from posts p "+joins+tail, append([]any{o.user.Id}, args...)...)
@@ -507,7 +547,7 @@ func (ch conversation) send() (any, error) {
 	if e != nil {
 		return nil, e
 	}
-	_, e = ch.tx.Exec("insert into posts(id,channel_id,created_seq,user_id,client_request_id,request_hash,root_id,message,search_text_nfc,created_at) values(?,?,?,?,?,?,nullif(?,''),?,?,?)", id, ch.id, seq, ch.user.Id, i.RequestID, signature, i.Root, i.Message, norm.NFC.String(i.Message), time.Now().UnixMilli())
+	_, e = ch.tx.Exec("insert into posts(id,channel_id,created_seq,user_id,client_request_id,request_hash,root_id,message,search_text_nfc,created_at) values(?,?,?,?,?,?,nullif(?,''),lt_enc(?),lt_enc(?),?)", id, ch.id, seq, ch.user.Id, i.RequestID, signature, i.Root, i.Message, norm.NFC.String(i.Message), time.Now().UnixMilli())
 	if e != nil {
 		return nil, e
 	}
@@ -554,7 +594,7 @@ func (ch conversation) modify(method string, parts []string) (any, error) {
 			return nil, invalid
 		}
 		kind = "post_edited"
-		_, e = ch.tx.Exec("update posts set message=?,search_text_nfc=?,edit_at=? where id=?", m, norm.NFC.String(m), time.Now().UnixMilli(), pid)
+		_, e = ch.tx.Exec("update posts set message=lt_enc(?),search_text_nfc=lt_enc(?),edit_at=? where id=?", m, norm.NFC.String(m), time.Now().UnixMilli(), pid)
 	case "DELETE":
 		kind = "post_deleted"
 		_, e = ch.tx.Exec("update posts set message='',search_text_nfc='',is_pinned=0,pinned_by=null,pinned_at=null,delete_at=? where id=?", time.Now().UnixMilli(), pid)

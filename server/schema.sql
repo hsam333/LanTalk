@@ -263,3 +263,6 @@ ALTER TABLE channel_members ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0 CH
 ALTER TABLE channel_members ADD COLUMN favorite_order INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE schedules ADD COLUMN is_locked INTEGER NOT NULL DEFAULT 0 CHECK (is_locked IN (0,1));
 PRAGMA user_version=11;
+
+-- Migration v12
+PRAGMA user_version=12;

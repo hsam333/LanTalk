@@ -6,9 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -132,9 +130,9 @@ func (s *schedule) apply(i scheduleInput) error {
 	return nil
 }
 
-const selectCalendar = `select s.id,s.owner_id,u.display_name,s.scope,coalesce(s.channel_id,''),s.title,s.memo,s.color,
+const selectCalendar = `select s.id,s.owner_id,u.display_name,s.scope,coalesce(s.channel_id,''),lt_dec(s.title),lt_dec(s.memo),s.color,
  s.start_at,s.end_at,s.all_day,s.repeat_rule,s.repeat_until,s.remind_minutes,s.is_locked,
- (select json_group_array(json_object('id',id,'name',case when delete_at=0 then original_name_nfc else '' end,
+ (select json_group_array(json_object('id',id,'name',case when delete_at=0 then lt_dec(original_name_nfc) else '' end,
  'size',size_bytes,'preview',json(case when preview_path!='' and delete_at=0 then 'true' else 'false' end),
  'deleted',json(case when delete_at>0 then 'true' else 'false' end)) order by created_at,id)
  from file_infos where schedule_id=s.id)
@@ -245,9 +243,9 @@ func (o *operation) saveCalendar(s schedule, create bool, i scheduleInput, copie
 	var e error
 	if create {
 		_, e = o.tx.Exec(`insert into schedules(id,scope,owner_id,channel_id,title,memo,color,start_at,end_at,all_day,repeat_rule,repeat_until,remind_minutes,is_locked,created_at,updated_at)
-   values(?,?,?,nullif(?,''),?,?,?,?,?,?,?,?,?,?,?,?)`, s.ID, s.Scope, s.Owner, s.Channel, s.Title, s.Memo, s.Color, s.Start, s.End, s.AllDay, s.Rule, s.Until, s.Remind, s.IsLocked, now, now)
+   values(?,?,?,nullif(?,''),lt_enc(?),lt_enc(?),?,?,?,?,?,?,?,?,?,?)`, s.ID, s.Scope, s.Owner, s.Channel, s.Title, s.Memo, s.Color, s.Start, s.End, s.AllDay, s.Rule, s.Until, s.Remind, s.IsLocked, now, now)
 	} else {
-		_, e = o.tx.Exec(`update schedules set title=?,memo=?,color=?,start_at=?,end_at=?,all_day=?,repeat_rule=?,repeat_until=?,remind_minutes=?,is_locked=?,updated_at=? where id=?`, s.Title, s.Memo, s.Color, s.Start, s.End, s.AllDay, s.Rule, s.Until, s.Remind, s.IsLocked, now, s.ID)
+		_, e = o.tx.Exec(`update schedules set title=lt_enc(?),memo=lt_enc(?),color=?,start_at=?,end_at=?,all_day=?,repeat_rule=?,repeat_until=?,remind_minutes=?,is_locked=?,updated_at=? where id=?`, s.Title, s.Memo, s.Color, s.Start, s.End, s.AllDay, s.Rule, s.Until, s.Remind, s.IsLocked, now, s.ID)
 	}
 	if e != nil {
 		return e
@@ -272,7 +270,7 @@ func (o *operation) saveCalendar(s schedule, create bool, i scheduleInput, copie
 	}
 	for old, id := range copies {
 		_, e = o.tx.Exec(`insert into file_infos(id,uploader_id,channel_id,schedule_id,original_name_nfc,mime_type,size_bytes,storage_path,preview_path,width,height,created_at)
-  select ?,?,nullif(?,''),?,original_name_nfc,mime_type,size_bytes,?,case when preview_path='' then '' else ? end,width,height,? from file_infos where id=? and delete_at=0`, id, o.user.Id, s.Channel, s.ID, id, id+".jpg", now, old)
+  select ?,?,nullif(?,''),?,lt_enc(lt_dec(original_name_nfc)),mime_type,size_bytes,?,case when preview_path='' then '' else ? end,width,height,? from file_infos where id=? and delete_at=0`, id, o.user.Id, s.Channel, s.ID, id, id+".jpg", now, old)
 		if e != nil {
 			return e
 		}
@@ -321,29 +319,8 @@ func (o *operation) shareSchedule(s schedule) error {
 // then revalidate the session, both memberships and the entire source file list.
 var calendarCopySlots = make(chan struct{}, 2)
 
-func copyCalendarPath(ctx context.Context, src, dst string) error {
-	in, e := os.Open(src)
-	if e != nil {
-		return e
-	}
-	defer in.Close()
-	out, e := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if e != nil {
-		return e
-	}
-	defer out.Close()
-	for {
-		if e = ctx.Err(); e != nil {
-			return e
-		}
-		_, e = io.CopyN(out, in, 4<<20)
-		if errors.Is(e, io.EOF) {
-			return out.Close()
-		}
-		if e != nil {
-			return e
-		}
-	}
+func (a *app) copyCalendarPath(ctx context.Context, src, dst string) error {
+	return a.storage.copyStoredFile(ctx, src, dst)
 }
 
 func (a *app) stageCalendarCopy(ctx context.Context, o *operation, id string, i scheduleInput, copies map[string]string) ([]scheduleFile, error) {
@@ -373,11 +350,11 @@ func (a *app) stageCalendarCopy(ctx context.Context, o *operation, id string, i 
 		next := uuid.NewString()
 		copies[f.ID] = next
 		path := func(folder, id string) string { return filepath.Join(a.dir, folder, id) }
-		if e = copyCalendarPath(ctx, path("files", f.ID), path("files", next)); e != nil {
+		if e = a.copyCalendarPath(ctx, path("files", f.ID), path("files", next)); e != nil {
 			return nil, e
 		}
 		if f.Preview {
-			if e = copyCalendarPath(ctx, path("thumbs", f.ID+".jpg"), path("thumbs", next+".jpg")); e != nil {
+			if e = a.copyCalendarPath(ctx, path("thumbs", f.ID+".jpg"), path("thumbs", next+".jpg")); e != nil {
 				return nil, e
 			}
 		}

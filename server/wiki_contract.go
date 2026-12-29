@@ -183,7 +183,7 @@ func wikiStoreLinks(tx *sql.Tx, page string, doc ltDocument) error {
 	if len(doc.links) == 0 {
 		return nil
 	}
-	stmt, err := tx.Prepare("insert into wiki_page_links(page_id,target_title) values(?,?)")
+	stmt, err := tx.Prepare("insert or ignore into wiki_page_links(page_id,target_title) values(?,lt_link(?))")
 	if err != nil {
 		return err
 	}
@@ -226,7 +226,7 @@ func wikiDeleteGuard(tx *sql.Tx, ids []string) error {
 		c, ok := cache[page]
 		if !ok {
 			var source string
-			if err := tx.QueryRow("select title,content from wiki_pages where id=?", page).Scan(&c.title, &source); err != nil {
+			if err := tx.QueryRow("select lt_dec(title),lt_dec(content) from wiki_pages where id=?", page).Scan(&c.title, &source); err != nil {
 				return err
 			}
 			d, err := parseLT(source, 1)

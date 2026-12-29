@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -54,6 +55,7 @@ type app struct {
 	limit     int64
 	dir       string
 	db        *sql.DB
+	storage   *storageCrypto
 	mu        sync.Mutex
 	setup     string
 	deadline  time.Time
@@ -91,7 +93,22 @@ func valid(i input) bool {
 }
 func goodPass(s string) bool { return len([]rune(s)) >= 4 && len(s) <= 512 }
 func newApp(db *sql.DB) (*app, error) {
-	a := &app{db: db, sockets: map[*peer]bool{}, shutdown: make(chan struct{}), attempts: map[string]int{}}
+	var dbPath string
+	if err := db.QueryRow("select file from pragma_database_list where name='main'").Scan(&dbPath); err != nil {
+		return nil, err
+	}
+	storage, err := openStorageCrypto(filepath.Dir(dbPath))
+	if err != nil {
+		return nil, err
+	}
+	var check string
+	if err = db.QueryRow("select value from app_meta where key='storage_key_check'").Scan(&check); err != nil {
+		return nil, err
+	}
+	if plain, e := storage.decText(check); e != nil || !strings.HasPrefix(check, textEnvelope) || plain != "lantalk-storage-key-v1" {
+		return nil, storageKeyError
+	}
+	a := &app{db: db, storage: storage, sockets: map[*peer]bool{}, shutdown: make(chan struct{}), attempts: map[string]int{}}
 	var n int
 	if err := db.QueryRow("select exists(select 1 from app_meta where key='setup_completed') or exists(select 1 from users)").Scan(&n); err != nil {
 		return nil, err

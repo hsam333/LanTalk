@@ -32,7 +32,7 @@ var schema string
 //go:embed migrate_v3.sql
 var filesV3 string
 
-const currentSchemaVersion = 11
+const currentSchemaVersion = 12
 
 func lockData(dir string) (*os.File, error) {
 	dir, err := filepath.Abs(dir)
@@ -64,12 +64,20 @@ func lockData(dir string) (*os.File, error) {
 	return os.NewFile(uintptr(h), "app.lock"), nil
 }
 func database(dir string) (*sql.DB, error) {
-	path, err := filepath.Abs(filepath.Join(dir, "messenger.db"))
+	crypto, err := openStorageCrypto(dir)
+	if err != nil {
+		return nil, err
+	}
+	return openEncryptedDatabase(filepath.Join(dir, "messenger.db"), crypto, true)
+}
+
+func openEncryptedDatabase(filename string, crypto *storageCrypto, backup bool) (*sql.DB, error) {
+	path, err := filepath.Abs(filename)
 	if err != nil {
 		return nil, err
 	}
 	u := url.URL{Scheme: "file", Path: "/" + filepath.ToSlash(path)}
-	db, err := sql.Open("sqlite", u.String()+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=synchronous(FULL)&_txlock=immediate")
+	db, err := crypto.openDB(u.String() + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=synchronous(FULL)&_pragma=secure_delete(ON)&_pragma=temp_store(MEMORY)&_txlock=immediate")
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +103,7 @@ func database(dir string) (*sql.DB, error) {
 	if err = db.QueryRow("pragma user_version").Scan(&n); err != nil {
 		return nil, err
 	}
-	if n > 0 && n < currentSchemaVersion {
+	if backup && n > 0 && n < currentSchemaVersion {
 		if err = backupBeforeMigration(db, filepath.Dir(path), n); err != nil {
 			return nil, fmt.Errorf("이관 전 DB 스냅샷 실패: %w", err)
 		}
@@ -193,30 +201,161 @@ PRAGMA user_version=4;`); err != nil {
 		fallthrough
 	case 10:
 		_, migration, found := strings.Cut(schema, "-- Migration v11")
+		migration, _, _ = strings.Cut(migration, "-- Migration v12")
 		if !found {
 			return nil, errors.New("v11 migration missing")
 		}
 		if _, err = tx.Exec(migration); err != nil {
 			return nil, fmt.Errorf("v11 migration: %w", err)
 		}
+		fallthrough
+	case 11:
+		if err = migrateEncryptedColumns(tx); err != nil {
+			return nil, err
+		}
+		_, migration, found := strings.Cut(schema, "-- Migration v12")
+		if !found {
+			return nil, errors.New("v12 migration missing")
+		}
+		if _, err = tx.Exec(migration); err != nil {
+			return nil, err
+		}
+		// Persist the vacuum requirement so an interrupted migration retries
+		// compaction before opening the service again.
+		if _, err = tx.Exec("insert into app_meta(key,value) values('storage_vacuum_pending','1')"); err != nil {
+			return nil, err
+		}
 	case currentSchemaVersion:
 	default:
 		return nil, errors.New("지원하지 않는 DB 버전")
+	}
+	if n < currentSchemaVersion {
+		if _, err = tx.Exec("insert into app_meta(key,value) values('storage_key_check',lt_enc('lantalk-storage-key-v1'))"); err != nil {
+			return nil, err
+		}
+	} else {
+		var check string
+		if err = tx.QueryRow("select lt_dec(value) from app_meta where key='storage_key_check' and substr(value,1,7)='LTENC1:'").Scan(&check); err != nil || check != "lantalk-storage-key-v1" {
+			return nil, storageKeyError
+		}
 	}
 	if _, err = tx.Exec(`insert into app_meta(key,value)
  select 'root_admin_id', id from users where role='admin' and not exists
  (select 1 from app_meta where key='root_admin_id') order by created_at,id limit 1`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec("delete from sessions where expires_at<=?", time.Now().Unix()); err != nil {
-		return nil, err
+	if backup {
+		if _, err = tx.Exec("delete from sessions where expires_at<=?", time.Now().Unix()); err != nil {
+			return nil, err
+		}
 	}
 	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
+	var pending int
+	if err = db.QueryRow("select exists(select 1 from app_meta where key='storage_vacuum_pending')").Scan(&pending); err != nil {
+		return nil, err
+	}
+	if pending != 0 {
+		if err = checkpointStorage(db); err != nil {
+			return nil, err
+		}
+		if _, err = db.Exec("VACUUM"); err != nil {
+			return nil, fmt.Errorf("저장소 암호화 후 DB 정리 실패: %w", err)
+		}
+		if err = checkpointStorage(db); err != nil {
+			return nil, err
+		}
+		if _, err = db.Exec("delete from app_meta where key='storage_vacuum_pending'"); err != nil {
+			return nil, err
+		}
+		if err = checkpointStorage(db); err != nil {
+			return nil, err
+		}
+	}
 	ok = true
 	return db, nil
 }
+
+// Existing daily backups may otherwise retain plaintext indefinitely,
+// particularly today's backup (dailyBackup deliberately never replaces it).
+// Migrate each snapshot transactionally without creating another plaintext
+// pre-migration copy or deleting historical snapshots. Named pre-migration
+// recovery snapshots are intentionally untouched.
+func (c *storageCrypto) migrateDailyBackups(dir string) error {
+	folder := filepath.Join(dir, "backups")
+	entries, err := os.ReadDir(folder)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() {
+			continue
+		}
+		if _, err = time.Parse(dailyBackupLayout, entry.Name()); err != nil {
+			continue
+		}
+		path := filepath.Join(folder, entry.Name())
+		abs, e := filepath.Abs(path)
+		if e != nil {
+			return e
+		}
+		u := url.URL{Scheme: "file", Path: "/" + filepath.ToSlash(abs), RawQuery: "mode=ro"}
+		raw, e := sql.Open("sqlite", u.String())
+		if e != nil {
+			return e
+		}
+		var version int
+		e = raw.QueryRow("pragma user_version").Scan(&version)
+		raw.Close()
+		if e != nil {
+			return fmt.Errorf("일일 백업 암호화 실패 %s: %w", entry.Name(), e)
+		}
+		if version == currentSchemaVersion {
+			// A previously interrupted migration still has a vacuum marker.
+			// Read only to avoid changing unaffected snapshot timestamps.
+			check, e := sql.Open("sqlite", u.String())
+			if e != nil {
+				return e
+			}
+			var pending int
+			e = check.QueryRow("select exists(select 1 from app_meta where key='storage_vacuum_pending')").Scan(&pending)
+			check.Close()
+			if e != nil {
+				return e
+			}
+			if pending == 0 {
+				continue
+			}
+		}
+		if version < 1 || version > currentSchemaVersion {
+			return fmt.Errorf("지원하지 않는 일일 백업 버전: %d", version)
+		}
+		db, e := openEncryptedDatabase(path, c, false)
+		if e != nil {
+			return fmt.Errorf("일일 백업 암호화 실패 %s: %w", entry.Name(), e)
+		}
+		if e = db.Close(); e != nil {
+			return e
+		}
+	}
+	return nil
+}
+
+func checkpointStorage(db *sql.DB) error {
+	var busy, log, done int
+	if err := db.QueryRow("PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &log, &done); err != nil {
+		return err
+	}
+	if busy != 0 {
+		return errors.New("저장소 DB 체크포인트 실패")
+	}
+	return nil
+}
+
 func certificate(dir string, allowed ...netip.Prefix) (tls.Certificate, error) {
 	base := filepath.Join(dir, "certs")
 	prefixes := localPrefixes()

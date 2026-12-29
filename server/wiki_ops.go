@@ -74,7 +74,7 @@ type wikiTemplate struct {
 	Format      int      `json:"content_format"`
 }
 
-const templateSelect = `select t.id,t.name,t.description,t.title_template,t.content,t.tags_json,
+const templateSelect = `select t.id,lt_dec(t.name),lt_dec(t.description),lt_dec(t.title_template),lt_dec(t.content),lt_dec(t.tags_json),
  t.created_by,a.display_name,t.updated_by,e.display_name,t.created_at,t.updated_at,t.content_format
  from wiki_templates t join users a on a.id=t.created_by join users e on e.id=t.updated_by`
 
@@ -169,9 +169,9 @@ func (o *wikiRequest) templates(method string, parts []string, i wikiTemplateInp
 	now := time.Now().UnixMilli()
 	if method == "POST" {
 		_, err = o.tx.Exec(`insert into wiki_templates(id,name,description,title_template,content,tags_json,created_by,updated_by,created_at,updated_at,content_format)
-        values(?,?,?,?,?,?,?,?,?,?,?)`, t.ID, t.Name, t.Description, t.Title, t.Content, string(tags), o.user.Id, o.user.Id, now, now, t.Format)
+        values(?,lt_enc(?),lt_enc(?),lt_enc(?),lt_enc(?),lt_enc(?),?,?,?,?,?)`, t.ID, t.Name, t.Description, t.Title, t.Content, string(tags), o.user.Id, o.user.Id, now, now, t.Format)
 	} else {
-		_, err = o.tx.Exec(`update wiki_templates set name=?,description=?,title_template=?,content=?,tags_json=?,updated_by=?,updated_at=?,content_format=? where id=?`,
+		_, err = o.tx.Exec(`update wiki_templates set name=lt_enc(?),description=lt_enc(?),title_template=lt_enc(?),content=lt_enc(?),tags_json=lt_enc(?),updated_by=?,updated_at=?,content_format=? where id=?`,
 			t.Name, t.Description, t.Title, t.Content, string(tags), o.user.Id, now, t.Format, t.ID)
 	}
 	if err != nil {
@@ -373,11 +373,11 @@ func (o *wikiRequest) stageWikiFiles(ctx context.Context, a *app, files []wikiCo
 		}
 		next := uuid.NewString()
 		o.copies[f.id] = next
-		if err := copyCalendarPath(ctx, path("files", f.id), path("files", next)); err != nil {
+		if err := a.copyCalendarPath(ctx, path("files", f.id), path("files", next)); err != nil {
 			return err
 		}
 		if f.preview {
-			if err := copyCalendarPath(ctx, path("thumbs", f.id+".jpg"), path("thumbs", next+".jpg")); err != nil {
+			if err := a.copyCalendarPath(ctx, path("thumbs", f.id+".jpg"), path("thumbs", next+".jpg")); err != nil {
 				return err
 			}
 		}
@@ -440,7 +440,7 @@ func (o *wikiRequest) copyWiki(ctx context.Context, a *app, id string, i wikiCop
 			p.Content = rewriteLTFiles(p.Content, doc, func(image ltFileRef) (string, bool) {
 				caption := image.caption
 				if wikiText(caption) == "" {
-					_ = o.tx.QueryRow("select original_name_nfc from file_infos where id=? and wiki_id=?", image.id, node.id).Scan(&caption)
+					_ = o.tx.QueryRow("select lt_dec(original_name_nfc) from file_infos where id=? and wiki_id=?", image.id, node.id).Scan(&caption)
 				}
 				return wikiFilePlaceholder(image.placeholderPrefix("이미지 제외", "첨부 제외"), caption), true
 			})
@@ -470,7 +470,7 @@ func (o *wikiRequest) copyWiki(ctx context.Context, a *app, id string, i wikiCop
 	for _, f := range s.files {
 		fid := o.copies[f.id]
 		res, err := o.tx.Exec(`insert into file_infos(id,uploader_id,wiki_id,original_name_nfc,mime_type,size_bytes,storage_path,preview_path,width,height,created_at)
-        select ?,?,?,original_name_nfc,mime_type,size_bytes,?,case when preview_path='' then '' else ? end,width,height,?
+        select ?,?,?,lt_enc(lt_dec(original_name_nfc)),mime_type,size_bytes,?,case when preview_path='' then '' else ? end,width,height,?
         from file_infos where id=? and wiki_id=? and delete_at=0`, fid, o.user.Id, ids[f.page], fid, fid+".jpg", now, f.id, f.page)
 		if err != nil {
 			return nil, err

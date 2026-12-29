@@ -55,6 +55,7 @@ type customHoliday struct {
 }
 
 const holidayColumns = "id,date,name,kind,annual,created_by,updated_by,created_at,updated_at"
+const holidaySelect = "id,date,lt_dec(name),kind,annual,created_by,updated_by,created_at,updated_at"
 
 func scanHoliday(row calendarScanner) (customHoliday, error) {
 	var h customHoliday
@@ -121,7 +122,7 @@ where s.token_hash=? and s.user_id=? and s.expires_at>unixepoch() and u.is_activ
 			return err
 		}
 		if list {
-			rows, err := tx.Query("select " + holidayColumns + " from custom_holidays order by annual desc,date asc,id asc")
+			rows, err := tx.Query("select " + holidaySelect + " from custom_holidays order by annual desc,date asc,id asc")
 			if err != nil {
 				return err
 			}
@@ -155,7 +156,7 @@ where s.token_hash=? and s.user_id=? and s.expires_at>unixepoch() and u.is_activ
 			if err != nil || id.String() != parts[1] {
 				return invalid
 			}
-			h, err = scanHoliday(tx.QueryRow("select "+holidayColumns+" from custom_holidays where id=?", id.String()))
+			h, err = scanHoliday(tx.QueryRow("select "+holidaySelect+" from custom_holidays where id=?", id.String()))
 			if errors.Is(err, sql.ErrNoRows) {
 				return missing
 			}
@@ -175,10 +176,10 @@ where s.token_hash=? and s.user_id=? and s.expires_at>unixepoch() and u.is_activ
 		}
 		h.UpdatedBy, h.UpdatedAt = user.Id, time.Now().UnixMilli()
 		if create {
-			_, err = tx.Exec("insert into custom_holidays("+holidayColumns+") values(?,?,?,?,?,?,?,?,?)",
+			_, err = tx.Exec("insert into custom_holidays("+holidayColumns+") values(?,?,lt_enc(?),?,?,?,?,?,?)",
 				h.ID, h.Date, h.Name, h.Kind, h.Annual, h.CreatedBy, h.UpdatedBy, h.CreatedAt, h.UpdatedAt)
 		} else {
-			_, err = tx.Exec("update custom_holidays set date=?,name=?,kind=?,annual=?,updated_by=?,updated_at=? where id=?",
+			_, err = tx.Exec("update custom_holidays set date=?,name=lt_enc(?),kind=?,annual=?,updated_by=?,updated_at=? where id=?",
 				h.Date, h.Name, h.Kind, h.Annual, h.UpdatedBy, h.UpdatedAt, h.ID)
 		}
 		if err != nil {

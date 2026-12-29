@@ -33,7 +33,7 @@ func (a *app) fileAdmin(w http.ResponseWriter, r *http.Request, action, key stri
 	wikiChanged := false
 	switch action {
 	case "GET admin/files":
-		out, e = o.rows("select f.id,f.original_name_nfc name,f.size_bytes size,f.created_at,f.uploader_id,u.display_name uploader,coalesce(c.name,f.archived_origin_name) channel,coalesce(c.type,f.archived_origin_type) origin," + fileSource + " source" + fileTables + "join users u on u.id=f.uploader_id where f.delete_at=0 order by f.created_at desc,f.id")
+		out, e = o.rows("select f.id,lt_dec(f.original_name_nfc) name,f.size_bytes size,f.created_at,f.uploader_id,u.display_name uploader,lt_dec(coalesce(c.name,f.archived_origin_name)) channel,coalesce(c.type,f.archived_origin_type) origin," + fileSource + " source" + fileTables + "join users u on u.id=f.uploader_id where f.delete_at=0 order by f.created_at desc,f.id")
 	case "GET admin/storage":
 		var total, free, available uint64
 		path, err := filepath.Abs(a.dir)

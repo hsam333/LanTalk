@@ -6,7 +6,6 @@ import (
 	"image"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strconv"
 )
@@ -33,7 +32,7 @@ func (a *app) wikiOriginal(w http.ResponseWriter, r *http.Request, page, id, uid
 		reject(w, 403, forbidden.text)
 		return
 	}
-	f, err := os.Open(filepath.Join(a.dir, "files", id))
+	f, err := a.storage.openStoredFile(filepath.Join(a.dir, "files", id))
 	if err != nil {
 		reject(w, 404, missing.text)
 		return
@@ -44,12 +43,12 @@ func (a *app) wikiOriginal(w http.ResponseWriter, r *http.Request, page, id, uid
 		reject(w, 404, missing.text)
 		return
 	}
-	if st.Size() > ltImageLimit {
+	if f.Size() > ltImageLimit {
 		reject(w, 413, "원본 이미지 크기 한도 초과")
 		return
 	}
 	data, err := io.ReadAll(io.LimitReader(f, ltImageLimit+1))
-	if err != nil || int64(len(data)) != st.Size() && len(data) <= ltImageLimit {
+	if err != nil || int64(len(data)) != f.Size() && len(data) <= ltImageLimit {
 		reject(w, 404, missing.text)
 		return
 	}

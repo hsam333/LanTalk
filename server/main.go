@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.23.0.0"
+const appVersion = "0.24.0.0"
 
 func main() {
 	if e := run(); e != nil {
@@ -119,7 +119,7 @@ func run() error {
 	if err = a.initFiles(*dir); err != nil {
 		return fmt.Errorf("첨부 저장소 오류: %w", err)
 	}
-	backupErr := dailyBackup(db, *dir, time.Now())
+	backupErr := errors.Join(a.storage.migrateDailyBackups(*dir), dailyBackup(db, *dir, time.Now()))
 	ep, err := endpointsFor(*dir, cfg)
 	if err != nil {
 		return fmt.Errorf("인증서 읽기 실패: %w", err)
@@ -173,6 +173,9 @@ func run() error {
 	}
 	if a.preservedAttachments > 0 {
 		snapshot.Warnings = append(snapshot.Warnings, fmt.Sprintf("DB 기록이 없는 첨부 파일(원본·미리보기) %d개를 보존했습니다. 백업 복원 시 data 폴더 전체를 같은 시점으로 복원하세요.", a.preservedAttachments))
+	}
+	if recovery, _ := filepath.Glob(filepath.Join(*dir, "backups", "pre-migration-v*-to-v*.db")); len(recovery) > 0 {
+		snapshot.Warnings = append(snapshot.Warnings, "이관 전 복구용 백업은 이전 형식(평문)으로 보존됩니다. 백업 폴더 접근 권한을 제한하세요.")
 	}
 	if backupErr != nil {
 		snapshot.Warnings = append(snapshot.Warnings, fmt.Sprint("일일 DB 백업을 완료하지 못했습니다: ", backupErr))

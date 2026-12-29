@@ -115,6 +115,7 @@ func renderConsole(s consoleSnapshot, color bool) string {
 	heading("[서버 정보]")
 	line("첨부 한도: 파일당 %s · 메시지당 100개", humanBytes(s.MaxUpload))
 	line("DB 스키마: v%d", currentSchemaVersion)
+	line("저장소 암호화: 켜짐 (AES-256-GCM)")
 	line("최근 백업: %s", consoleText(s.Backup))
 	if len(s.Warnings) > 0 || s.Status != "" {
 		line("")

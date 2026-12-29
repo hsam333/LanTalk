@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -66,7 +67,7 @@ type wikiPage struct {
 	Search    string         `json:"-"`
 }
 
-const wikiSelect = `select w.id,coalesce(w.parent_id,''),w.title,w.tags_json,w.sort_order,w.version,
+const wikiSelect = `select w.id,coalesce(w.parent_id,''),lt_dec(w.title),lt_dec(w.tags_json),w.sort_order,w.version,
  w.is_locked,coalesce(w.locked_by,''),w.created_by,a.display_name,w.updated_by,e.display_name,
  w.created_at,w.updated_at,w.deleted_at,s.page_id is not null,w.icon,w.content_format,`
 const wikiFrom = ` from wiki_pages w join users a on a.id=w.created_by join users e on e.id=w.updated_by
@@ -102,9 +103,9 @@ func (o *operation) wikiList(r *http.Request) ([]wikiSummary, error) {
 	args := r.URL.Query()
 	q, tag := strings.ToLower(wikiText(args.Get("q"))), wikiText(args.Get("tag"))
 	// Avoid loading whole documents for ordinary tree refreshes.
-	body := "case when w.content_format=1 then substr(w.search_text,1,120) else substr(w.content,1,120) end"
+	body := "case when w.content_format=1 then substr(lt_dec(w.search_text),1,120) else substr(lt_dec(w.content),1,120) end"
 	if q != "" {
-		body = "case when w.content_format=1 then w.search_text else w.content end"
+		body = "case when w.content_format=1 then lt_dec(w.search_text) else lt_dec(w.content) end"
 	}
 	filter, order := "w.deleted_at=0", "w.sort_order,w.updated_at desc,w.id"
 	if args.Get("trashed") == "1" {
@@ -153,7 +154,7 @@ func (o *operation) wikiList(r *http.Request) ([]wikiSummary, error) {
 }
 
 func (o *operation) wikiItem(id string) (wikiPage, error) {
-	p, err := scanWiki(o.tx.QueryRow(wikiSelect+"w.content,w.search_text"+wikiFrom+"w.id=?", o.user.Id, id))
+	p, err := scanWiki(o.tx.QueryRow(wikiSelect+"lt_dec(w.content),lt_dec(w.search_text)"+wikiFrom+"w.id=?", o.user.Id, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, missing
 	}
@@ -170,7 +171,7 @@ func (o *operation) wikiItem(id string) (wikiPage, error) {
 func (p wikiPage) managedBy(u account) bool { return u.Id == p.Author || u.Role == "admin" }
 
 func (o *operation) wikiDetail(p wikiPage) (wikiPage, error) {
-	rows, err := o.tx.Query(`select id,case when delete_at=0 then original_name_nfc else '' end,size_bytes,preview_path!='',delete_at>0,coalesce(width,0),coalesce(height,0)
+	rows, err := o.tx.Query(`select id,case when delete_at=0 then lt_dec(original_name_nfc) else '' end,size_bytes,preview_path!='',delete_at>0,coalesce(width,0),coalesce(height,0)
  from file_infos where wiki_id=? order by created_at,id`, p.ID)
 	if err != nil {
 		return p, err
@@ -187,20 +188,54 @@ func (o *operation) wikiDetail(p wikiPage) (wikiPage, error) {
 	if err = rows.Err(); err != nil {
 		return p, err
 	}
-	p.Backlinks, err = o.rows(`select id,title,updated_at from (
- select id,title,updated_at from wiki_pages where deleted_at=0 and id!=? and content_format=0 and instr(content,?)>0
- union
- select w.id,w.title,w.updated_at from wiki_page_links l join wiki_pages w on w.id=l.page_id
- where w.deleted_at=0 and w.id!=? and w.content_format=1 and l.target_title=?
- ) order by updated_at desc,id limit 100`, p.ID, "[["+p.Title+"]]", p.ID, wikiText(p.Title))
-	if p.Backlinks == nil {
-		p.Backlinks = []M{}
-	}
+	p.Backlinks, err = o.wikiBacklinks(p)
 	return p, err
 }
 
+func (o *operation) wikiBacklinks(p wikiPage) ([]M, error) {
+	out, err := o.rows(`select w.id,lt_dec(w.title) as title,w.updated_at
+ from wiki_page_links l join wiki_pages w on w.id=l.page_id
+ where w.deleted_at=0 and w.id!=? and w.content_format=1 and l.target_title=lt_link(?)
+ order by w.updated_at desc,w.id limit 100`, p.ID, wikiText(p.Title))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := o.tx.Query(`select id,lt_dec(title),updated_at,lt_dec(content) from wiki_pages
+ where deleted_at=0 and id!=? and content_format=0 order by updated_at desc,id`, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	needle := "[[" + p.Title + "]]"
+	n := 0
+	for rows.Next() {
+		var id, title, body string
+		var updated int64
+		if err = rows.Scan(&id, &title, &updated, &body); err != nil {
+			return nil, err
+		}
+		if strings.Contains(body, needle) {
+			out = append(out, M{"id": id, "title": title, "updated_at": updated})
+			n++
+			if n == 100 {
+				break
+			}
+		}
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	slices.SortFunc(out, func(a, b M) int {
+		if c := cmp.Compare(b["updated_at"].(int64), a["updated_at"].(int64)); c != 0 {
+			return c
+		}
+		return strings.Compare(a["id"].(string), b["id"].(string))
+	})
+	return out[:min(100, len(out))], nil
+}
+
 func (o *operation) wikiHistory(id string) ([]M, error) {
-	rows, err := o.rows(`select r.id,r.version,r.title,r.content,r.content_format,r.tags_json,r.summary,r.editor_id,u.display_name editor_name,r.created_at
+	rows, err := o.rows(`select r.id,r.version,lt_dec(r.title) as title,lt_dec(r.content) as content,r.content_format,lt_dec(r.tags_json) as tags_json,lt_dec(r.summary) as summary,r.editor_id,u.display_name editor_name,r.created_at
  from wiki_revisions r join users u on u.id=r.editor_id where r.page_id=? order by version desc limit 100`, id)
 	for _, r := range rows {
 		r["tags"] = json.RawMessage(r["tags_json"].(string))
@@ -395,12 +430,12 @@ func (o *operation) saveWikiContent(p wikiPage, i wikiInput, deferFiles bool) er
 		}
 		i.Add = i.Files
 		_, err = o.tx.Exec(`insert into wiki_pages(id,parent_id,title,content,tags_json,created_by,updated_by,created_at,updated_at,sort_order,icon,content_format,search_text)
-  values(?,nullif(?,''),?,?,?,?,?,?,?,?,?,?,?)`, p.ID, p.Parent, p.Title, p.Content, string(tags), uid, uid, now, now, p.Sort, p.Icon, p.Format, p.Search)
+  values(?,nullif(?,''),lt_enc(?),lt_enc(?),lt_enc(?),?,?,?,?,?,?,?,lt_enc(?))`, p.ID, p.Parent, p.Title, p.Content, string(tags), uid, uid, now, now, p.Sort, p.Icon, p.Format, p.Search)
 	} else {
 		if len(i.Files) != 0 {
 			return invalid
 		}
-		_, err = o.tx.Exec(`update wiki_pages set parent_id=nullif(?,''),title=?,content=?,tags_json=?,version=?,updated_by=?,updated_at=?,icon=?,content_format=?,search_text=?,sort_order=? where id=?`,
+		_, err = o.tx.Exec(`update wiki_pages set parent_id=nullif(?,''),title=lt_enc(?),content=lt_enc(?),tags_json=lt_enc(?),version=?,updated_by=?,updated_at=?,icon=?,content_format=?,search_text=lt_enc(?),sort_order=? where id=?`,
 			p.Parent, p.Title, p.Content, string(tags), p.Version, uid, now, p.Icon, p.Format, p.Search, p.Sort, p.ID)
 	}
 	if err != nil {
@@ -418,7 +453,7 @@ func (o *operation) saveWikiContent(p wikiPage, i wikiInput, deferFiles bool) er
 		return err
 	}
 	_, err = o.tx.Exec(`insert into wiki_revisions(id,page_id,version,title,content,tags_json,summary,editor_id,created_at,content_format)
- values(?,?,?,?,?,?,?,?,?,?)`, uuid.NewString(), p.ID, p.Version, p.Title, p.Content, string(tags), summary, uid, now, p.Format)
+ values(?,?,?,lt_enc(?),lt_enc(?),lt_enc(?),lt_enc(?),?,?,?)`, uuid.NewString(), p.ID, p.Version, p.Title, p.Content, string(tags), summary, uid, now, p.Format)
 	return err
 }
 
@@ -428,7 +463,7 @@ func (o *operation) restoreWikiVersion(p wikiPage, raw string, allowMissing bool
 		return invalid
 	}
 	var tags string
-	err = o.tx.QueryRow("select title,content,tags_json,content_format from wiki_revisions where page_id=? and version=?", p.ID, v).Scan(&p.Title, &p.Content, &tags, &p.Format)
+	err = o.tx.QueryRow("select lt_dec(title),lt_dec(content),lt_dec(tags_json),content_format from wiki_revisions where page_id=? and version=?", p.ID, v).Scan(&p.Title, &p.Content, &tags, &p.Format)
 	if errors.Is(err, sql.ErrNoRows) {
 		return missing
 	}
