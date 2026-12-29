@@ -92,6 +92,7 @@
 }
 .fbSummary {
   gap: 8px;
+  flex-wrap: wrap;
 }
 .fbSummary small {
   flex: 1;
@@ -99,6 +100,8 @@
 }
 .fbActions {
   display: flex;
+  flex-wrap: wrap;
+  margin-left: auto;
   gap: 5px;
   flex: none;
 }

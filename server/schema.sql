@@ -242,3 +242,18 @@ CREATE TABLE wiki_page_links (
 );
 CREATE INDEX idx_wiki_page_links_target ON wiki_page_links(target_title, page_id);
 PRAGMA user_version=9;
+
+-- Migration v10
+CREATE TABLE custom_holidays (
+  id TEXT PRIMARY KEY,
+  date TEXT NOT NULL,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('holiday','observance')),
+  annual INTEGER NOT NULL DEFAULT 0 CHECK (annual IN (0,1)),
+  created_by TEXT NOT NULL REFERENCES users(id),
+  updated_by TEXT NOT NULL REFERENCES users(id),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX idx_custom_holidays_date ON custom_holidays(date, id);
+PRAGMA user_version=10;

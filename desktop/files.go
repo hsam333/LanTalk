@@ -38,6 +38,7 @@ func (s *stagedFile) remove() { s.file.Close(); os.Remove(s.file.Name()) }
 func (c *Client) clearChunks() {
 	c.cancelWikiOriginalLocked()
 	clear(c.selected)
+	c.clearDownloadsLocked()
 	for _, p := range c.jobs {
 		p.cancel()
 	}
@@ -332,20 +333,45 @@ func (c *Client) saveDownload(t transfer, id, path, key string, size int64) erro
 		return e
 	}
 	defer finish()
-	resp, e := c.transferRequest(t, "GET", "files/"+id, nil)
+	tmp, e := c.streamDownload(t, id, filepath.Dir(path), size)
 	if e != nil {
 		return e
 	}
-	defer resp.Body.Close()
-	f, e := os.CreateTemp(filepath.Dir(path), ".lm-save-*")
-	if e != nil {
-		return e
-	}
-	defer os.Remove(f.Name())
-	n, e := io.Copy(f, meter{io.LimitReader(resp.Body, maxFile+1), t.job})
-	ce := f.Close()
-	if e != nil || ce != nil || n > maxFile || n != size || t.job.ctx.Err() != nil || !c.current(t) {
+	defer os.Remove(tmp)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.http != t.client || c.csrf != t.csrf || t.job.ctx.Err() != nil {
 		return errors.New("저장 실패")
 	}
-	return os.Rename(f.Name(), path)
+	return os.Rename(tmp, path)
+}
+
+// Shared streaming path for single and prepared downloads. Only a complete,
+// size-verified file is handed to the caller for final rename.
+func (c *Client) streamDownload(t transfer, id, dir string, size int64) (string, error) {
+	if size < 0 || size > maxFile {
+		return "", errors.New("파일 크기 오류")
+	}
+	resp, e := c.transferRequest(t, "GET", "files/"+id, nil)
+	if e != nil {
+		return "", e
+	}
+	defer resp.Body.Close()
+	f, e := os.CreateTemp(dir, ".lm-save-*")
+	if e != nil {
+		return "", e
+	}
+	complete := false
+	defer func() {
+		if !complete {
+			_ = os.Remove(f.Name())
+		}
+	}()
+	n, e := io.Copy(f, meter{io.LimitReader(resp.Body, size+1), t.job})
+	ce := f.Close()
+	if e != nil || ce != nil || n != size || t.job.ctx.Err() != nil || !c.current(t) {
+		return "", errors.New("저장 실패")
+	}
+	complete = true
+	return f.Name(), nil
 }

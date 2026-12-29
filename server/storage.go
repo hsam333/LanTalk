@@ -32,7 +32,7 @@ var schema string
 //go:embed migrate_v3.sql
 var filesV3 string
 
-const currentSchemaVersion = 9
+const currentSchemaVersion = 10
 
 func lockData(dir string) (*os.File, error) {
 	dir, err := filepath.Abs(dir)
@@ -173,11 +173,21 @@ PRAGMA user_version=4;`); err != nil {
 		fallthrough
 	case 8:
 		_, migration, found := strings.Cut(schema, "-- Migration v9")
+		migration, _, _ = strings.Cut(migration, "-- Migration v10")
 		if !found {
 			return nil, errors.New("위키 편집기 DB 전환문 누락")
 		}
 		if _, err = tx.Exec(migration); err != nil {
 			return nil, fmt.Errorf("위키 편집기 DB 전환 실패: %w", err)
+		}
+		fallthrough
+	case 9:
+		_, migration, found := strings.Cut(schema, "-- Migration v10")
+		if !found {
+			return nil, errors.New("공휴일 DB 전환문 누락")
+		}
+		if _, err = tx.Exec(migration); err != nil {
+			return nil, fmt.Errorf("공휴일 DB 전환 실패: %w", err)
 		}
 	case currentSchemaVersion:
 	default:

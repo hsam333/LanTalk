@@ -11,7 +11,7 @@ try {
  foreach ($name in $exes) {
   $common[$name]=(Resolve-Path "build/bin/amd64/$name").Path
  }
- $common['README.md']=(Resolve-Path docs/PHASE21.md).Path
+ $common['README.md']=(Resolve-Path docs/GUIDE.md).Path
  $common['LanTalk-Firewall.cmd']=(Resolve-Path LanTalk-Firewall.cmd).Path
  $versions=@($common[$exes[0]],$common[$exes[1]] | ForEach-Object { (Get-Item -LiteralPath $_).VersionInfo.ProductVersion } | Select-Object -Unique)
  if ($versions.Count -ne 1 -or $versions[0] -notmatch '^\d+(\.\d+){3}$') { throw ('Unexpected product version: '+($versions -join ', ')) }

@@ -22,7 +22,8 @@ import { Attachments, useAttachments } from "./extras";
 import { Modal, Segments, Toast, useConfirm } from "./ui";
 import { alertSound, ThemeToggle } from "./settings";
 import { Combo } from "./combo";
-import { dayNames } from "./holidays";
+import { dayNames, type CustomHoliday, type DayName } from "./holidays";
+import { HolidayAdmin } from "./holidayAdmin";
 import { OfflineBar, SyncState, useSync } from "./popup";
 import "./workspace.css";
 import "./phase4.css";
@@ -368,19 +369,17 @@ function MonthJump({
     </div>
   );
 }
-function Names({ at }: { at: number }) {
-  const names = dayNames(date(at));
+function Names({ names }: { names: DayName[] }) {
   return names.length ? (
     <span className="calNames">
-      {names.map((n) => (
-        <em key={n.name} data-off={n.off || undefined} title={n.name}>
+      {names.map((n, i) => (
+        <em key={i + n.name} data-off={n.off || undefined} title={n.name}>
           {n.name}
         </em>
       ))}
     </span>
   ) : null;
 }
-const holiday = (at: number) => dayNames(date(at)).some((n) => n.off);
 const tall = matchMedia("(min-height: 640px)");
 const useTall = () =>
   useSyncExternalStore(
@@ -456,6 +455,23 @@ function Planner({
     const timer = setTimeout(() => aim(undefined), 6000);
     return () => clearTimeout(timer);
   }, [target]);
+  // Everyone reads the administrator's dates; a schedule_change reloads them.
+  const [custom, setCustom] = useState<CustomHoliday[]>([]),
+    [holidayRev, holidayChanged] = useState(0),
+    [managing, manage] = useState(false);
+  useEffect(() => {
+    let stale = false;
+    request("holidays")
+      .then((list: CustomHoliday[]) => {
+        if (!stale) setCustom(list);
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [revision, holidayRev, offline]);
+  const names = (at: number) => dayNames(date(at), custom);
+  const holiday = (at: number) => names(at).some((n) => n.off);
   const confirm = useConfirm();
   const roomy = useTall();
   const month = monthStart(selected),
@@ -696,6 +712,7 @@ function Planner({
           value={view}
           onChange={setView}
         />
+        {admin && <button onClick={() => manage(true)}>공휴일 관리</button>}
         <button className="solid" onClick={() => edit({})}>
           <Plus />
           일정 추가
@@ -745,7 +762,7 @@ function Planner({
               <div key={occurrence(s)}>
                 <b data-off={holiday(s.start_at) || undefined}>
                   {short(s.start_at)} ({days[weekday(s.start_at)]})
-                  <Names at={s.start_at} />
+                  <Names names={names(s.start_at)} />
                 </b>
                 {card(s)}
               </div>
@@ -785,7 +802,7 @@ function Planner({
                       <b data-off={holiday(d) || undefined}>
                         {local(d).getUTCDate()}
                       </b>
-                      <Names at={d} />
+                      <Names names={names(d)} />
                     </span>
                     {events.slice(0, limit).map((s) => (
                       <span
@@ -818,7 +835,7 @@ function Planner({
           <div className="calDetail" key={selected}>
             <div className="calDay" data-off={holiday(selected) || undefined}>
               {short(selected)} ({days[weekday(selected)]})
-              <Names at={selected} />
+              <Names names={names(selected)} />
               <small>{active.length}건</small>
             </div>
             {active.length ? (
@@ -849,6 +866,14 @@ function Planner({
             }}
           />
         )}
+      {managing && admin && (
+        <HolidayAdmin
+          items={custom}
+          selected={date(selected)}
+          changed={() => holidayChanged((n) => n + 1)}
+          close={() => manage(false)}
+        />
+      )}
       {confirm.dialog}
       {note && <Toast text={note} />}
     </div>
@@ -975,182 +1000,201 @@ function ScheduleEditor({
   }
   return (
     <Modal className="panel scheduleEditor" label={label} close={close}>
-      <div className="calHead">
-        <strong>{label}</strong>
-        <button data-dismiss aria-label="편집 닫기">
-          <X />
-        </button>
-      </div>
-      {item?.repeat_rule && (
-        <small>반복 일정 전체에 적용됩니다. 첫 회차 기준으로 표시합니다.</small>
-      )}
-      <Combo
-        label="캘린더"
-        items={sources}
-        value={cid}
-        onChange={choose}
-        empty="찾는 캘린더가 없습니다."
-        disabled={updating || locked || upload.files.length > 0}
-      />
-      {upload.files.length > 0 && (
-        <small>첨부를 모두 제거하면 캘린더를 변경할 수 있습니다.</small>
-      )}
-      {copy ? (
-        <strong>{title}</strong>
-      ) : (
-        <label>
-          제목
-          <input
-            data-focus
-            name="title"
-            maxLength={200}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="일정 제목"
-          />
-        </label>
-      )}
-      <label className="remember">
-        <input
-          type="checkbox"
-          disabled={copy}
-          checked={allDay}
-          onChange={(e) => all(e.target.checked)}
+      <div
+        className="calPasteZone"
+        onPaste={(e) => {
+          if (copy || !e.clipboardData.files.length) return;
+          e.preventDefault();
+          void upload.add(Array.from(e.clipboardData.files));
+        }}
+      >
+        <div className="calHead">
+          <strong>{label}</strong>
+          <button data-dismiss aria-label="편집 닫기">
+            <X />
+          </button>
+        </div>
+        {item?.repeat_rule && (
+          <small>
+            반복 일정 전체에 적용됩니다. 첫 회차 기준으로 표시합니다.
+          </small>
+        )}
+        <Combo
+          label="캘린더"
+          items={sources}
+          value={cid}
+          onChange={choose}
+          empty="찾는 캘린더가 없습니다."
+          disabled={updating || locked || upload.files.length > 0}
         />
-        종일
-      </label>
-      <div className="calTimes">
-        <label>
-          시작
-          <input
-            type={allDay ? "date" : "datetime-local"}
-            name="start_at"
-            value={allDay ? begin.slice(0, 10) : begin}
-            onChange={(e) => {
-              const v = e.target.value + (allDay ? "T00:00" : "");
-              if (
-                Number.isFinite(parse(v)) &&
-                Number.isFinite(parse(begin)) &&
-                Number.isFinite(parse(finish))
-              )
-                setFinish(
-                  iso(parse(v) + parse(finish) - parse(begin)).slice(0, 16),
-                );
-              setBegin(v);
-            }}
-          />
-        </label>
-        <label>
-          종료
-          <input
-            type={allDay ? "date" : "datetime-local"}
-            name="end_at"
-            value={allDay ? finish.slice(0, 10) : finish}
-            onChange={(e) =>
-              setFinish(e.target.value + (allDay ? "T00:00" : ""))
-            }
-          />
-        </label>
-      </div>
-      {!copy ? (
-        <>
+        {upload.files.length > 0 && (
+          <small>첨부를 모두 제거하면 캘린더를 변경할 수 있습니다.</small>
+        )}
+        {copy ? (
+          <strong>{title}</strong>
+        ) : (
           <label>
-            메모
-            <textarea
-              rows={3}
-              maxLength={3000}
-              value={memo}
-              onChange={(e) => setMemo(e.target.value)}
-              placeholder="장소 또는 준비할 내용을 입력하세요."
+            제목
+            <input
+              data-focus
+              name="title"
+              maxLength={200}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="일정 제목"
             />
           </label>
-          <Segments
-            label="반복"
-            choices={rules}
-            value={rule}
-            onChange={repeat}
+        )}
+        <label className="remember">
+          <input
+            type="checkbox"
+            disabled={copy}
+            checked={allDay}
+            onChange={(e) => all(e.target.checked)}
           />
-          {rule && (
+          종일
+        </label>
+        <div className="calTimes">
+          <label>
+            시작
+            <input
+              type={allDay ? "date" : "datetime-local"}
+              name="start_at"
+              value={allDay ? begin.slice(0, 10) : begin}
+              onChange={(e) => {
+                const v = e.target.value + (allDay ? "T00:00" : "");
+                if (
+                  Number.isFinite(parse(v)) &&
+                  Number.isFinite(parse(begin)) &&
+                  Number.isFinite(parse(finish))
+                )
+                  setFinish(
+                    iso(parse(v) + parse(finish) - parse(begin)).slice(0, 16),
+                  );
+                setBegin(v);
+              }}
+            />
+          </label>
+          <label>
+            종료
+            <input
+              type={allDay ? "date" : "datetime-local"}
+              name="end_at"
+              value={allDay ? finish.slice(0, 10) : finish}
+              onChange={(e) =>
+                setFinish(e.target.value + (allDay ? "T00:00" : ""))
+              }
+            />
+          </label>
+        </div>
+        {!copy ? (
+          <>
             <label>
-              반복 종료일 (선택)
-              <input
-                type="date"
-                value={until}
-                onChange={(e) => limit(e.target.value)}
+              메모
+              <textarea
+                rows={3}
+                maxLength={3000}
+                value={memo}
+                onChange={(e) => setMemo(e.target.value)}
+                placeholder="장소 또는 준비할 내용을 입력하세요."
               />
             </label>
-          )}
-          <Segments
-            label="알림"
-            choices={{ 0: "없음", 10: "10분 전", 30: "30분 전", 60: "60분 전" }}
-            value={reminder}
-            onChange={remind}
-          />
-          <div
-            ref={upload.box}
-            className={"calUploads" + (upload.drag ? " dropping" : "")}
+            <Segments
+              label="반복"
+              choices={rules}
+              value={rule}
+              onChange={repeat}
+            />
+            {rule && (
+              <label>
+                반복 종료일 (선택)
+                <input
+                  type="date"
+                  value={until}
+                  onChange={(e) => limit(e.target.value)}
+                />
+              </label>
+            )}
+            <Segments
+              label="알림"
+              choices={{
+                0: "없음",
+                10: "10분 전",
+                30: "30분 전",
+                60: "60분 전",
+              }}
+              value={reminder}
+              onChange={remind}
+            />
+            <div
+              ref={upload.box}
+              className={"calUploads" + (upload.drag ? " dropping" : "")}
+            >
+              <div>
+                {upload.picker} 첨부파일{" "}
+                <small>이미지는 Ctrl+V로 붙여넣기</small>
+              </div>
+              {item?.files
+                .filter((f) => !f.deleted)
+                .map((f) => (
+                  <label className="remember" key={f.id}>
+                    <input
+                      type="checkbox"
+                      checked={removed.includes(f.id)}
+                      onChange={(e) =>
+                        remove(
+                          e.target.checked
+                            ? [...removed, f.id]
+                            : removed.filter((v) => v !== f.id),
+                        )
+                      }
+                    />
+                    {f.name} 삭제
+                  </label>
+                ))}
+              {upload.chips}
+            </div>
+            {cid && !updating && (
+              <label className="remember">
+                <input
+                  type="checkbox"
+                  checked={share}
+                  onChange={(e) => announce(e.target.checked)}
+                />
+                채널 채팅창에 일정 안내 공유
+              </label>
+            )}
+          </>
+        ) : (
+          <>
+            <p>메모 · 반복 · 알림 설정도 함께 복사됩니다.</p>
+            {hasFiles && (
+              <label className="remember">
+                <input
+                  type="checkbox"
+                  checked={withFiles}
+                  onChange={(e) => include(e.target.checked)}
+                />
+                첨부파일도 복사
+              </label>
+            )}
+          </>
+        )}
+        {error && (
+          <p role="alert" className="warning">
+            {error}
+          </p>
+        )}
+        <div className="calSubmit">
+          <button data-dismiss>{saving ? "닫기" : "취소"}</button>
+          <button
+            className="solid"
+            disabled={locked}
+            onClick={() => void submit()}
           >
-            <div>{upload.picker} 첨부파일</div>
-            {item?.files
-              .filter((f) => !f.deleted)
-              .map((f) => (
-                <label className="remember" key={f.id}>
-                  <input
-                    type="checkbox"
-                    checked={removed.includes(f.id)}
-                    onChange={(e) =>
-                      remove(
-                        e.target.checked
-                          ? [...removed, f.id]
-                          : removed.filter((v) => v !== f.id),
-                      )
-                    }
-                  />
-                  {f.name} 삭제
-                </label>
-              ))}
-            {upload.chips}
-          </div>
-          {cid && !updating && (
-            <label className="remember">
-              <input
-                type="checkbox"
-                checked={share}
-                onChange={(e) => announce(e.target.checked)}
-              />
-              채널 채팅창에 일정 안내 공유
-            </label>
-          )}
-        </>
-      ) : (
-        <>
-          <p>메모 · 반복 · 알림 설정도 함께 복사됩니다.</p>
-          {hasFiles && (
-            <label className="remember">
-              <input
-                type="checkbox"
-                checked={withFiles}
-                onChange={(e) => include(e.target.checked)}
-              />
-              첨부파일도 복사
-            </label>
-          )}
-        </>
-      )}
-      {error && (
-        <p role="alert" className="warning">
-          {error}
-        </p>
-      )}
-      <div className="calSubmit">
-        <button data-dismiss>{saving ? "닫기" : "취소"}</button>
-        <button
-          className="solid"
-          disabled={locked}
-          onClick={() => void submit()}
-        >
-          {saving ? "처리 중…" : copy ? "복사하기" : "저장"}
-        </button>
+            {saving ? "처리 중…" : copy ? "복사하기" : "저장"}
+          </button>
+        </div>
       </div>
     </Modal>
   );

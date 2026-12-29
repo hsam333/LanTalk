@@ -12,6 +12,9 @@ import React, {
 import { Editor } from "@tiptap/core";
 import { TextSelection, NodeSelection } from "@tiptap/pm/state";
 import { CellSelection, TableMap } from "@tiptap/pm/tables";
+import { closeHistory } from "@tiptap/pm/history";
+import { findPlugin, richFinder } from "./wikiFindRich";
+import type { Finder } from "./wikiFind";
 import {
   AlignCenter,
   AlignLeft,
@@ -51,6 +54,7 @@ import {
   Globe,
   ListCollapse,
   FileText,
+  Search,
 } from "lucide-react";
 import {
   fileHref,
@@ -85,13 +89,20 @@ const names: Record<string, string> = {
   err: "경고",
 };
 
+export type Heading = { text: string; level: number };
 export type RichHandle = {
+  finder: () => Finder | undefined;
+  goHeading: (index: number) => void;
   flush: () => Saved;
   insertFiles: (files: FileMeta[]) => void;
   block: () => number;
   focus: () => void;
 };
 type Props = {
+  // Headings as they are typed, for the outline beside the editor.
+  outline?: (list: Heading[]) => void;
+  find?: (replacing: boolean) => void;
+  finding?: boolean;
   content: string;
   format: Format;
   files: FileMeta[];
@@ -417,6 +428,16 @@ function shade(editor: Editor, key: "bg" | "valign", value: string | null) {
   );
 }
 
+function headingsOf(editor: Editor) {
+  const out: (Heading & { pos: number })[] = [];
+  editor.state.doc.descendants((node, pos) => {
+    if (node.type.name === "heading" && node.attrs.level <= 4)
+      out.push({ text: node.textContent, level: node.attrs.level, pos });
+    return !node.isTextblock;
+  });
+  return out;
+}
+
 const imageAt = (editor: Editor) => {
   const sel = editor.state.selection;
   return sel instanceof NodeSelection && sel.node.type.name === "wikiImage"
@@ -622,6 +643,14 @@ const Rich = React.forwardRef<RichHandle, Props>(function Rich(props, ref) {
         at: old?.query === found[1] ? old.at : 0,
       }));
     };
+    let outlined = "";
+    function report(of: Editor) {
+      const list = headingsOf(of).map(({ text, level }) => ({ text, level }));
+      const next = JSON.stringify(list);
+      if (next === outlined) return;
+      outlined = next;
+      live.current.outline?.(list);
+    }
     const e = new Editor({
       element: host.current!,
       extensions: extensions.map((x) => (x.name === "wikiImage" ? Image : x)),
@@ -751,9 +780,14 @@ const Rich = React.forwardRef<RichHandle, Props>(function Rich(props, ref) {
         look(editor);
       },
       onSelectionUpdate: ({ editor }) => look(editor),
-      onTransaction: () => redraw((n) => n + 1),
+      onTransaction: ({ editor, transaction }) => {
+        if (transaction.docChanged) report(editor);
+        redraw((n) => n + 1);
+      },
       onBlur: () => setSuggest(undefined),
     });
+    e.registerPlugin(findPlugin());
+    report(e);
     setEditor(e);
     if (live.current.block) goToBlock(e, live.current.block);
     return () => {
@@ -774,69 +808,199 @@ const Rich = React.forwardRef<RichHandle, Props>(function Rich(props, ref) {
       insertFiles: (files) => inserter.current(files),
       block: () => (editor ? topIndex(editor) : 0),
       focus: () => editor?.commands.focus(),
+      finder: () => (editor ? richFinder(editor) : undefined),
+      goHeading: (index) => {
+        const at = editor && headingsOf(editor)[index];
+        if (!editor || !at) return;
+        editor
+          .chain()
+          .setTextSelection(at.pos + 1)
+          .focus(undefined, { scrollIntoView: false })
+          .run();
+        (editor.view.nodeDOM(at.pos) as HTMLElement | null)?.scrollIntoView({
+          block: "start",
+        });
+      },
     }),
     [editor],
   );
 
   // Row height: drag the bottom edge of a row. It is a minimum, never a clip.
+  // With several rows or columns selected, dragging one of their borders gives
+  // all of them that size in one step.
   useEffect(() => {
     if (!editor) return;
     const root = editor.view.dom as HTMLElement;
+    const cellAt = (e: MouseEvent) => {
+      const cell = (e.target as HTMLElement).closest?.(
+        "td, th",
+      ) as HTMLElement | null;
+      return cell && root.contains(cell) ? cell : undefined;
+    };
     const rowAt = (e: MouseEvent) => {
-      const cell = (e.target as HTMLElement).closest?.("td, th");
-      if (!cell || !root.contains(cell)) return;
+      const cell = cellAt(e);
+      if (!cell) return;
       const box = cell.getBoundingClientRect();
       if (box.bottom - e.clientY > 5 || box.right - e.clientX < 8) return;
       return cell.parentElement as HTMLTableRowElement;
     };
+    // A column border of a multi-column selection, under the pointer.
+    const columnAt = (e: MouseEvent) => {
+      const cell = cellAt(e);
+      const t = cell && tableAt(editor);
+      if (!cell || !t || !t.many || t.right - t.left < 2) return;
+      const pos = editor.view.posAtDOM(cell, 0) - 1;
+      if (pos <= t.pos || pos >= t.pos + t.node.nodeSize) return;
+      const box = cell.getBoundingClientRect();
+      const at = t.map.findCell(pos - t.pos - 1);
+      const column =
+        box.right - e.clientX <= 5
+          ? at.right - 1
+          : e.clientX - box.left <= 5
+            ? at.left - 1
+            : -1;
+      if (column < t.left || column >= t.right) return;
+      return { t, column, cell };
+    };
     const move = (e: MouseEvent) => {
       if (!e.buttons) root.classList.toggle("rtRowResize", !!rowAt(e));
     };
+    // The editor redraws what is styled from outside, so a drag is shown as a
+    // line and the size is set on release.
+    function guide(
+      kind: string,
+      style: Partial<CSSStyleDeclaration>,
+      drag: (m: MouseEvent, line: HTMLElement) => void,
+      done: () => void,
+    ) {
+      const line = document.createElement("div");
+      line.className = kind;
+      Object.assign(line.style, style);
+      (root.closest("dialog") || document.body).appendChild(line);
+      const moved = (m: MouseEvent) => drag(m, line);
+      const up = () => {
+        removeEventListener("mousemove", moved);
+        removeEventListener("mouseup", up);
+        line.remove();
+        done();
+      };
+      addEventListener("mousemove", moved);
+      addEventListener("mouseup", up);
+    }
+    function dragColumn(
+      e: MouseEvent,
+      hit: NonNullable<ReturnType<typeof columnAt>>,
+    ) {
+      const { t, column, cell } = hit;
+      const widths = columnWidths(editor!, t);
+      const from = e.clientX,
+        start = widths[column];
+      let width = start;
+      const box = cell.closest("table")!.getBoundingClientRect();
+      const edge = e.clientX;
+      guide(
+        "rtColGuide",
+        {
+          left: edge + "px",
+          top: box.top + "px",
+          height: box.height + "px",
+        },
+        (m, line) => {
+          width = Math.max(40, Math.min(2000, start + m.clientX - from));
+          line.style.left = edge + width - start + "px";
+        },
+        () => {
+          if (width === start) return;
+          for (let c = t.left; c < t.right; c++) widths[c] = Math.round(width);
+          editor!.view.dispatch(closeHistory(editor!.state.tr));
+          setWidths(editor!, t, widths);
+        },
+      );
+    }
     const down = (e: MouseEvent) => {
-      const row = e.button === 0 ? rowAt(e) : undefined;
+      if (e.button !== 0) return;
+      const column = columnAt(e);
+      if (column) {
+        e.preventDefault();
+        e.stopPropagation();
+        return dragColumn(e, column);
+      }
+      const row = rowAt(e);
       if (!row) return;
       e.preventDefault();
       e.stopPropagation();
       // Read before the drag: a redraw would leave this element detached.
       const pos = editor.view.posAtDOM(row, 0) - 1;
+      const $row = editor.state.doc.resolve(pos);
+      const t = tableAt(editor);
+      const index = $row.index();
+      const together =
+        t?.many &&
+        t.pos === $row.before() &&
+        t.bottom - t.top > 1 &&
+        index >= t.top &&
+        index < t.bottom;
+      const targets = together
+        ? range(t.top, t.bottom).map((r) => rowPositions(t)[r])
+        : [pos];
       const from = e.clientY,
         start = row.offsetHeight;
       let height = start;
-      // The editor redraws a row that is styled from outside, so the drag is
-      // shown as a line and the height is set on release.
-      const guide = document.createElement("div"),
-        box = row.getBoundingClientRect();
-      guide.className = "rtRowGuide";
-      guide.style.left = box.left + "px";
-      guide.style.width = box.width + "px";
-      guide.style.top = e.clientY + "px";
-      (root.closest("dialog") || document.body).appendChild(guide);
-      const drag = (m: MouseEvent) => {
-        height = Math.max(24, Math.min(2000, start + m.clientY - from));
-        guide.style.top = box.top + height + "px";
-      };
-      const up = () => {
-        removeEventListener("mousemove", drag);
-        removeEventListener("mouseup", up);
-        guide.remove();
-        if (height === start) return;
-        const node = editor.state.doc.nodeAt(pos);
-        if (node?.type.name === "tableRow")
-          editor.view.dispatch(
-            editor.state.tr.setNodeMarkup(pos, undefined, {
-              ...node.attrs,
-              height: Math.round(height),
-            }),
-          );
-      };
-      addEventListener("mousemove", drag);
-      addEventListener("mouseup", up);
+      const box = row.getBoundingClientRect();
+      guide(
+        "rtRowGuide",
+        {
+          left: box.left + "px",
+          width: box.width + "px",
+          top: e.clientY + "px",
+        },
+        (m, line) => {
+          height = Math.max(24, Math.min(2000, start + m.clientY - from));
+          line.style.top = box.top + height + "px";
+        },
+        () => {
+          if (height === start) return;
+          const tr = closeHistory(editor.state.tr);
+          for (const at of targets) {
+            const node = tr.doc.nodeAt(at);
+            if (node?.type.name === "tableRow")
+              tr.setNodeMarkup(at, undefined, {
+                ...node.attrs,
+                height: Math.round(height),
+              });
+          }
+          editor.view.dispatch(tr);
+        },
+      );
     };
     root.addEventListener("mousemove", move);
     root.addEventListener("mousedown", down, true);
     return () => {
       root.removeEventListener("mousemove", move);
       root.removeEventListener("mousedown", down, true);
+    };
+  }, [editor]);
+
+  // The selection toolbar waits for the mouse to be let go, and follows
+  // scrolling and resizing.
+  const [pressed, press] = useState(false);
+  useEffect(() => {
+    if (!editor) return;
+    const root = editor.view.dom as HTMLElement;
+    const down = (e: MouseEvent) => e.button === 0 && press(true);
+    const up = () => press(false);
+    const follow = () => {
+      if (!editor.state.selection.empty) redraw((n) => n + 1);
+    };
+    root.addEventListener("mousedown", down, true);
+    addEventListener("mouseup", up, true);
+    addEventListener("scroll", follow, true);
+    addEventListener("resize", follow);
+    return () => {
+      root.removeEventListener("mousedown", down, true);
+      removeEventListener("mouseup", up, true);
+      removeEventListener("scroll", follow, true);
+      removeEventListener("resize", follow);
     };
   }, [editor]);
 
@@ -1567,6 +1731,58 @@ const Rich = React.forwardRef<RichHandle, Props>(function Rich(props, ref) {
     );
   }
 
+  function bubble() {
+    if (!editor || !act || pressed || menu || prompt || suggest) return null;
+    const e = editor;
+    const { selection } = e.state;
+    if (
+      props.finding ||
+      !(selection instanceof TextSelection) ||
+      selection.empty ||
+      e.view.composing ||
+      !e.isFocused ||
+      e.isActive("codeBlock")
+    )
+      return null;
+    const chain = () => e.chain().focus();
+    const picked = e.state.doc.textBetween(selection.from, selection.to, "\n");
+    const items: Item[] = [
+      { ...act.mark("선택 굵게", "bold", <Bold />) },
+      act.mark("선택 기울임", "italic", <Italic />),
+      act.mark("선택 밑줄", "underline", <Underline />),
+      act.mark("선택 취소선", "strike", <Strikethrough />),
+      act.mark("선택 코드", "code", <Code />),
+    ];
+    const extra: Item[] = [
+      { label: "선택에 URL 링크", icon: <Globe />, run: () => url(e) },
+      {
+        label: "선택을 [[위키 링크]]로",
+        icon: <Link2 />,
+        run: () => {
+          const title = picked.trim();
+          if (!title || /[[\]\n]/.test(title))
+            return live.current.notice(
+              "한 줄의 문서 제목만 [[링크]]로 바꿀 수 있습니다.",
+            );
+          chain().insertContent({ type: "wikiLink", attrs: { title } }).run();
+        },
+      },
+      {
+        label: "선택 서식 지우기",
+        icon: <RemoveFormatting />,
+        run: () => chain().unsetAllMarks().run(),
+      },
+    ];
+    return (
+      <Bubble editor={e}>
+        {items.map((i) => button(i))}
+        {drop("선택 글자 색", <Baseline />, act.textColors())}
+        {drop("선택 하이라이트", <Highlighter />, act.highlights())}
+        {extra.map((i) => button(i))}
+      </Bubble>
+    );
+  }
+
   const images = known().filter((f) => f.preview && !f.deleted);
   return (
     <div
@@ -1593,6 +1809,18 @@ const Rich = React.forwardRef<RichHandle, Props>(function Rich(props, ref) {
     >
       <div className="wikiTools rtBar" role="toolbar" ref={bar}>
         {toolbar()}
+        {props.find && (
+          <button
+            type="button"
+            className="rtHelp"
+            title="찾기 · 바꾸기 (Ctrl+F / Ctrl+H)"
+            aria-label="찾기 · 바꾸기"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => props.find!(true)}
+          >
+            <Search />
+          </button>
+        )}
         <button
           type="button"
           className="rtHelp"
@@ -1644,6 +1872,7 @@ const Rich = React.forwardRef<RichHandle, Props>(function Rich(props, ref) {
         </form>
       )}
       <div className="rtScroll wikiScroll" ref={host} />
+      {bubble()}
       {suggest && list.length > 0 && (
         <SuggestList x={suggest.x} y={suggest.y} at={suggest.at} items={list} />
       )}
@@ -1708,6 +1937,59 @@ function SuggestList({
           <span>{item.label}</span>
         </button>
       ))}
+    </div>
+  );
+}
+
+// Above the selection, or below it near the top of the editor; never off the
+// window.
+function Bubble({
+  editor,
+  children,
+}: {
+  editor: Editor;
+  children: React.ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current!;
+    const view = editor.view;
+    const { from, to } = view.state.selection;
+    const a = view.coordsAtPos(from),
+      b = view.coordsAtPos(to);
+    const room = view.dom.closest(".rtScroll")!.getBoundingClientRect();
+    el.style.left = el.style.top = "0px";
+    el.style.visibility = "";
+    const base = el.getBoundingClientRect();
+    if (b.bottom < room.top || a.top > room.bottom) {
+      el.style.visibility = "hidden";
+      return;
+    }
+    const above = a.top - base.height - 6;
+    const top = Math.max(
+      4,
+      Math.min(
+        above >= room.top ? above : b.bottom + 6,
+        innerHeight - base.height - 4,
+      ),
+    );
+    const middle = a.top === b.top ? (a.left + b.right) / 2 : a.left;
+    const left = Math.max(
+      4,
+      Math.min(middle - base.width / 2, innerWidth - base.width - 4),
+    );
+    el.style.left = left - base.left + "px";
+    el.style.top = top - base.top + "px";
+  });
+  return (
+    <div
+      className="rtBubble"
+      role="toolbar"
+      aria-label="선택 서식"
+      ref={box}
+      onMouseDown={(e) => e.preventDefault()}
+    >
+      {children}
     </div>
   );
 }

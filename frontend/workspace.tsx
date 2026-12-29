@@ -40,6 +40,7 @@ import {
   type History,
 } from "./transport";
 import { FileBrowserModal } from "./fileBrowser";
+import { DownloadPanel, resetDownloads } from "./downloads";
 import "./workspace.css";
 import { flushSync } from "react-dom";
 import {
@@ -309,6 +310,7 @@ export function Workspace({
   const previous = useRef<Channel[] | null>(null);
   const [display, rename] = useState(user.DisplayName),
     [online, status] = useState(usersOnline);
+  useEffect(() => resetDownloads, []);
   useEffect(() => {
     function sync() {
       status(usersOnline());
@@ -1614,6 +1616,8 @@ export function Workspace({
             }}
           />
         )}
+        {/* Inside the explorer's dialog while it is open, here otherwise. */}
+        {!filesOpen && <DownloadPanel />}
         {actionsPanel.ui}
         {dialog}
         {note.text && <Toast key={note.key} text={note.text} />}

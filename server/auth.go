@@ -180,6 +180,7 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	}
 	var i input
 	var scheduleBody scheduleInput
+	var holidayBody holidayInput
 	parts0 := strings.Split(path, "/")
 	var wikiBody any
 	if parts0[0] == "wiki" {
@@ -201,6 +202,8 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 		mute := r.Method == "PATCH" && len(parts0) == 3 && parts0[0] == "channels" && parts0[2] == "mute"
 		if parts0[0] == "schedules" {
 			target = &scheduleBody
+		} else if parts0[0] == "holidays" {
+			target = &holidayBody
 		} else if parts0[0] == "wiki" {
 			target, limit = wikiBody, 262144
 		} else if mute {
@@ -348,6 +351,10 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 		} else {
 			a.schedules(w, r, parts0, user, key, scheduleBody)
 		}
+		return
+	}
+	if parts0[0] == "holidays" {
+		a.holidays(w, r, parts0, user, key, holidayBody)
 		return
 	}
 	if upload {

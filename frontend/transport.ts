@@ -50,6 +50,16 @@ type Native = {
     key: string,
     size: number,
   ) => Promise<void>;
+  PickDownloadDir: () => Promise<{ Key: string; Name: string }>;
+  PrepareBatchDownloads: (
+    dirKey: string,
+    items: { FileID: string; Name: string; Size: number }[],
+  ) => Promise<
+    { Key: string; FileID: string; SavedName: string; Size: number }[]
+  >;
+  RunPreparedDownload: (key: string) => Promise<void>;
+  CancelPreparedDownload: (key: string) => Promise<void>;
+  OpenDownloadDir: (dirKey: string) => Promise<void>;
   Chat: (method: string, path: string, body: string) => Promise<string>;
   Generation: () => Promise<number>;
   Watch: () => Promise<void>;

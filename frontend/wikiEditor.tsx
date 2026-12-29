@@ -18,9 +18,11 @@ import {
   ListChecks,
   Table,
   X,
+  Search,
 } from "lucide-react";
 import { desktop, Failure, request } from "./transport";
 import { useAttachments } from "./extras";
+import { FindBar, occurrences, textareaBox, type Finder } from "./wikiFind";
 import { useFrame } from "./motion";
 import { CopyButton } from "./phase4";
 import { Modal, Segments, useConfirm } from "./ui";
@@ -212,6 +214,24 @@ export function WikiEditor({
     [conflict, collide] = useState<{ version: number; by: string }>();
   const area = useRef<HTMLTextAreaElement>(null);
   const frame = useFrame();
+  const [finding, seek] = useState<{
+    replacing: boolean;
+    seed: string;
+    request: number;
+  }>();
+  const [hit, spot] = useState<{
+    from: number;
+    to: number;
+    box: { top: number; left: number; width: number; height: number };
+  }>();
+  const [richOutline, setOutline] = useState<{ text: string; level: number }[]>(
+    [],
+  );
+  const [rail, setRail] = useState(() => {
+    const saved = localStorage.getItem("wikiEditToc");
+    return saved ? saved === "open" : innerWidth >= 1280;
+  });
+  const found = useRef({ query: "", list: [] as number[] });
   // The text this sitting opened with, or last stored on purpose. Leaving
   // without saving returns to it.
   const [kept, settle] = useState({ values, draft });
@@ -433,6 +453,105 @@ export function WikiEditor({
     () => bodyFiles(values.content, values.format),
     [values.content, values.format],
   );
+  // Headings of the Markdown source, skipping fenced code.
+  const sourceOutline = useMemo(() => {
+    const list: { text: string; level: number; at: number }[] = [];
+    let at = 0,
+      fence = "";
+    for (const line of values.content.split("\n")) {
+      const open = /^ {0,3}(```+|~~~+)/.exec(line);
+      if (open) {
+        if (!fence) fence = open[1];
+        else if (open[1].startsWith(fence)) fence = "";
+      } else if (!fence) {
+        const h = /^ {0,3}(#{1,4})[ \t]+(.*?)[ \t#]*$/.exec(line);
+        if (h && h[2]) list.push({ text: h[2], level: h[1].length, at });
+      }
+      at += line.length + 1;
+    }
+    return list;
+  }, [values.content]);
+  const outline = editor === "rich" ? richOutline : sourceOutline;
+  const top = Math.min(...outline.map((h) => h.level));
+
+  // A range of the source, scrolled into view and marked without taking the
+  // cursor out of the find field.
+  function reveal(from: number, to: number, scroll: boolean) {
+    const el = area.current;
+    if (!el) return;
+    const box = textareaBox(el, from, to);
+    if (
+      scroll &&
+      (box.top < el.scrollTop ||
+        box.top + box.height > el.scrollTop + el.clientHeight)
+    )
+      el.scrollTop = box.top - el.clientHeight / 2;
+    spot({ from, to, box });
+  }
+  const sourceFinder: Finder = {
+    scan(query) {
+      const list = occurrences(area.current?.value || "", query);
+      found.current = { query, list };
+      if (!list.length) spot(undefined);
+      return list.length;
+    },
+    show(index, scroll) {
+      const { query, list } = found.current;
+      if (list[index] !== undefined)
+        reveal(list[index], list[index] + query.length, scroll);
+    },
+    replace(index, text) {
+      const { query, list } = found.current;
+      if (list[index] !== undefined)
+        replace(list[index], list[index] + query.length, text);
+    },
+    replaceAll(text) {
+      const el = area.current;
+      const { query, list } = found.current;
+      if (!el || !list.length) return 0;
+      let next = "",
+        end = 0;
+      for (const at of list) {
+        next += el.value.slice(end, at) + text;
+        end = at + query.length;
+      }
+      replace(0, el.value.length, next + el.value.slice(end), [0, 0]);
+      return list.length;
+    },
+    close(index) {
+      const { query, list } = found.current;
+      spot(undefined);
+      const el = area.current;
+      el?.focus();
+      if (list[index] !== undefined)
+        el?.setSelectionRange(list[index], list[index] + query.length);
+    },
+  };
+  const finder = () =>
+    editor === "rich" ? rich.current?.finder() : sourceFinder;
+  function openFind(replacing: boolean) {
+    const selected =
+      editor === "md" && area.current
+        ? area.current.value.slice(
+            area.current.selectionStart,
+            area.current.selectionEnd,
+          )
+        : String(getSelection() || "");
+    seek((old) => ({
+      replacing,
+      seed: selected.includes("\n") ? "" : selected,
+      request: (old?.request || 0) + 1,
+    }));
+  }
+  function goHeading(index: number) {
+    if (editor === "rich") return rich.current?.goHeading(index);
+    const el = area.current;
+    const h = sourceOutline[index];
+    if (!el || !h) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(h.at, h.at);
+    el.scrollTop = textareaBox(el, h.at, h.at).top;
+  }
   const kept_ = (page?.files || []).filter((f) => !removed.includes(f.id));
   const allFiles = [...kept_, ...upload.files];
   const say = (text: string) => tell(text);
@@ -657,6 +776,9 @@ export function WikiEditor({
         if (key === "s") {
           e.preventDefault();
           void save();
+        } else if (key === "f" || key === "h") {
+          e.preventDefault();
+          openFind(key === "h");
         } else if (
           editor === "md" &&
           e.target === area.current &&
@@ -777,7 +899,11 @@ export function WikiEditor({
           label="편집기"
           choices={{ rich: "리치 편집", md: "마크다운 원문" }}
           value={editor}
-          onChange={(v) => show(v as "rich" | "md")}
+          onChange={(v) => {
+            seek(undefined);
+            spot(undefined);
+            show(v as "rich" | "md");
+          }}
         />
         {editor === "md" && (
           <Segments
@@ -787,131 +913,209 @@ export function WikiEditor({
             onChange={arrange}
           />
         )}
-      </div>
-      <div
-        ref={upload.box}
-        className={"wikiEditBody" + (upload.drag ? " dropping" : "")}
-      >
-        {editor === "rich" ? (
-          <Suspense
-            fallback={<p className="wikiEmpty">편집기를 불러오는 중</p>}
+        {outline.length > 0 && (
+          <button
+            type="button"
+            className="toggle wikiTocToggle"
+            aria-pressed={rail}
+            onClick={() => {
+              setRail(!rail);
+              try {
+                localStorage.setItem("wikiEditToc", rail ? "closed" : "open");
+              } catch {}
+            }}
           >
-            <Rich
-              key={generation}
-              ref={rich}
-              content={values.content}
-              format={values.format}
-              block={blockRef.current}
-              files={allFiles}
-              pages={pages.filter((p) => p.id !== id)}
-              change={onRich}
-              attach={async (files) =>
-                upload.add(files || (desktop ? undefined : await chooseFiles()))
-              }
-              notice={say}
-              download={(f) => void saveFile(f, say)}
-            />
-          </Suspense>
-        ) : (
-          <>
-            <div className="wikiTools">
-              {tools.map(([name, icon, run]) => (
+            목차
+          </button>
+        )}
+      </div>
+      <div className="wikiEditRow">
+        <div
+          ref={upload.box}
+          className={"wikiEditBody" + (upload.drag ? " dropping" : "")}
+        >
+          {editor === "rich" ? (
+            <Suspense
+              fallback={<p className="wikiEmpty">편집기를 불러오는 중</p>}
+            >
+              <Rich
+                key={generation}
+                ref={rich}
+                content={values.content}
+                format={values.format}
+                block={blockRef.current}
+                files={allFiles}
+                pages={pages.filter((p) => p.id !== id)}
+                change={onRich}
+                outline={setOutline}
+                find={openFind}
+                finding={!!finding}
+                attach={async (files) =>
+                  upload.add(
+                    files || (desktop ? undefined : await chooseFiles()),
+                  )
+                }
+                notice={say}
+                download={(f) => void saveFile(f, say)}
+              />
+            </Suspense>
+          ) : (
+            <>
+              <div className="wikiTools">
                 <button
                   type="button"
-                  key={name}
-                  title={name}
-                  aria-label={name}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={run}
+                  title="찾기 · 바꾸기 (Ctrl+F / Ctrl+H)"
+                  aria-label="찾기 · 바꾸기"
+                  onClick={() => openFind(true)}
                 >
-                  {icon}
+                  <Search />
                 </button>
-              ))}
-            </div>
-            <div className={"composeBox wikiDraft " + mode}>
-              <textarea
-                ref={area}
-                aria-label="문서 본문"
-                placeholder="마크다운으로 작성하세요. [[문서 제목]]으로 다른 문서를 연결합니다."
-                spellCheck={false}
-                value={values.content}
-                onChange={(e) => change({ content: e.target.value })}
-                onPaste={(e) => {
-                  if (e.clipboardData.files.length) {
-                    e.preventDefault();
-                    void upload.add(Array.from(e.clipboardData.files));
-                  }
-                }}
-              />
-              {mode === "split" && (
-                <section
-                  className="wikiScroll wikiPreview"
-                  aria-label="미리보기"
-                >
-                  <div className="stretchBody">
-                    {preview.trim() ? (
-                      <WikiText
-                        text={preview}
-                        format={values.format}
-                        files={allFiles}
-                        titles={titles}
-                        open={openTitle}
-                      />
-                    ) : (
-                      <p className="wikiEmpty">미리보기가 여기에 표시됩니다.</p>
-                    )}
-                  </div>
-                </section>
-              )}
-            </div>
-          </>
-        )}
-        <p className="wikiStatus">
-          <small data-over={used > limit || undefined}>
-            글자 {letters[0].toLocaleString()} (공백 제외{" "}
-            {letters[1].toLocaleString()}) · 본문 {(used / 1000).toFixed(1)} /
-            200KB
-            {used > 180000 && " · 저장 요청 한도(262KB)에 가깝습니다"}
-            {!room && " · 임시저장 공간이 부족합니다"}
-          </small>
-          {notice && <small role="status">{notice}</small>}
-        </p>
-        {richError && (
-          <p role="alert" className="warning">
-            {richError} · 이 변경은 아직 저장 내용에 반영되지 않았습니다.
-          </p>
-        )}
-        <div className="wikiUploads">
-          <div>
-            {upload.picker}
-            <span>첨부파일</span>
-          </div>
-          <BodyFiles
-            files={allFiles}
-            images={inBody.images}
-            links={inBody.links}
-            page={id}
-            insert={insertOne}
-            remove={detach}
-          />
-          {dead.length > 0 && (
-            <div className="wikiKept">
-              {dead.map((f) => (
-                <label className="remember" key={f.id}>
-                  <input
-                    type="checkbox"
-                    checked
-                    onChange={() =>
-                      remove((list) => list.filter((v) => v !== f.id))
+                {tools.map(([name, icon, run]) => (
+                  <button
+                    type="button"
+                    key={name}
+                    title={name}
+                    aria-label={name}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={run}
+                  >
+                    {icon}
+                  </button>
+                ))}
+              </div>
+              <div className={"composeBox wikiDraft " + mode}>
+                <textarea
+                  ref={area}
+                  aria-label="문서 본문"
+                  placeholder="마크다운으로 작성하세요. [[문서 제목]]으로 다른 문서를 연결합니다."
+                  spellCheck={false}
+                  value={values.content}
+                  onChange={(e) => change({ content: e.target.value })}
+                  onScroll={() => hit && reveal(hit.from, hit.to, false)}
+                  onPaste={(e) => {
+                    if (e.clipboardData.files.length) {
+                      e.preventDefault();
+                      void upload.add(Array.from(e.clipboardData.files));
                     }
+                  }}
+                />
+                {finding && hit && area.current && (
+                  <i
+                    aria-hidden="true"
+                    className="wikiFindMark"
+                    style={{
+                      top:
+                        area.current.offsetTop +
+                        hit.box.top -
+                        area.current.scrollTop,
+                      left: area.current.offsetLeft + hit.box.left,
+                      width: hit.box.width,
+                      height: hit.box.height,
+                      display:
+                        hit.box.top < area.current.scrollTop ||
+                        hit.box.top >
+                          area.current.scrollTop + area.current.clientHeight
+                          ? "none"
+                          : undefined,
+                    }}
                   />
-                  {f.name} 삭제 예정
-                </label>
-              ))}
-            </div>
+                )}
+                {mode === "split" && (
+                  <section
+                    className="wikiScroll wikiPreview"
+                    aria-label="미리보기"
+                  >
+                    <div className="stretchBody">
+                      {preview.trim() ? (
+                        <WikiText
+                          text={preview}
+                          format={values.format}
+                          files={allFiles}
+                          titles={titles}
+                          open={openTitle}
+                        />
+                      ) : (
+                        <p className="wikiEmpty">
+                          미리보기가 여기에 표시됩니다.
+                        </p>
+                      )}
+                    </div>
+                  </section>
+                )}
+              </div>
+            </>
           )}
-          {upload.progress}
+          <p className="wikiStatus">
+            <small data-over={used > limit || undefined}>
+              글자 {letters[0].toLocaleString()} (공백 제외{" "}
+              {letters[1].toLocaleString()}) · 본문 {(used / 1000).toFixed(1)} /
+              200KB
+              {used > 180000 && " · 저장 요청 한도(262KB)에 가깝습니다"}
+              {!room && " · 임시저장 공간이 부족합니다"}
+            </small>
+            {notice && <small role="status">{notice}</small>}
+          </p>
+          {richError && (
+            <p role="alert" className="warning">
+              {richError} · 이 변경은 아직 저장 내용에 반영되지 않았습니다.
+            </p>
+          )}
+          <div className="wikiUploads">
+            <div>
+              {upload.picker}
+              <span>첨부파일</span>
+            </div>
+            <BodyFiles
+              files={allFiles}
+              images={inBody.images}
+              links={inBody.links}
+              page={id}
+              insert={insertOne}
+              remove={detach}
+            />
+            {dead.length > 0 && (
+              <div className="wikiKept">
+                {dead.map((f) => (
+                  <label className="remember" key={f.id}>
+                    <input
+                      type="checkbox"
+                      checked
+                      onChange={() =>
+                        remove((list) => list.filter((v) => v !== f.id))
+                      }
+                    />
+                    {f.name} 삭제 예정
+                  </label>
+                ))}
+              </div>
+            )}
+            {upload.progress}
+          </div>
+          {finding && (
+            <FindBar
+              key={editor}
+              {...finding}
+              version={values.content}
+              finder={finder}
+              close={() => seek(undefined)}
+            />
+          )}
         </div>
+        {rail && outline.length > 0 && (
+          <nav className="wikiEditToc wikiScroll" aria-label="편집 중 목차">
+            {outline.map((h, i) => (
+              <button
+                type="button"
+                key={i}
+                title={h.text}
+                style={{ paddingLeft: 6 + (h.level - top) * 10 }}
+                onClick={() => goHeading(i)}
+              >
+                {h.text || "(제목 없음)"}
+              </button>
+            ))}
+          </nav>
+        )}
       </div>
       {error && (
         <p role="alert" className="warning">

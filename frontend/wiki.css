@@ -1933,3 +1933,159 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   background: #08705f;
   pointer-events: none;
 }
+
+/* Editing: find bar, live outline, selection toolbar, column drag. */
+.wikiEditRow {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.wikiEditRow > .wikiEditBody {
+  position: relative;
+}
+/* The window sits in .workspace, whose sidebar is also a nav. */
+.wiki nav.wikiEditToc {
+  display: block;
+  background: transparent;
+  color: inherit;
+  flex: none;
+  width: 180px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
+  border-left: 1px solid var(--line, #8886);
+}
+.wiki .wikiEditToc button {
+  display: block;
+  width: 100%;
+  min-height: 24px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  background: transparent;
+  border: 0;
+}
+@media (max-width: 1000px) {
+  .wiki nav.wikiEditToc {
+    position: absolute;
+    z-index: 4;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background: #fff;
+    box-shadow: -6px 0 18px #081f2b22;
+  }
+  [data-theme="dark"] .wiki nav.wikiEditToc {
+    background: #1b2f35;
+  }
+}
+.wikiFind {
+  position: absolute;
+  z-index: 5;
+  top: 40px;
+  right: 8px;
+  display: grid;
+  gap: 4px;
+  max-width: calc(100% - 16px);
+  padding: 6px;
+  border: 1px solid var(--line, #8886);
+  border-radius: 10px;
+  background: #fff;
+  color: #193333;
+  box-shadow: 0 6px 22px #081f2b33;
+  font-size: 12px;
+}
+[data-theme="dark"] :is(.wikiFind, .rtBubble) {
+  background: #1b2f35;
+  color: #e1eeec;
+}
+.wikiFind > div {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.wiki .wikiFind input,
+.wikiFind input {
+  width: 170px;
+  min-width: 0;
+  min-height: 26px;
+  margin: 0;
+  padding: 2px 6px;
+}
+.wikiFind small {
+  min-width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.wiki .wikiFind button,
+.wikiFind button {
+  min-height: 26px;
+  padding: 2px 6px;
+}
+.wikiFind svg {
+  width: 14px;
+  height: 14px;
+}
+.rtBody .rtFound {
+  background: #ffe58a;
+  color: #193333;
+}
+.rtBody .rtFound.current {
+  background: #ff9f43;
+}
+.wikiDraft {
+  position: relative;
+}
+.wikiFindMark {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 2px;
+  background: #ff9f4355;
+  outline: 1px solid #e8821e;
+}
+.rtBubble {
+  position: fixed;
+  z-index: 45;
+  display: flex;
+  gap: 1px;
+  padding: 3px;
+  max-width: calc(100vw - 8px);
+  overflow-x: auto;
+  border: 1px solid var(--line, #8886);
+  border-radius: 9px;
+  background: #fff;
+  color: #193333;
+  box-shadow: 0 5px 18px #081f2b33;
+}
+.wiki .rtBubble button,
+.rtBubble button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 26px;
+  padding: 3px 5px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.rtBubble button[aria-pressed="true"] {
+  background: #17977c33;
+}
+.rtBubble svg {
+  width: 15px;
+  height: 15px;
+}
+.rtColGuide {
+  position: fixed;
+  z-index: 60;
+  width: 2px;
+  margin-left: -1px;
+  background: #17977c;
+  pointer-events: none;
+}

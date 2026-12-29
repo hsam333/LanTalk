@@ -17,6 +17,7 @@ import {
   Star,
   Trash2,
   X,
+  Printer,
 } from "lucide-react";
 import { Combo } from "./combo";
 import { motionEnabled } from "./motion";
@@ -442,7 +443,15 @@ export function TreeMenu({
   owner: boolean;
   close: () => void;
   act: (
-    kind: "add" | "move" | "copy" | "star" | "template" | "trash" | "icon",
+    kind:
+      | "add"
+      | "move"
+      | "copy"
+      | "star"
+      | "template"
+      | "trash"
+      | "icon"
+      | "print",
     page: WikiSummary,
   ) => void;
 }) {
@@ -485,10 +494,16 @@ export function TreeMenu({
         복사하여 붙여넣기
       </button>
       {reading && (
-        <button onClick={run("template")}>
-          <FileStack />
-          템플릿으로 저장
-        </button>
+        <>
+          <button onClick={run("template")}>
+            <FileStack />
+            템플릿으로 저장
+          </button>
+          <button onClick={run("print")}>
+            <Printer />
+            인쇄 / PDF
+          </button>
+        </>
       )}
       <button onClick={run("star")}>
         <Star />

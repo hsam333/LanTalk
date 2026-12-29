@@ -1,0 +1,88 @@
+.downloadPanel {
+  position: fixed;
+  z-index: 40;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  width: min(340px, calc(100% - 28px));
+  max-height: min(300px, 50vh);
+  overflow: hidden;
+  border: 1px solid var(--line, #d7e3e0);
+  border-radius: 12px;
+  background: #fff;
+  color: #193333;
+  box-shadow: 0 8px 30px #081f2b33;
+  font-size: 12px;
+}
+/* Two classes' worth, to stay clear of the workspace's own header rule. */
+.downloadPanel > header:first-child {
+  width: auto;
+  height: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line, #d7e3e0);
+}
+.downloadPanel header strong {
+  margin-right: 2px;
+}
+.downloadPanel header small {
+  margin-right: auto;
+  color: var(--muted, #647976);
+}
+.downloadPanel button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 22px;
+  padding: 1px 6px;
+  font-size: 11px;
+}
+.downloadPanel button svg {
+  width: 13px;
+  height: 13px;
+}
+.downloadPanel ul {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 2px 8px 6px;
+  list-style: none;
+}
+.downloadPanel li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 2px 6px;
+  padding: 4px 0;
+}
+.downloadPanel li > :not(.downloadName, .downloadState, button) {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+.downloadName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.downloadState {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted, #647976);
+}
+.downloadPanel li[data-state="failed"] .downloadState,
+.downloadError {
+  color: #b33a3a;
+}
+.downloadError {
+  padding: 2px 8px;
+}
+[data-theme="dark"] .downloadPanel {
+  background: #1b2f35;
+  color: #e1eeec;
+  border-color: #38525a;
+}

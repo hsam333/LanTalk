@@ -1,0 +1,64 @@
+.lmPrint {
+  display: none;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+    color: #111 !important;
+  }
+  /* Only the article; without one, the window as it is but for its chrome. */
+  body:has(> .lmPrint) > :not(.lmPrint) {
+    display: none !important;
+  }
+  body > .lmPrint {
+    display: block;
+    color: #111;
+    font-size: 11pt;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .lmPrint > h1 {
+    margin: 0 0 2mm;
+    font-size: 20pt;
+  }
+  .lmPrint .lmPrintMeta {
+    margin: 0 0 5mm;
+    padding-bottom: 2mm;
+    border-bottom: 1px solid #999;
+    color: #555;
+    font-size: 9pt;
+  }
+  .lmPrint img {
+    max-width: 100%;
+    break-inside: avoid;
+  }
+  .lmPrint :is(tr, pre, blockquote, .ltImage) {
+    break-inside: avoid;
+  }
+  .lmPrint :is(h1, h2, h3, h4) {
+    break-after: avoid;
+  }
+  .lmPrint pre {
+    white-space: pre-wrap;
+  }
+  .lmPrint table {
+    max-width: 100%;
+    border-collapse: collapse;
+  }
+  body > .lmPrint table :is(th, td) {
+    border: 1px solid #999;
+    padding: 1.5mm 2.5mm;
+    vertical-align: top;
+    text-align: left;
+  }
+  .lmPrint button:not(:has(img)) {
+    display: none;
+  }
+}

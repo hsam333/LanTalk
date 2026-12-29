@@ -1,3 +1,4 @@
+import { printable } from "./wikiPrint";
 import React, {
   useCallback,
   useEffect,
@@ -1098,6 +1099,7 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
             if (kind === "add") create(p.id);
             else if (kind === "star") void star(p);
             else if (kind === "template" && page) asTemplate(page);
+            else if (kind === "print") setTimeout(() => window.print(), 50);
             else if (kind === "icon") pickIcon(p);
             else if (kind === "trash")
               if (editing?.page?.id === p.id) depart(() => discard(p));
@@ -1369,6 +1371,24 @@ function Reader({
     [manage, handle] = useState(false),
     [aside, reveal] = useState(() => load("wikiAside", "open") === "open");
   const text = useRef<HTMLDivElement>(null);
+  // 인쇄 / PDF, and the browser's own print command.
+  useEffect(
+    () =>
+      printable(() => ({
+        title: p.title,
+        meta:
+          "작성 " +
+          p.author_name +
+          " · 수정 " +
+          p.editor_name +
+          " " +
+          when(p.updated_at) +
+          " · v" +
+          p.version,
+        body: text.current,
+      })),
+    [p],
+  );
   const headings = () =>
     Array.from(
       text.current?.querySelectorAll<HTMLElement>(

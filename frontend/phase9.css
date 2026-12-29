@@ -373,3 +373,21 @@ dialog[open]:not([data-top])
 dialog[open]:not([data-top]) > .pan {
   overflow: hidden;
 }
+
+/* These menus open inside the dark sidebar; its ink must not leak onto them. */
+.contextMenu,
+.subMenu {
+  color: #193333;
+}
+.workspace nav :is(.contextMenu, .subMenu) button:hover {
+  background: #eaf4f1;
+  color: #193333;
+}
+[data-theme="dark"] :is(.contextMenu, .subMenu) {
+  background: #1b2f35;
+  color: #e1eeec;
+}
+[data-theme="dark"] .workspace nav :is(.contextMenu, .subMenu) button:hover {
+  background: #244047;
+  color: #a2ead9;
+}

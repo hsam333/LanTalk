@@ -13,12 +13,14 @@ import {
   MoreVertical,
   Trash2,
   X,
+  Download,
 } from "lucide-react";
 import { desktop, request, type Channel, type Post } from "./transport";
 import { Segments, Modal, Toast, useConfirm } from "./ui";
 import { Combo, type Option } from "./combo";
 import { bytes } from "./fileManager";
 import { Attachment, Preview, Viewer } from "./extras";
+import { DownloadPanel, startDownloads } from "./downloads";
 import "./fileBrowser.css";
 
 type Kind = "all" | "image" | "document" | "archive" | "other";
@@ -243,7 +245,27 @@ export function FileBrowserModal({
   const images = items.filter((f) => f.preview);
   // Only what is on the list now: a filtered-out file is never deleted.
   const removable = items.filter((f) => f.can_delete),
-    chosen = removable.filter((f) => selected.has(f.id));
+    chosen = items.filter((f) => selected.has(f.id)),
+    // Anyone may download what they see; only the uploader or the rule that
+    // set can_delete may remove it.
+    chosenRemovable = chosen.filter((f) => f.can_delete);
+  const allPicked = !!items.length && chosen.length === items.length;
+  const minePicked =
+    !!removable.length &&
+    chosen.length === removable.length &&
+    chosenRemovable.length === removable.length;
+  const [preparing, prepare] = useState(false);
+  async function downloadChosen() {
+    prepare(true);
+    error("");
+    try {
+      await startDownloads(chosen);
+    } catch (e) {
+      error(String(e));
+    } finally {
+      prepare(false);
+    }
+  }
 
   function pick(id: string) {
     choose((cur) => {
@@ -496,27 +518,40 @@ export function FileBrowserModal({
         <small>항목 우클릭으로 첨부 위치 이동 · 다운로드</small>
         <div className="fbActions">
           <button
-            disabled={busy || !removable.length}
-            aria-pressed={
-              !!removable.length && chosen.length === removable.length
+            disabled={busy || !items.length}
+            aria-pressed={allPicked}
+            title="지금 목록에 보이는 파일 전체"
+            onClick={() =>
+              choose(allPicked ? new Set() : new Set(items.map((f) => f.id)))
             }
+          >
+            {allPicked ? "선택 해제" : "전체선택"} ({items.length})
+          </button>
+          <button
+            disabled={busy || !removable.length}
+            aria-pressed={minePicked}
             title="지금 목록에 보이는 파일 중 내가 올려 삭제할 수 있는 파일"
             onClick={() =>
               choose(
-                chosen.length === removable.length
-                  ? new Set()
-                  : new Set(removable.map((f) => f.id)),
+                minePicked ? new Set() : new Set(removable.map((f) => f.id)),
               )
             }
           >
             내 파일 전체선택 ({removable.length})
           </button>
           <button
-            className="danger"
-            disabled={busy || !chosen.length}
-            onClick={() => askErase(chosen)}
+            disabled={busy || preparing || !chosen.length}
+            onClick={() => void downloadChosen()}
           >
-            <Trash2 /> 선택 삭제 ({chosen.length})
+            <Download /> 선택 다운로드 ({chosen.length})
+          </button>
+          <button
+            className="danger"
+            disabled={busy || !chosenRemovable.length}
+            title="선택한 파일 중 삭제할 수 있는 파일만 지웁니다"
+            onClick={() => askErase(chosenRemovable)}
+          >
+            <Trash2 /> 선택 삭제 ({chosenRemovable.length})
           </button>
         </div>
       </div>
@@ -539,18 +574,14 @@ export function FileBrowserModal({
                     setMenu({ x: e.clientX, y: e.clientY, item: f });
                   }}
                 >
-                  {f.can_delete ? (
-                    <input
-                      type="checkbox"
-                      className="fbCheck"
-                      aria-label={f.name + " 선택"}
-                      checked={selected.has(f.id)}
-                      disabled={busy}
-                      onChange={() => pick(f.id)}
-                    />
-                  ) : (
-                    <span className="fbCheck" />
-                  )}
+                  <input
+                    type="checkbox"
+                    className="fbCheck"
+                    aria-label={f.name + " 선택"}
+                    checked={selected.has(f.id)}
+                    disabled={busy}
+                    onChange={() => pick(f.id)}
+                  />
                   <span className="fbKind">{kindIcon(f.kind)}</span>
                   <span className="fbName" title={f.name}>
                     {f.name}
@@ -593,16 +624,14 @@ export function FileBrowserModal({
                       setMenu({ x: e.clientX, y: e.clientY, item: f });
                     }}
                   >
-                    {f.can_delete && (
-                      <input
-                        type="checkbox"
-                        className="fbCheck"
-                        aria-label={f.name + " 선택"}
-                        checked={selected.has(f.id)}
-                        disabled={busy}
-                        onChange={() => pick(f.id)}
-                      />
-                    )}
+                    <input
+                      type="checkbox"
+                      className="fbCheck"
+                      aria-label={f.name + " 선택"}
+                      checked={selected.has(f.id)}
+                      disabled={busy}
+                      onChange={() => pick(f.id)}
+                    />
                     <button
                       className="fbThumb"
                       onClick={() =>
@@ -683,16 +712,14 @@ export function FileBrowserModal({
                       setMenu({ x: e.clientX, y: e.clientY, item: f });
                     }}
                   >
-                    {f.can_delete && (
-                      <input
-                        type="checkbox"
-                        className="fbCheck"
-                        aria-label={f.name + " 선택"}
-                        checked={selected.has(f.id)}
-                        disabled={busy}
-                        onChange={() => pick(f.id)}
-                      />
-                    )}
+                    <input
+                      type="checkbox"
+                      className="fbCheck"
+                      aria-label={f.name + " 선택"}
+                      checked={selected.has(f.id)}
+                      disabled={busy}
+                      onChange={() => pick(f.id)}
+                    />
                     <button
                       className="fbThumb"
                       onClick={() =>
@@ -750,7 +777,7 @@ export function FileBrowserModal({
               setMenu(undefined);
             }}
           >
-            다운로드
+            <Download /> 다운로드
           </button>
           {menu.item.preview && (
             <button
@@ -759,7 +786,7 @@ export function FileBrowserModal({
                 setMenu(undefined);
               }}
             >
-              이미지 미리보기
+              <Image /> 이미지 미리보기
             </button>
           )}
           <button
@@ -792,6 +819,7 @@ export function FileBrowserModal({
           close={() => setViewer(-1)}
         />
       )}
+      <DownloadPanel />
       {toast && <Toast key={toast + Date.now()} text={toast} />}
       {dialog}
     </Modal>
