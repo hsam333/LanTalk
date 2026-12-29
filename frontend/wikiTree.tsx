@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  Download,
   FileStack,
   FolderInput,
   Lock,
@@ -25,6 +26,7 @@ import { Modal } from "./ui";
 import { normal } from "./wikiText";
 import { DocIcon } from "./wikiParts";
 import type { WikiSummary } from "./wiki";
+import { exportFormats, type ExportFormat } from "./wikiExport";
 
 const collate = (a: WikiSummary, b: WikiSummary) =>
   a.sort_order - b.sort_order ||
@@ -437,8 +439,13 @@ export function TreeMenu({
   owner,
   close,
   act,
+  children,
+  download,
 }: {
   target: MenuTarget;
+  // Pages below this one; a tree entry with any downloads the whole subtree.
+  children: number;
+  download: (page: WikiSummary, format: ExportFormat, tree: boolean) => void;
   locked: boolean;
   owner: boolean;
   close: () => void;
@@ -466,7 +473,7 @@ export function TreeMenu({
       close={close}
       style={{
         left: Math.max(5, Math.min(x, innerWidth - 200)),
-        top: Math.max(5, Math.min(y, innerHeight - 250)),
+        top: Math.max(5, Math.min(y, innerHeight - 310)),
       }}
     >
       <button data-focus onClick={run("add")}>
@@ -493,6 +500,13 @@ export function TreeMenu({
         <Copy />
         복사하여 붙여넣기
       </button>
+      <Downloads
+        children={reading ? 0 : children}
+        pick={(format) => {
+          close();
+          download(p, format, !reading && children > 0);
+        }}
+      />
       {reading && (
         <>
           <button onClick={run("template")}>
@@ -516,6 +530,106 @@ export function TreeMenu({
         </button>
       )}
     </Modal>
+  );
+}
+
+// The formats open beside the menu, the same way notification levels do.
+function Downloads({
+  children,
+  pick,
+}: {
+  children: number;
+  pick: (format: ExportFormat) => void;
+}) {
+  const [open, show] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null),
+    box = useRef<HTMLDivElement>(null),
+    enter = useRef(false),
+    timer = useRef(0);
+  const choices = () => [...box.current!.querySelectorAll("button")];
+  function reveal(focus: boolean) {
+    clearTimeout(timer.current);
+    if (focus && open) choices()[0].focus({ preventScroll: true });
+    else enter.current = focus;
+    show(true);
+  }
+  function hide() {
+    clearTimeout(timer.current);
+    if (box.current?.contains(document.activeElement)) trigger.current?.focus();
+    show(false);
+  }
+  useEffect(() => () => clearTimeout(timer.current), []);
+  useLayoutEffect(() => {
+    const el = box.current,
+      menu = el?.closest("dialog");
+    if (!open || !el || !menu) return;
+    el.showPopover();
+    // Offsets, unlike client rects, ignore the menu's opening animation.
+    const right = menu.offsetLeft + menu.offsetWidth - 3,
+      left = menu.offsetLeft - el.offsetWidth + 3,
+      top = menu.offsetTop + trigger.current!.offsetTop - menu.scrollTop - 4;
+    el.style.left =
+      Math.max(5, right + el.offsetWidth + 5 > innerWidth ? left : right) +
+      "px";
+    el.style.top =
+      Math.max(5, Math.min(top, innerHeight - el.offsetHeight - 5)) + "px";
+    if (enter.current) choices()[0].focus({ preventScroll: true });
+  }, [open]);
+  return (
+    <div
+      onMouseEnter={() => reveal(false)}
+      onMouseLeave={() => {
+        timer.current = window.setTimeout(hide, 250);
+      }}
+    >
+      <button
+        ref={trigger}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={(e) => reveal(e.detail === 0)}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowRight") return;
+          e.preventDefault();
+          reveal(true);
+        }}
+      >
+        <Download />
+        다운로드
+        <ChevronRight className="more" />
+      </button>
+      {open && (
+        <div
+          ref={box}
+          popover="manual"
+          role="menu"
+          aria-label="다운로드"
+          className="subMenu"
+          onKeyDown={(e) => {
+            if (e.key === "Escape" || e.key === "ArrowLeft") {
+              e.preventDefault();
+              e.stopPropagation();
+              hide();
+              return;
+            }
+            const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+            if (!step) return;
+            e.preventDefault();
+            const all = choices(),
+              at = all.indexOf(document.activeElement as HTMLButtonElement);
+            all[(at + step + all.length) % all.length].focus();
+          }}
+        >
+          {exportFormats.map(([format, label]) => (
+            <button key={format} role="menuitem" onClick={() => pick(format)}>
+              {label}
+            </button>
+          ))}
+          {children > 0 && (
+            <small>하위 문서 {children}개 포함 · 폴더 구조 ZIP</small>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

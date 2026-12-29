@@ -37,6 +37,7 @@ type stagedFile struct {
 func (s *stagedFile) remove() { s.file.Close(); os.Remove(s.file.Name()) }
 func (c *Client) clearChunks() {
 	c.cancelWikiOriginalLocked()
+	c.clearLocalSavesLocked()
 	clear(c.selected)
 	c.clearDownloadsLocked()
 	for _, p := range c.jobs {

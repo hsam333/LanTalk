@@ -171,6 +171,15 @@ func (o *operation) wikiItem(id string) (wikiPage, error) {
 func (p wikiPage) managedBy(u account) bool { return u.Id == p.Author || u.Role == "admin" }
 
 func (o *operation) wikiDetail(p wikiPage) (wikiPage, error) {
+	p, err := o.wikiExportFiles(p)
+	if err != nil {
+		return p, err
+	}
+	p.Backlinks, err = o.wikiBacklinks(p)
+	return p, err
+}
+
+func (o *operation) wikiExportFiles(p wikiPage) (wikiPage, error) {
 	rows, err := o.tx.Query(`select id,case when delete_at=0 then lt_dec(original_name_nfc) else '' end,size_bytes,preview_path!='',delete_at>0,coalesce(width,0),coalesce(height,0)
  from file_infos where wiki_id=? order by created_at,id`, p.ID)
 	if err != nil {
@@ -188,8 +197,7 @@ func (o *operation) wikiDetail(p wikiPage) (wikiPage, error) {
 	if err = rows.Err(); err != nil {
 		return p, err
 	}
-	p.Backlinks, err = o.wikiBacklinks(p)
-	return p, err
+	return p, nil
 }
 
 func (o *operation) wikiBacklinks(p wikiPage) ([]M, error) {
@@ -544,6 +552,8 @@ func (o *wikiRequest) run(r *http.Request, parts []string, i wikiInput) (any, er
 	switch {
 	case len(parts) == 3 && action == "GET":
 		return o.wikiDetail(p)
+	case len(parts) == 4 && action == "GET subtree":
+		return o.wikiExportTree(p, true)
 	case len(parts) == 4 && action == "GET revisions":
 		return o.wikiHistory(id)
 	case len(parts) == 3 && action == "DELETE":
@@ -670,6 +680,10 @@ func (o *wikiRequest) begin(ctx context.Context, db *sql.DB) error {
 }
 
 func (a *app) wiki(w http.ResponseWriter, r *http.Request, parts []string, user account, key string, body any) {
+	if r.Method == "GET" && len(parts) == 4 && parts[1] == "pages" && parts[3] == "subtree" {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+	}
 	o := wikiRequest{operation: &operation{user: user, key: key}}
 	var result any
 	err := o.begin(r.Context(), a.db)

@@ -10,7 +10,7 @@ export type FileMeta = {
 export type Selection = { Key: string; Name: string };
 export type NativePrefs = { Close: string; Startup: boolean; Warning: string };
 // The one version of this build; versions.test.mjs holds the other two to it.
-export const APP_VERSION = "0.24.0.0";
+export const APP_VERSION = "0.25.0.0";
 let serverVersion = "";
 export const serverVersionSeen = () => serverVersion;
 export function noteServerVersion(v: unknown) {
@@ -42,6 +42,21 @@ type Native = {
   UploadFile: (cid: string, key: string) => Promise<string>;
   Progress: (id: string) => Promise<number>;
   CancelTransfer: (id: string) => Promise<void>;
+  ExportWiki: (
+    page: string,
+    format: string,
+    tree: boolean,
+    name: string,
+    key: string,
+  ) => Promise<string>;
+  BeginLocalSave: (
+    name: string,
+    label: string,
+    pattern: string,
+  ) => Promise<string>;
+  WriteLocalSaveChunk: (id: string, data: string) => Promise<void>;
+  FinishLocalSave: (id: string) => Promise<string>;
+  CancelLocalSave: (id: string) => Promise<void>;
   BeginFile: (channel: string, name: string) => Promise<string>;
   BeginScopedFile: (
     scope: string,
@@ -109,7 +124,13 @@ export async function request(path: string, method = "GET", input?: unknown) {
       body: data || undefined,
       // Cleanup of unsent attachments still leaves with a closing page.
       keepalive: method === "DELETE",
-      signal: AbortSignal.timeout(path.endsWith("/copy") ? 7200000 : 15000),
+      signal: AbortSignal.timeout(
+        path.endsWith("/copy")
+          ? 7200000
+          : path.endsWith("/subtree")
+            ? 120000
+            : 15000,
+      ),
     });
     status = res.status;
     body = await res.json();

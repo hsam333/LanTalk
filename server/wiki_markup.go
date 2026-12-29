@@ -123,6 +123,7 @@ type ltInline struct {
 	at                 int
 	cell               bool
 	file               ltFileRef
+	attrs              map[string]string
 }
 
 var kindLTInline = ma.NewNodeKind("LTInline")
@@ -277,7 +278,8 @@ func (ltInlineParser) Parse(parent ma.Node, reader text.Reader, pc parser.Contex
 			node.issue = "본문 파일 ID 형식이 올바르지 않습니다."
 		}
 		if attrs := s[consume:]; ltAttrStart(attrs) {
-			n, ok := ltReadAttrs(attrs, ltImageAttrs)
+			n, parsed, ok := ltReadAttrs(attrs, ltImageAttrs)
+			node.attrs = parsed
 			if offset == 0 || !ok {
 				node.issue = "본문 파일 속성이 올바르지 않습니다."
 			}
@@ -304,7 +306,8 @@ func (ltInlineParser) Parse(parent ma.Node, reader text.Reader, pc parser.Contex
 		node.kind, node.label = "link", title
 	} else if ltAttrStart(after) {
 		node.kind, node.label = "mark", label
-		n, ok := ltReadAttrs(after, ltMarks)
+		n, parsed, ok := ltReadAttrs(after, ltMarks)
+		node.attrs = parsed
 		if !ok {
 			node.issue = "글자 서식 속성이 올바르지 않습니다."
 		}
@@ -318,13 +321,13 @@ func (ltInlineParser) Parse(parent ma.Node, reader text.Reader, pc parser.Contex
 func ltAttrStart(s string) bool {
 	return s == "{lt" || strings.HasPrefix(s, "{lt ") || strings.HasPrefix(s, "{lt\t") || strings.HasPrefix(s, "{lt}")
 }
-func ltReadAttrs(s string, rules map[string]string) (int, bool) {
+func ltReadAttrs(s string, rules map[string]string) (int, map[string]string, bool) {
 	end := strings.IndexByte(s, '}')
 	if end < 0 {
-		return len(s), false
+		return len(s), nil, false
 	}
 	attrs, ok := ltAttrs(s[3:end], rules)
-	return end + 1, ok && len(attrs) > 0
+	return end + 1, attrs, ok && len(attrs) > 0
 }
 
 type ltMarker struct {

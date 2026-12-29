@@ -39,6 +39,7 @@ type Client struct {
 	mu                 sync.Mutex
 	ctx                context.Context
 	chunks             map[string]*stagedFile
+	localSaves         map[string]*localSave
 	originalCancel     context.CancelFunc
 	originalGeneration uint64
 	dir, addr, csrf    string
@@ -397,7 +398,7 @@ func (c *Client) Generation() int {
 	return c.generation
 }
 
-var route = regexp.MustCompile("^(holidays(/[0-9a-f-]{36})?|wiki/templates(/[0-9a-f-]{36})?|wiki/pages/reorder|wiki/pages(/[0-9a-f-]{36}(/(move|copy|lock|star|restore|share|icon|revisions(/[0-9]+/restore)?|files(/[0-9a-f-]{36})?))?)?|schedules(/[0-9a-f-]{36}(/(share|copy|files(/[0-9a-f-]{36})?))?)?|files(/[0-9a-f-]{36}|/delete)?|users|users/me/avatar|users/me/status|admin/files(/delete)?|admin/storage|admin/users(/[A-Z2-7]+/(role|status|reset-password|profile))?|search|mentions/read|auth/profile|channels(/dm|/favorites/reorder|/[A-Z2-7]+(/(mentions|favorite|pin|mute|join|posts|typing|pins|events|snapshot|read|members(/[A-Z2-7]+)?))?)?|posts/[A-Z2-7]+(/(thread|reactions|pin))?)$")
+var route = regexp.MustCompile("^(holidays(/[0-9a-f-]{36})?|wiki/templates(/[0-9a-f-]{36})?|wiki/pages/reorder|wiki/pages(/[0-9a-f-]{36}(/(move|copy|lock|star|restore|share|icon|subtree|revisions(/[0-9]+/restore)?|files(/[0-9a-f-]{36})?))?)?|schedules(/[0-9a-f-]{36}(/(share|copy|files(/[0-9a-f-]{36})?))?)?|files(/[0-9a-f-]{36}|/delete)?|users|users/me/avatar|users/me/status|admin/files(/delete)?|admin/storage|admin/users(/[A-Z2-7]+/(role|status|reset-password|profile))?|search|mentions/read|auth/profile|channels(/dm|/favorites/reorder|/[A-Z2-7]+(/(mentions|favorite|pin|mute|join|posts|typing|pins|events|snapshot|read|members(/[A-Z2-7]+)?))?)?|posts/[A-Z2-7]+(/(thread|reactions|pin))?)$")
 
 func (c *Client) Chat(method, path, body string) (string, error) {
 	c.mu.Lock()
@@ -432,6 +433,10 @@ func (c *Client) Chat(method, path, body string) (string, error) {
 	if strings.HasSuffix(u.Path, "/copy") {
 		transport.Timeout = 2 * time.Hour
 	}
+	if strings.HasPrefix(u.Path, "wiki/pages/") && strings.HasSuffix(u.Path, "/subtree") {
+		// A permitted subtree may contain up to 200 full documents.
+		transport.Timeout = 2 * time.Minute
+	}
 	resp, err := transport.Do(req)
 	var data []byte
 	if err == nil {
@@ -439,6 +444,9 @@ func (c *Client) Chat(method, path, body string) (string, error) {
 		if strings.HasPrefix(u.Path, "wiki/pages/") && strings.HasSuffix(u.Path, "/revisions") {
 			// 100 snapshots of 200 KB each, with up to six bytes per JSON escape.
 			responseLimit = 128 << 20
+		}
+		if strings.HasPrefix(u.Path, "wiki/pages/") && strings.HasSuffix(u.Path, "/subtree") {
+			responseLimit = localSaveLimit
 		}
 		data, err = io.ReadAll(io.LimitReader(resp.Body, responseLimit))
 		resp.Body.Close()

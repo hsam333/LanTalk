@@ -36,6 +36,7 @@ import { Modal, Segments, Toast, useConfirm } from "./ui";
 import { inspectWiki, bodyFiles, dropImages, type Format } from "./wikiConv";
 import { BodyFiles, DocIcon, IconPicker } from "./wikiParts";
 import { WikiText, normal, plain } from "./wikiText";
+import { exportWiki, type ExportFormat } from "./wikiExport";
 import { WikiEditor, type Guard, type Values } from "./wikiEditor";
 import {
   adoptDrafts,
@@ -45,7 +46,13 @@ import {
   writeDraft,
   type DraftInfo,
 } from "./wikiDrafts";
-import { Relocate, Tree, TreeMenu, type MenuTarget } from "./wikiTree";
+import {
+  Relocate,
+  Tree,
+  TreeMenu,
+  descendants,
+  type MenuTarget,
+} from "./wikiTree";
 import {
   NewDocument,
   TemplateForm,
@@ -167,6 +174,32 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
     trail = useRef<string[]>([]);
   const [depth, deepen] = useState(0);
   const say = (text: string) => tell({ text, key: Date.now() });
+  const [exporting, progress] = useState("");
+  const exporter = useRef<AbortController>(undefined);
+  useEffect(() => () => exporter.current?.abort(), []);
+  async function download(p: WikiSummary, format: ExportFormat, tree: boolean) {
+    if (exporter.current) return say("다른 문서를 내보내는 중입니다.");
+    const job = (exporter.current = new AbortController());
+    warn("");
+    progress("내보내기 준비 중…");
+    try {
+      const name = await exportWiki({
+        id: p.id,
+        title: p.title,
+        format,
+        tree,
+        titles,
+        signal: job.signal,
+        progress,
+      });
+      if (name) say("'" + name + "' 저장했습니다.");
+    } catch (e) {
+      warn(message(e));
+    } finally {
+      exporter.current = undefined;
+      progress("");
+    }
+  }
   const admin = user.Role === "admin";
   const owner = (p: WikiSummary) => admin || p.created_by === user.Id;
   const writable = (p: WikiSummary) =>
@@ -1095,6 +1128,8 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
           owner={owner(target.page)}
           locked={target.page.is_locked && !owner(target.page)}
           close={() => aim(undefined)}
+          children={descendants(pages, target.page.id).size - 1}
+          download={(p, format, tree) => void download(p, format, tree)}
           act={(kind, p) => {
             if (kind === "add") create(p.id);
             else if (kind === "star") void star(p);
@@ -1249,6 +1284,12 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
         />
       )}
       {dialog}
+      {exporting && (
+        <div className="wikiExporting" role="status">
+          <span>{exporting}</span>
+          <button onClick={() => exporter.current?.abort()}>취소</button>
+        </div>
+      )}
       {note.text && <Toast key={note.key} text={note.text} />}
     </div>
   );

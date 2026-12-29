@@ -2089,3 +2089,36 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   background: #17977c;
   pointer-events: none;
 }
+
+/* F-91 export progress */
+.wikiExporting {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(420px, 90vw);
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: #193333;
+  box-shadow: 0 10px 32px #08282730;
+  font-size: 13px;
+}
+.wikiExporting span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.wikiExporting button {
+  flex: none;
+  padding: 3px 12px;
+  border-radius: 999px;
+}
+[data-theme="dark"] .wikiExporting {
+  background: #1b2f35;
+  color: #e1eeec;
+}
