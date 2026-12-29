@@ -168,11 +168,17 @@ func (c *Client) uploadSelected(scope, cid, key string) (string, error) {
 		return "", errors.New("파일을 열 수 없습니다")
 	}
 	defer f.Close()
+	return c.uploadScoped(t, scope, cid, filepath.Base(s.path), f, key)
+}
+func (c *Client) uploadScoped(t transfer, scope, cid, name string, f *os.File, key string) (string, error) {
+	if !validUploadScope(scope, cid) {
+		return "", errors.New("첨부 대상 오류")
+	}
 	if scope == "wiki" {
-		return c.uploadPath(t, "wiki/files?name=", filepath.Base(s.path), f, key)
+		return c.uploadPath(t, "wiki/files?name=", name, f, key)
 	}
 	if scope != "" {
-		return c.uploadPath(t, "schedules/files?scope="+scope+"&channel_id="+cid+"&name=", filepath.Base(s.path), f, key)
+		return c.uploadPath(t, "schedules/files?scope="+scope+"&channel_id="+cid+"&name=", name, f, key)
 	}
-	return c.upload(t, cid, filepath.Base(s.path), f, key)
+	return c.upload(t, cid, name, f, key)
 }

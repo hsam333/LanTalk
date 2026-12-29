@@ -1,8 +1,10 @@
-import React, { useState } from "react";
+import React, { lazy, Suspense, useRef, useState } from "react";
 import { FileText, Plus, X } from "lucide-react";
 import { Combo } from "./combo";
 import { request } from "./transport";
-import { Modal, useConfirm } from "./ui";
+import { Modal, Segments, useConfirm } from "./ui";
+import { bodyFiles, type Format } from "./wikiConv";
+import type { RichHandle } from "./wikiRich";
 import { normal } from "./wikiText";
 import type { DraftInfo } from "./wikiDrafts";
 
@@ -12,6 +14,7 @@ export type WikiTemplate = {
   description: string;
   title_template: string;
   content: string;
+  content_format?: Format;
   tags: string[];
   created_by: string;
   author_name: string;
@@ -23,7 +26,8 @@ export type WikiTemplate = {
 export type TemplateDraft = Pick<
   WikiTemplate,
   "name" | "description" | "title_template" | "content" | "tags"
-> & { id?: string };
+> & { id?: string; content_format?: Format };
+const Rich = lazy(() => import("./wikiRich"));
 
 export const when = (ms: number) =>
   new Date(ms).toLocaleString("ko-KR", {
@@ -285,11 +289,30 @@ export function TemplateForm({
     [err, warn] = useState("");
   const { ask, dialog } = useConfirm();
   const label = initial.id ? "템플릿 수정" : "새 템플릿";
+  // The same choice as the document editor, which keeps it.
+  const [editor, show] = useState<"rich" | "md">(() => {
+    try {
+      return localStorage.getItem("wikiEditorMode") === "md" ? "md" : "rich";
+    } catch {
+      return "rich";
+    }
+  });
+  const [note, tell] = useState("");
+  const rich = useRef<RichHandle>(null);
+  const format: Format = value.content_format ?? (initial.content ? 0 : 1);
+  const unsaved = "저장 형식으로 옮길 수 없는 편집이 있습니다: ";
   const dirty =
     JSON.stringify(value) !== JSON.stringify(initial) ||
     tags !== initial.tags.join(", ");
   async function save() {
     if (busy) return;
+    const flushed = rich.current?.flush();
+    if (flushed && !flushed.ok)
+      return warn(unsaved + (flushed.issues[0]?.text || ""));
+    const content = flushed?.source ?? value.content;
+    const content_format = flushed?.format ?? format;
+    if (bodyFiles(content, content_format).all.size)
+      return warn("템플릿에는 본문 이미지나 첨부 링크를 포함할 수 없습니다.");
     const list = [
       ...new Set(
         tags
@@ -306,11 +329,12 @@ export function TemplateForm({
       name,
       description: normal(value.description),
       title_template: normal(value.title_template),
-      content: value.content,
+      content,
+      content_format,
       tags: list,
     };
     if (
-      encoder.encode(value.content).length > 200000 ||
+      encoder.encode(content).length > 200000 ||
       encoder.encode(JSON.stringify(body)).length > 262144
     )
       return warn("본문이 너무 깁니다. 200KB 이하로 줄이세요.");
@@ -397,16 +421,55 @@ export function TemplateForm({
           }}
         />
       </label>
-      <label>
-        본문 (마크다운)
-        <textarea
-          name="template_content"
-          rows={9}
-          spellCheck={false}
-          value={value.content}
-          onChange={field("content")}
-        />
-      </label>
+      <Segments
+        label="편집기"
+        choices={{ rich: "리치 편집", md: "마크다운 원문" }}
+        value={editor}
+        onChange={(next) => {
+          const flushed = rich.current?.flush();
+          if (flushed && !flushed.ok)
+            return warn(unsaved + (flushed.issues[0]?.text || ""));
+          show(next as "rich" | "md");
+          try {
+            localStorage.setItem("wikiEditorMode", next);
+          } catch {}
+        }}
+      />
+      {editor === "rich" ? (
+        <Suspense fallback={<p className="wikiEmpty">편집기를 불러오는 중</p>}>
+          <Rich
+            ref={rich}
+            templates
+            label="템플릿 본문"
+            content={value.content}
+            format={format}
+            files={[]}
+            pages={[]}
+            change={(saved) => {
+              if (saved.ok)
+                set((v) => ({
+                  ...v,
+                  content: saved.source,
+                  content_format: saved.format,
+                }));
+            }}
+            notice={tell}
+            download={() => {}}
+          />
+        </Suspense>
+      ) : (
+        <label>
+          본문 (마크다운)
+          <textarea
+            name="template_content"
+            rows={9}
+            spellCheck={false}
+            value={value.content}
+            onChange={field("content")}
+          />
+        </label>
+      )}
+      {note && <small role="status">{note}</small>}
       {err && (
         <p role="alert" className="warning">
           {err}

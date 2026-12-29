@@ -8,6 +8,10 @@ import (
 	"os"
 )
 
+// The one place the release version is written. build.ps1 and
+// scripts/verify.ps1 read it from here.
+const appVersion = "0.21.0.0"
+
 func check(err error) {
 	if err != nil {
 		panic(err)
@@ -30,9 +34,9 @@ func main() {
 		var v version.Info
 		check(v.Set(version.LangDefault, version.ProductName, "LanTalk"))
 		check(v.Set(version.LangDefault, version.FileDescription, "랜톡 (LanTalk) "+app))
-		check(v.Set(version.LangDefault, version.OriginalFilename, "lantalk-"+app+".exe"))
-		v.SetFileVersion("0.20.0.0")
-		v.SetProductVersion("0.20.0.0")
+		check(v.Set(version.LangDefault, version.OriginalFilename, "lantalk-"+app+"-v"+appVersion+".exe"))
+		v.SetFileVersion(appVersion)
+		v.SetProductVersion(appVersion)
 		resources.SetVersionInfo(v)
 		for _, arch := range []winres.Arch{winres.ArchAMD64, winres.ArchARM64} {
 			var buf bytes.Buffer

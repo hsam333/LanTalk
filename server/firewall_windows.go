@@ -51,9 +51,8 @@ $ErrorActionPreference = 'Stop'
 try {
     Import-Module (Join-Path $PSHOME 'Modules\NetSecurity\NetSecurity.psd1')
     $server = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%s'))
-    $desktop = Join-Path (Split-Path -LiteralPath $server) 'lantalk-desktop.exe'
     $programs = @($server)
-    if (Test-Path -LiteralPath $desktop -PathType Leaf) { $programs += $desktop }
+    $programs += @(Get-ChildItem -LiteralPath (Split-Path -LiteralPath $server) -Filter 'lantalk-desktop*.exe' -File | ForEach-Object FullName)
 
     function Set-LanTalkRule($displayName, $options) {
         $previous = Get-NetFirewallRule -PolicyStore PersistentStore |

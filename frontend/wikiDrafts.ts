@@ -8,6 +8,8 @@ export type Draft = {
   summary: string;
   base_version: number;
   at: number;
+  format?: 0 | 1;
+  icon?: string;
   fresh?: boolean;
 };
 // page is empty for a new document. key equals the page id for an edit.

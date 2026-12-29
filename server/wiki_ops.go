@@ -14,11 +14,12 @@ import (
 )
 
 type wikiTemplateInput struct {
-	Name        *string   `json:"name"`
-	Description *string   `json:"description"`
-	Title       *string   `json:"title_template"`
-	Content     *string   `json:"content"`
-	Tags        *[]string `json:"tags"`
+	Name        *string         `json:"name"`
+	Description *string         `json:"description"`
+	Title       *string         `json:"title_template"`
+	Content     *string         `json:"content"`
+	Tags        *[]string       `json:"tags"`
+	Format      json.RawMessage `json:"content_format"`
 }
 type wikiOrderInput struct {
 	Parent string   `json:"parent_id"`
@@ -49,6 +50,8 @@ func wikiPayload(parts []string) any {
 				return &wikiMoveInput{}
 			case "copy":
 				return &wikiCopyInput{}
+			case "icon":
+				return &wikiIconInput{}
 			}
 		}
 	}
@@ -68,16 +71,17 @@ type wikiTemplate struct {
 	EditorName  string   `json:"editor_name"`
 	Created     int64    `json:"created_at"`
 	Updated     int64    `json:"updated_at"`
+	Format      int      `json:"content_format"`
 }
 
 const templateSelect = `select t.id,t.name,t.description,t.title_template,t.content,t.tags_json,
- t.created_by,a.display_name,t.updated_by,e.display_name,t.created_at,t.updated_at
+ t.created_by,a.display_name,t.updated_by,e.display_name,t.created_at,t.updated_at,t.content_format
  from wiki_templates t join users a on a.id=t.created_by join users e on e.id=t.updated_by`
 
 func scanTemplate(row calendarScanner) (wikiTemplate, error) {
 	var t wikiTemplate
 	var tags string
-	err := row.Scan(&t.ID, &t.Name, &t.Description, &t.Title, &t.Content, &tags, &t.Author, &t.AuthorName, &t.Editor, &t.EditorName, &t.Created, &t.Updated)
+	err := row.Scan(&t.ID, &t.Name, &t.Description, &t.Title, &t.Content, &tags, &t.Author, &t.AuthorName, &t.Editor, &t.EditorName, &t.Created, &t.Updated, &t.Format)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, missing
 	}
@@ -135,6 +139,10 @@ func (o *wikiRequest) templates(method string, parts []string, i wikiTemplateInp
 	if i.Title != nil {
 		t.Title = wikiText(*i.Title)
 	}
+	t.Format, err = wikiFormat(i.Format, t.Format, i.Content != nil && *i.Content != t.Content)
+	if err != nil {
+		return nil, err
+	}
 	if i.Content != nil {
 		t.Content = *i.Content
 	}
@@ -147,17 +155,24 @@ func (o *wikiRequest) templates(method string, parts []string, i wikiTemplateInp
 		utf8.RuneCountInString(t.Title) > 200 || len(t.Content) > 200000 {
 		return nil, invalid
 	}
+	doc, err := parseLT(t.Content, t.Format)
+	if err != nil {
+		return nil, err
+	}
+	if len(doc.files) > 0 {
+		return nil, problem{400, "템플릿에는 본문 이미지나 첨부 링크를 포함할 수 없습니다."}
+	}
 	tags, err := json.Marshal(t.Tags)
 	if err != nil {
 		return nil, err
 	}
 	now := time.Now().UnixMilli()
 	if method == "POST" {
-		_, err = o.tx.Exec(`insert into wiki_templates(id,name,description,title_template,content,tags_json,created_by,updated_by,created_at,updated_at)
-        values(?,?,?,?,?,?,?,?,?,?)`, t.ID, t.Name, t.Description, t.Title, t.Content, string(tags), o.user.Id, o.user.Id, now, now)
+		_, err = o.tx.Exec(`insert into wiki_templates(id,name,description,title_template,content,tags_json,created_by,updated_by,created_at,updated_at,content_format)
+        values(?,?,?,?,?,?,?,?,?,?,?)`, t.ID, t.Name, t.Description, t.Title, t.Content, string(tags), o.user.Id, o.user.Id, now, now, t.Format)
 	} else {
-		_, err = o.tx.Exec(`update wiki_templates set name=?,description=?,title_template=?,content=?,tags_json=?,updated_by=?,updated_at=? where id=?`,
-			t.Name, t.Description, t.Title, t.Content, string(tags), o.user.Id, now, t.ID)
+		_, err = o.tx.Exec(`update wiki_templates set name=?,description=?,title_template=?,content=?,tags_json=?,updated_by=?,updated_at=?,content_format=? where id=?`,
+			t.Name, t.Description, t.Title, t.Content, string(tags), o.user.Id, now, t.Format, t.ID)
 	}
 	if err != nil {
 		return nil, err
@@ -226,7 +241,7 @@ func (o *wikiRequest) reorderWiki(method string, i wikiOrderInput) (any, error) 
 	return M{"ok": true}, nil
 }
 
-func (o *wikiRequest) wikiEnd(parent string) (int, error) {
+func (o *operation) wikiEnd(parent string) (int, error) {
 	var next int
 	err := o.tx.QueryRow("select coalesce(max(sort_order),-1)+1 from wiki_pages where parent_id is nullif(?,'') and deleted_at=0", parent).Scan(&next)
 	return next, err
@@ -397,6 +412,11 @@ func (o *wikiRequest) copyWiki(ctx context.Context, a *app, id string, i wikiCop
 	}
 	ids := make(map[string]string, len(s.pages))
 	childCount := map[string]int{}
+	copyDocs := map[string]ltDocument{}
+	fileOwners := map[string]string{}
+	for _, f := range s.files {
+		fileOwners[f.id] = f.page
+	}
 	for n, node := range s.pages {
 		p, err := o.wikiItem(node.id)
 		if err != nil {
@@ -405,6 +425,30 @@ func (o *wikiRequest) copyWiki(ctx context.Context, a *app, id string, i wikiCop
 		p.ID = uuid.NewString()
 		ids[node.id] = p.ID
 		p.Version = 0 // saveWiki creates an unlocked page and its v1 revision.
+		doc, err := parseLT(p.Content, p.Format)
+		if err != nil {
+			return nil, err
+		}
+		if i.Files {
+			for _, image := range doc.files {
+				if fileOwners[image.id] != node.id || o.copies[image.id] == "" {
+					return nil, problem{409, "원본 문서 또는 첨부가 변경되었습니다. 다시 복사하세요"}
+				}
+			}
+			p.Content = rewriteLTFiles(p.Content, doc, func(image ltFileRef) (string, bool) { return o.copies[image.id], false })
+		} else {
+			p.Content = rewriteLTFiles(p.Content, doc, func(image ltFileRef) (string, bool) {
+				caption := image.caption
+				if wikiText(caption) == "" {
+					_ = o.tx.QueryRow("select original_name_nfc from file_infos where id=? and wiki_id=?", image.id, node.id).Scan(&caption)
+				}
+				return wikiFilePlaceholder(image.placeholderPrefix("이미지 제외", "첨부 제외"), caption), true
+			})
+		}
+		copyDocs[p.ID], err = parseLT(p.Content, p.Format)
+		if err != nil {
+			return nil, err
+		}
 		if n == 0 {
 			p.Parent, p.Sort = i.Parent, next
 			if title == "" {
@@ -418,7 +462,7 @@ func (o *wikiRequest) copyWiki(ctx context.Context, a *app, id string, i wikiCop
 			p.Sort = childCount[node.parent]
 			childCount[node.parent]++
 		}
-		if err = o.saveWiki(p, wikiInput{}); err != nil {
+		if err = o.saveWikiContent(p, wikiInput{}, true); err != nil {
 			return nil, err
 		}
 	}
@@ -435,6 +479,11 @@ func (o *wikiRequest) copyWiki(ctx context.Context, a *app, id string, i wikiCop
 			return nil, err
 		} else if n != 1 {
 			return nil, invalid
+		}
+	}
+	for id, doc := range copyDocs {
+		if err = wikiValidateBodyFiles(o.tx, id, doc); err != nil {
+			return nil, err
 		}
 	}
 	return o.saved(ids[id])

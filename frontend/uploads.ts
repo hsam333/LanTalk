@@ -110,8 +110,10 @@ export class Uploads {
     this.loading = false;
     this.emit();
   }
-  async add(items?: (File | Selection)[]) {
-    if (this.loading || this.closed) return;
+  // Resolves to the files that arrived in this call.
+  async add(items?: (File | Selection)[]): Promise<FileMeta[]> {
+    if (this.loading || this.closed) return [];
+    const added: FileMeta[] = [];
     const controller = (this.active = new AbortController());
     this.loading = true;
     this.error = "";
@@ -162,6 +164,7 @@ export class Uploads {
         }
         this.touch();
         this.files = [...this.files, f];
+        added.push(f);
         this.emit();
       }
       if (controller.signal.aborted) this.error = "첨부를 취소했습니다.";
@@ -177,6 +180,7 @@ export class Uploads {
       this.loading = false;
       this.emit();
     }
+    return added;
   }
   // The input itself is gone: stop, and give back what no message holds. The
   // server refuses to delete a file that a message already took.

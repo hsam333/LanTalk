@@ -7,6 +7,7 @@ require (
 	github.com/gorilla/websocket v1.5.3
 	github.com/tc-hib/winres v0.3.1
 	github.com/wailsapp/wails/v2 v2.17.4
+	github.com/yuin/goldmark v1.7.17
 	golang.org/x/crypto v0.62.0
 	golang.org/x/image v0.41.0
 	golang.org/x/sys v0.51.0

@@ -6,6 +6,7 @@ import {
   File as FileIcon,
   List,
   LayoutGrid,
+  Rows3,
   Copy,
   ExternalLink,
   RefreshCw,
@@ -95,6 +96,19 @@ const toMeta = (f: FileItem) => ({
   preview: f.preview,
 });
 
+type View = "list" | "compact" | "gallery";
+const views = [
+  ["list", "목록 보기", List],
+  ["compact", "한줄 보기", Rows3],
+  ["gallery", "갤러리 보기", LayoutGrid],
+] as const;
+const savedView = (): View => {
+  try {
+    const value = localStorage.getItem("lm:fb:view");
+    if (value === "compact" || value === "gallery") return value;
+  } catch {}
+  return "list";
+};
 export function FileBrowserModal({
   close,
   channels,
@@ -115,7 +129,7 @@ export function FileBrowserModal({
     [kind, setKind] = useState<Kind>("all"),
     [mine, setMine] = useState(false),
     [sort, setSort] = useState<Sort>("recent"),
-    [view, setView] = useState<"list" | "gallery">("list"),
+    [view, setView] = useState<View>(savedView),
     [items, setItems] = useState<FileItem[]>([]),
     [total, setTotal] = useState(0),
     [totalBytes, setTotalBytes] = useState(0),
@@ -446,14 +460,26 @@ export function FileBrowserModal({
               name_asc: "이름순",
             }}
           />
-          <button
-            aria-pressed={view === "gallery"}
-            aria-label="갤러리 보기"
-            className="toggle"
-            onClick={() => setView(view === "list" ? "gallery" : "list")}
-          >
-            {view === "list" ? <LayoutGrid /> : <List />}
-          </button>
+          <div className="fbViews" role="group" aria-label="보기 방식">
+            {views.map(([id, name, Icon]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={view === id}
+                aria-label={name}
+                title={name}
+                className="toggle"
+                onClick={() => {
+                  setView(id);
+                  try {
+                    localStorage.setItem("lm:fb:view", id);
+                  } catch {}
+                }}
+              >
+                <Icon />
+              </button>
+            ))}
+          </div>
           <button
             aria-label="새로고침"
             disabled={loading}
@@ -502,10 +528,10 @@ export function FileBrowserModal({
       <div className={"fbList " + view}>
         <div className="stretchBody">
           {!loading && !items.length && <p>표시할 파일이 없습니다.</p>}
-          {view === "list"
+          {view === "compact"
             ? items.map((f) => (
                 <div
-                  className="fbRowItem"
+                  className="fbCompactRow"
                   key={f.id}
                   onContextMenu={(e) => {
                     e.preventDefault();
@@ -513,7 +539,7 @@ export function FileBrowserModal({
                     setMenu({ x: e.clientX, y: e.clientY, item: f });
                   }}
                 >
-                  {f.can_delete && (
+                  {f.can_delete ? (
                     <input
                       type="checkbox"
                       className="fbCheck"
@@ -522,63 +548,27 @@ export function FileBrowserModal({
                       disabled={busy}
                       onChange={() => pick(f.id)}
                     />
+                  ) : (
+                    <span className="fbCheck" />
                   )}
-                  <button
-                    className="fbThumb"
-                    onClick={() =>
-                      f.preview
-                        ? setViewer(images.findIndex((i) => i.id === f.id))
-                        : undefined
-                    }
-                    disabled={!f.preview}
-                  >
-                    {f.preview ? (
-                      <Preview file={toMeta(f)} />
-                    ) : (
-                      kindIcon(f.kind)
-                    )}
-                  </button>
-                  <div className="fbInfo">
-                    <div className="fbName" title={f.name}>
-                      {f.name} <small>· {bytes(f.size)}</small>
-                    </div>
-                    <div className="fbMeta">
-                      [{badge(f)}] {f.uploader_name} ·{" "}
-                      {new Date(f.created_at).toLocaleString("ko-KR", {
-                        year: "numeric",
-                        month: "2-digit",
-                        day: "2-digit",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </div>
-                    {f.summary && (
-                      <div
-                        className={
-                          "fbPreviewText" + (expanded.has(f.id) ? " open" : "")
-                        }
-                      >
-                        {expanded.has(f.id)
-                          ? f.summary
-                          : f.summary.replace(/\n\s*\n/g, "\n")}
-                      </div>
-                    )}
-                    {((f.summary?.length || 0) > 90 ||
-                      f.summary?.includes("\n")) && (
-                      <button
-                        className="link"
-                        onClick={() =>
-                          expand((cur) => {
-                            const next = new Set(cur);
-                            if (!next.delete(f.id)) next.add(f.id);
-                            return next;
-                          })
-                        }
-                      >
-                        {expanded.has(f.id) ? "접기" : "내용 펼치기"}
-                      </button>
-                    )}
-                  </div>
+                  <span className="fbKind">{kindIcon(f.kind)}</span>
+                  <span className="fbName" title={f.name}>
+                    {f.name}
+                  </span>
+                  <small className="fbBadge" title={badge(f)}>
+                    [{badge(f)}]
+                  </small>
+                  <small className="fbWho" title={f.uploader_name}>
+                    {f.uploader_name}
+                  </small>
+                  <small>
+                    {new Date(f.created_at).toLocaleDateString("ko-KR", {
+                      year: "2-digit",
+                      month: "2-digit",
+                      day: "2-digit",
+                    })}
+                  </small>
+                  <small className="fbSize">{bytes(f.size)}</small>
                   <Attachment compact file={toMeta(f)} />
                   <button
                     aria-label="더 보기"
@@ -592,50 +582,141 @@ export function FileBrowserModal({
                   </button>
                 </div>
               ))
-            : items.map((f) => (
-                <div
-                  className="fbCard"
-                  key={f.id}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setMenu({ x: e.clientX, y: e.clientY, item: f });
-                  }}
-                >
-                  {f.can_delete && (
-                    <input
-                      type="checkbox"
-                      className="fbCheck"
-                      aria-label={f.name + " 선택"}
-                      checked={selected.has(f.id)}
-                      disabled={busy}
-                      onChange={() => pick(f.id)}
-                    />
-                  )}
-                  <button
-                    className="fbThumb"
-                    onClick={() =>
-                      f.preview
-                        ? setViewer(images.findIndex((i) => i.id === f.id))
-                        : undefined
-                    }
-                    disabled={!f.preview}
+            : view === "list"
+              ? items.map((f) => (
+                  <div
+                    className="fbRowItem"
+                    key={f.id}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setMenu({ x: e.clientX, y: e.clientY, item: f });
+                    }}
                   >
-                    {f.preview ? (
-                      <Preview file={toMeta(f)} />
-                    ) : (
-                      kindIcon(f.kind)
+                    {f.can_delete && (
+                      <input
+                        type="checkbox"
+                        className="fbCheck"
+                        aria-label={f.name + " 선택"}
+                        checked={selected.has(f.id)}
+                        disabled={busy}
+                        onChange={() => pick(f.id)}
+                      />
                     )}
-                  </button>
-                  <div className="fbName" title={f.name}>
-                    {f.name}
+                    <button
+                      className="fbThumb"
+                      onClick={() =>
+                        f.preview
+                          ? setViewer(images.findIndex((i) => i.id === f.id))
+                          : undefined
+                      }
+                      disabled={!f.preview}
+                    >
+                      {f.preview ? (
+                        <Preview file={toMeta(f)} />
+                      ) : (
+                        kindIcon(f.kind)
+                      )}
+                    </button>
+                    <div className="fbInfo">
+                      <div className="fbName" title={f.name}>
+                        {f.name} <small>· {bytes(f.size)}</small>
+                      </div>
+                      <div className="fbMeta">
+                        [{badge(f)}] {f.uploader_name} ·{" "}
+                        {new Date(f.created_at).toLocaleString("ko-KR", {
+                          year: "numeric",
+                          month: "2-digit",
+                          day: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </div>
+                      {f.summary && (
+                        <div
+                          className={
+                            "fbPreviewText" +
+                            (expanded.has(f.id) ? " open" : "")
+                          }
+                        >
+                          {expanded.has(f.id)
+                            ? f.summary
+                            : f.summary.replace(/\n\s*\n/g, "\n")}
+                        </div>
+                      )}
+                      {((f.summary?.length || 0) > 90 ||
+                        f.summary?.includes("\n")) && (
+                        <button
+                          className="link"
+                          onClick={() =>
+                            expand((cur) => {
+                              const next = new Set(cur);
+                              if (!next.delete(f.id)) next.add(f.id);
+                              return next;
+                            })
+                          }
+                        >
+                          {expanded.has(f.id) ? "접기" : "내용 펼치기"}
+                        </button>
+                      )}
+                    </div>
+                    <Attachment compact file={toMeta(f)} />
+                    <button
+                      aria-label="더 보기"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const r = e.currentTarget.getBoundingClientRect();
+                        setMenu({ x: r.left, y: r.bottom, item: f });
+                      }}
+                    >
+                      <MoreVertical />
+                    </button>
                   </div>
-                  <small>
-                    {badge(f)} · {bytes(f.size)}
-                  </small>
-                  <Attachment compact file={toMeta(f)} />
-                </div>
-              ))}
+                ))
+              : items.map((f) => (
+                  <div
+                    className="fbCard"
+                    key={f.id}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setMenu({ x: e.clientX, y: e.clientY, item: f });
+                    }}
+                  >
+                    {f.can_delete && (
+                      <input
+                        type="checkbox"
+                        className="fbCheck"
+                        aria-label={f.name + " 선택"}
+                        checked={selected.has(f.id)}
+                        disabled={busy}
+                        onChange={() => pick(f.id)}
+                      />
+                    )}
+                    <button
+                      className="fbThumb"
+                      onClick={() =>
+                        f.preview
+                          ? setViewer(images.findIndex((i) => i.id === f.id))
+                          : undefined
+                      }
+                      disabled={!f.preview}
+                    >
+                      {f.preview ? (
+                        <Preview file={toMeta(f)} />
+                      ) : (
+                        kindIcon(f.kind)
+                      )}
+                    </button>
+                    <div className="fbName" title={f.name}>
+                      {f.name}
+                    </div>
+                    <small>
+                      {badge(f)} · {bytes(f.size)}
+                    </small>
+                    <Attachment compact file={toMeta(f)} />
+                  </div>
+                ))}
         </div>
       </div>
       {more && (

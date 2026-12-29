@@ -226,3 +226,19 @@ PRAGMA user_version=7;
 ALTER TABLE channel_members ADD COLUMN notify_level TEXT NOT NULL DEFAULT 'all' CHECK (notify_level IN ('all','direct','off'));
 UPDATE channel_members SET notify_level = 'off' WHERE is_muted = 1;
 PRAGMA user_version=8;
+
+-- Migration v9
+ALTER TABLE wiki_pages ADD COLUMN icon TEXT NOT NULL DEFAULT '';
+ALTER TABLE wiki_pages ADD COLUMN content_format INTEGER NOT NULL DEFAULT 0 CHECK (content_format IN (0,1));
+ALTER TABLE wiki_pages ADD COLUMN search_text TEXT NOT NULL DEFAULT '';
+ALTER TABLE wiki_revisions ADD COLUMN content_format INTEGER NOT NULL DEFAULT 0 CHECK (content_format IN (0,1));
+ALTER TABLE wiki_templates ADD COLUMN content_format INTEGER NOT NULL DEFAULT 0 CHECK (content_format IN (0,1));
+-- Distinguish wiki staging from other channel-less uploads for original-image access.
+ALTER TABLE file_infos ADD COLUMN pending_scope TEXT NOT NULL DEFAULT '';
+CREATE TABLE wiki_page_links (
+  page_id TEXT NOT NULL REFERENCES wiki_pages(id) ON DELETE CASCADE,
+  target_title TEXT NOT NULL,
+  PRIMARY KEY (page_id, target_title)
+);
+CREATE INDEX idx_wiki_page_links_target ON wiki_page_links(target_title, page_id);
+PRAGMA user_version=9;

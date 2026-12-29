@@ -643,6 +643,235 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
 .wikiUrl {
   color: var(--muted);
 }
+/* lt-md-v1. The editor uses the same classes, so both views look alike. */
+.wikiText {
+  --lt-muted: #526663;
+  --lt-teal: #08705f;
+  --lt-blue: #1d5fbf;
+  --lt-red: #bf2f22;
+  --lt-amber: #8a5a00;
+  --lt-green: #28722f;
+  --lt-purple: #7a3fb5;
+  --lt-bg-yellow: #fff0b0;
+  --lt-bg-mint: #d3f3e6;
+  --lt-bg-blue: #dcebff;
+  --lt-bg-red: #ffe0db;
+  --lt-bg-purple: #eee2fb;
+  --lt-bg-gray: #e8eded;
+  --lt-bg-teal: #d3eee7;
+}
+[data-theme="dark"] .wikiText {
+  --lt-muted: #a2babd;
+  --lt-teal: #7be0c6;
+  --lt-blue: #9cc6ff;
+  --lt-red: #ffa79b;
+  --lt-amber: #f2c76b;
+  --lt-green: #9bdc9f;
+  --lt-purple: #d3b2ff;
+  --lt-bg-yellow: #4d4218;
+  --lt-bg-mint: #1b4b41;
+  --lt-bg-blue: #22416b;
+  --lt-bg-red: #5a2c27;
+  --lt-bg-purple: #46305f;
+  --lt-bg-gray: #37494f;
+  --lt-bg-teal: #1c4a45;
+}
+.ltMark[data-color="muted"] {
+  color: var(--lt-muted);
+}
+.ltMark[data-color="teal"] {
+  color: var(--lt-teal);
+}
+.ltMark[data-color="blue"] {
+  color: var(--lt-blue);
+}
+.ltMark[data-color="red"] {
+  color: var(--lt-red);
+}
+.ltMark[data-color="amber"] {
+  color: var(--lt-amber);
+}
+.ltMark[data-color="green"] {
+  color: var(--lt-green);
+}
+.ltMark[data-color="purple"] {
+  color: var(--lt-purple);
+}
+.ltMark[data-bg] {
+  padding: 1px 2px;
+  border-radius: 3px;
+  box-decoration-break: clone;
+}
+.wikiText [data-bg="yellow"] {
+  background: var(--lt-bg-yellow);
+}
+.wikiText [data-bg="mint"] {
+  background: var(--lt-bg-mint);
+}
+.wikiText [data-bg="blue"] {
+  background: var(--lt-bg-blue);
+}
+.wikiText [data-bg="red"] {
+  background: var(--lt-bg-red);
+}
+.wikiText [data-bg="purple"] {
+  background: var(--lt-bg-purple);
+}
+.wikiText [data-bg="gray"] {
+  background: var(--lt-bg-gray);
+}
+.wikiText [data-bg="teal"] {
+  background: var(--lt-bg-teal);
+}
+.wikiText u {
+  text-underline-offset: 3px;
+}
+.wikiText :is(sub, sup) {
+  font-size: 0.75em;
+  line-height: 0;
+}
+.wikiText :is(.ltNote, .ltToggle, .ltAlign) {
+  margin: 0.7em 0;
+}
+.ltNote {
+  display: flex;
+  gap: 8px;
+  padding: 7px 11px;
+  background: var(--lt-bg-mint);
+  border: 1px solid #50b19c66;
+  border-radius: 8px;
+}
+.ltNote > svg {
+  flex: none;
+  width: 16px;
+  height: 1.6em;
+  color: var(--lt-teal);
+}
+.ltNote > div {
+  flex: 1;
+  min-width: 0;
+}
+.ltNote[data-kind="warn"] {
+  background: var(--lt-bg-yellow);
+  border-color: #d9a43a88;
+}
+.ltNote[data-kind="warn"] > svg {
+  color: var(--lt-amber);
+}
+.ltNote[data-kind="ok"] {
+  background: #e4f5e6;
+  border-color: #4aa56477;
+}
+[data-theme="dark"] .ltNote[data-kind="ok"] {
+  background: #1d4329;
+}
+.ltNote[data-kind="ok"] > svg {
+  color: var(--lt-green);
+}
+.ltNote[data-kind="err"] {
+  background: var(--lt-bg-red);
+  border-color: #d95b4977;
+}
+.ltNote[data-kind="err"] > svg {
+  color: var(--lt-red);
+}
+.wikiText :is(.ltNote, .ltToggle, .ltAlign) > div > :first-child,
+.ltAlign > :first-child {
+  margin-top: 0;
+}
+.wikiText :is(.ltNote, .ltToggle, .ltAlign) > div > :last-child,
+.ltAlign > :last-child {
+  margin-bottom: 0;
+}
+.ltToggle {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.ltToggle > summary {
+  padding: 5px 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.ltToggle > summary:hover {
+  background: var(--wash);
+}
+.ltToggle > div {
+  padding: 3px 11px 9px;
+}
+.ltAlign[data-align="center"] {
+  text-align: center;
+}
+.ltAlign[data-align="right"] {
+  text-align: right;
+}
+.ltAlign[data-align] .wikiTable > table {
+  margin-inline: auto;
+}
+.ltAlign[data-align="left"] .wikiTable > table {
+  margin-left: 0;
+}
+.ltAlign[data-align="right"] .wikiTable > table {
+  margin-right: 0;
+}
+.wikiText .ltFixed {
+  table-layout: fixed;
+}
+.wikiText .ltFixed :is(th, td) {
+  min-width: 0;
+}
+.wikiText [data-valign="top"] {
+  vertical-align: top;
+}
+.wikiText [data-valign="middle"] {
+  vertical-align: middle;
+}
+.wikiText [data-valign="bottom"] {
+  vertical-align: bottom;
+}
+.ltImage {
+  display: block;
+  width: 75%;
+  margin: 0.3em auto 0.3em 0;
+}
+.ltImage[data-w="25"] {
+  width: 25%;
+}
+.ltImage[data-w="50"] {
+  width: 50%;
+}
+.ltImage[data-w="100"] {
+  width: 100%;
+}
+.ltImage[data-align="center"] {
+  margin-inline: auto;
+}
+.ltImage[data-align="right"] {
+  margin-inline: auto 0;
+}
+.workspace .ltImage > button {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  cursor: zoom-in;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.ltImage img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.ltCaption {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.86em;
+  text-align: center;
+  color: var(--muted);
+}
+.ltGone {
+  color: var(--muted);
+}
 .wikiFiles {
   margin-top: 20px;
   padding-top: 8px;
@@ -1180,4 +1409,527 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   .wiki .wikiSave input {
     flex-basis: 100%;
   }
+}
+
+/* ---- Rich editor (wikiRich.tsx) ---- */
+.wikiTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wikiTitleRow .wikiTitle {
+  flex: 1;
+  min-width: 0;
+}
+.workspace .wikiIconButton {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.wikiHead h1 > svg,
+.wikiCard strong > svg,
+.wikiOpen > svg,
+.wikiCrumbs button > svg,
+.wikiRef > svg {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  vertical-align: -0.12em;
+  margin-right: 4px;
+}
+.wikiModes .segments {
+  margin: 0;
+}
+.wikiModes .segments legend {
+  position: absolute;
+  clip-path: inset(100%);
+}
+.wikiModes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.wikiEditBody {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+  min-height: 0;
+}
+.wikiEditBody.dropping {
+  outline: 2px dashed currentColor;
+  outline-offset: 4px;
+}
+.wikiEditBody .wikiDraft {
+  flex: 1;
+  min-height: 180px;
+}
+.wikiEditBody .wikiUploads {
+  flex: none;
+  max-height: 28%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.wikiStatus {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+.wikiStatus [data-over] {
+  color: #c0392b;
+}
+.rtEditor {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--line, #8886);
+  border-radius: 8px;
+  flex: 1;
+  min-height: 220px;
+}
+.wikiForm .rtEditor {
+  height: 40vh;
+  flex: none;
+  min-height: 240px;
+  flex: none;
+}
+.workspace .rtBar,
+.rtBar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  border-bottom: 1px solid var(--line, #8886);
+  scrollbar-width: thin;
+  margin: 0;
+}
+.rtEditor .rtBar button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: auto;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 5px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.rtEditor .rtBar button svg {
+  width: 16px;
+  height: 16px;
+}
+.rtEditor .rtBar button .rtCaret {
+  width: 10px;
+  height: 10px;
+}
+.rtEditor .rtBar button[aria-pressed="true"] {
+  background: #08705f33;
+}
+.rtEditor .rtBar .rtHelp {
+  margin-left: auto;
+}
+.rtGuide {
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line, #8886);
+}
+.rtPrompt {
+  display: flex;
+  gap: 6px;
+  align-items: end;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line, #8886);
+}
+.rtPrompt label {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+}
+.rtScroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+/* Tiptap's own style tag is blocked by the CSP, so its rules live here. */
+.wikiText.rtBody {
+  outline: none;
+  min-height: 100%;
+  box-sizing: border-box;
+  padding: 10px 14px 40px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  position: relative;
+}
+.rtBody p:empty::after,
+.rtBody p > br.ProseMirror-trailingBreak:only-child {
+  content: "";
+}
+.rtBody li > p,
+.rtBody th > p,
+.rtBody td > p {
+  margin: 0;
+}
+.rtBody img.ProseMirror-separator {
+  display: inline !important;
+  border: none !important;
+  margin: 0 !important;
+}
+.rtBody .ProseMirror-gapcursor {
+  display: none;
+  pointer-events: none;
+  position: relative;
+}
+.rtBody .ProseMirror-gapcursor::after {
+  content: "";
+  display: block;
+  position: absolute;
+  top: -2px;
+  width: 20px;
+  border-top: 1px solid currentColor;
+}
+.rtBody.ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+.rtBody .ProseMirror-selectednode {
+  outline: 2px solid #08705f;
+}
+.rtBody ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 4px;
+}
+.rtBody ul[data-type="taskList"] > li {
+  display: flex;
+  gap: 6px;
+}
+.rtBody ul[data-type="taskList"] > li > div {
+  flex: 1;
+  min-width: 0;
+}
+.rtBody .tableWrapper {
+  overflow-x: auto;
+  margin: 8px 0;
+}
+.rtBody table {
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.rtBody :is(th, td) {
+  position: relative;
+  box-sizing: border-box;
+  vertical-align: top;
+}
+.rtBody :is(th, td)[data-align="center"] {
+  text-align: center;
+}
+.rtBody :is(th, td)[data-align="right"] {
+  text-align: right;
+}
+.rtBody :is(th, td)[data-valign="middle"] {
+  vertical-align: middle;
+}
+.rtBody :is(th, td)[data-valign="bottom"] {
+  vertical-align: bottom;
+}
+.rtBody .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #08705f30;
+  pointer-events: none;
+}
+.rtBody .column-resize-handle {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: -2px;
+  width: 4px;
+  background: #08705f;
+  pointer-events: none;
+}
+.rtBody.resize-cursor {
+  cursor: col-resize;
+}
+.rtBody.rtRowResize {
+  cursor: row-resize;
+}
+.rtBody .ltNote {
+  display: block;
+}
+.rtBody .ltNote::before {
+  content: "안내";
+  font-size: 11px;
+  font-weight: 700;
+}
+.rtBody .ltNote[data-kind="warn"]::before {
+  content: "주의";
+}
+.rtBody .ltNote[data-kind="ok"]::before {
+  content: "확인";
+}
+.rtBody .ltNote[data-kind="err"]::before {
+  content: "경고";
+}
+.rtBody .ltSummary {
+  font-weight: 600;
+}
+.rtBody .ltSummary::before {
+  content: "▾ ";
+}
+.rtBody .ltRaw {
+  border: 1px dashed #8889;
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin: 8px 0;
+}
+.rtBody span.wikiRef {
+  text-decoration: underline;
+  cursor: default;
+}
+.rtBody a[href^="lantalk-file:"],
+.workspace .wikiText .ltFile {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid #8887;
+  border-radius: 12px;
+  text-decoration: none;
+  cursor: pointer;
+  vertical-align: baseline;
+}
+.rtBody a[href^="lantalk-file:"]::before {
+  content: "⤓";
+}
+.workspace .wikiText .ltFile svg {
+  width: 13px;
+  height: 13px;
+}
+.rtBody .ltImage > button {
+  cursor: default;
+}
+.rtMenu {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  max-width: 260px;
+  padding: 4px;
+  border: 1px solid #8886;
+  border-radius: 8px;
+  background: var(--panel, Canvas);
+  color: inherit;
+  box-shadow: 0 8px 24px #0004;
+}
+.rtMenu hr {
+  width: 100%;
+  margin: 4px 0;
+}
+.rtMenu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 26px;
+  padding: 2px 8px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-size: 13px;
+  white-space: nowrap;
+  color: inherit;
+}
+.rtMenu
+  button:is(:hover, :focus-visible, [aria-selected="true"]):not(:disabled) {
+  background: #08705f30;
+}
+.rtMenu button span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rtMenu button svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.rtSubWrap {
+  position: relative;
+}
+.rtMenu.rtSub {
+  position: absolute;
+  left: 100%;
+  top: -4px;
+  max-height: 60vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.rtMenu[data-flip="true"] .rtSub {
+  left: auto;
+  right: 100%;
+}
+.rtSuggest {
+  max-height: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.rtSuggest button {
+  flex: none;
+}
+.rtSwatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid #8888;
+  flex: none;
+}
+.rtSwatch[data-color="default"] {
+  background: currentColor;
+}
+.rtSwatch:is([data-color="muted"]) {
+  background: #6b7f7c;
+}
+.rtSwatch[data-color="teal"] {
+  background: #08705f;
+}
+.rtSwatch[data-color="blue"] {
+  background: #1d5fbf;
+}
+.rtSwatch[data-color="red"] {
+  background: #bf2f22;
+}
+.rtSwatch[data-color="amber"] {
+  background: #b77900;
+}
+.rtSwatch[data-color="green"] {
+  background: #28722f;
+}
+.rtSwatch[data-color="purple"] {
+  background: #7a3fb5;
+}
+.rtSwatch[data-bg="yellow"] {
+  background: #ffe566;
+}
+.rtSwatch[data-bg="mint"] {
+  background: #9fe6cc;
+}
+.rtSwatch[data-bg="blue"] {
+  background: #9cc6ff;
+}
+.rtSwatch[data-bg="red"] {
+  background: #ffb0a5;
+}
+.rtSwatch[data-bg="purple"] {
+  background: #cfaef5;
+}
+.rtSwatch[data-bg="gray"] {
+  background: #bbc4c4;
+}
+.rtSwatch[data-bg="teal"] {
+  background: #8fd8c8;
+}
+
+/* ---- Attachments and icons ---- */
+.bodyFiles h3 {
+  margin: 8px 0 4px;
+  font-size: 13px;
+}
+.bodyFile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  min-width: 0;
+}
+.bodyFile > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bodyFile > svg {
+  width: 32px;
+  height: 20px;
+  flex: none;
+}
+.bodyFile b {
+  flex: none;
+  font-size: 11px;
+  padding: 0 6px;
+  border: 1px solid #8887;
+  border-radius: 8px;
+}
+.bodyFile button {
+  flex: none;
+}
+.bodyFile button svg {
+  width: 14px;
+  height: 14px;
+}
+.workspace .bodyFile .bodyThumb {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  overflow: hidden;
+}
+.bodyThumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.iconPicker .iconGroups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.iconPicker .iconGroups [aria-pressed="true"],
+.iconGrid [aria-pressed="true"] {
+  background: #08705f33;
+}
+.iconGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+  gap: 4px;
+  max-height: 46vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.iconGrid button {
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.iconGrid svg {
+  width: 18px;
+  height: 18px;
+}
+.wikiFormat > summary {
+  cursor: pointer;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.rtRowGuide {
+  position: fixed;
+  z-index: 60;
+  height: 2px;
+  background: #08705f;
+  pointer-events: none;
 }

@@ -4,6 +4,8 @@ export type FileMeta = {
   name: string;
   size: number;
   preview: boolean | number;
+  width?: number;
+  height?: number;
 };
 export type Selection = { Key: string; Name: string };
 export type NativePrefs = { Close: string; Startup: boolean; Warning: string };
@@ -31,10 +33,17 @@ type Native = {
   Progress: (id: string) => Promise<number>;
   CancelTransfer: (id: string) => Promise<void>;
   BeginFile: (channel: string, name: string) => Promise<string>;
+  BeginScopedFile: (
+    scope: string,
+    channel: string,
+    name: string,
+  ) => Promise<string>;
   Chunk: (id: string, data: string) => Promise<void>;
   CancelFile: (id: string) => Promise<void>;
   FinishFile: (id: string) => Promise<string>;
   Preview: (id: string) => Promise<string>;
+  WikiOriginalImage: (page: string, id: string) => Promise<string>;
+  CancelWikiOriginalImage: () => Promise<void>;
   Download: (
     id: string,
     name: string,
@@ -352,14 +361,16 @@ export async function upload(
     );
   }
   if (file.size > 10737418240) throw Error("파일당 최대 10GiB입니다.");
-  if (desktop && scope === "wiki")
-    throw Error("파일을 끌어 놓거나 첨부 버튼으로 선택하세요.");
   if (desktop) {
     if (!file.type.startsWith("image/") || file.size > 50000000)
       throw Error(
         "붙여넣기는 50MB 이하 이미지만 가능합니다. 다른 파일은 드롭하거나 선택하세요.",
       );
-    const id = await desktop.BeginFile(cid, file.name);
+    // A pasted wiki image stays in the wiki scope from the first byte.
+    const id =
+      scope === "wiki"
+        ? await desktop.BeginScopedFile("wiki", "", file.name)
+        : await desktop.BeginFile(cid, file.name);
     try {
       for (let offset = 0; offset < file.size; offset += 196608) {
         signal.throwIfAborted();

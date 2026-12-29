@@ -189,11 +189,23 @@ func (a *app) upload(w http.ResponseWriter, r *http.Request, cid, uid, key, scop
 		}
 	}()
 	path := ""
+	width, height := 0, 0
+	mime := "application/octet-stream"
 	if preview(dst, thumb) {
 		path = id + ".jpg"
+		if f, err := os.Open(dst); err == nil {
+			cfg, kind, err := image.DecodeConfig(f)
+			f.Close()
+			if err == nil && cfg.Width > 0 && cfg.Height > 0 && cfg.Width <= ltMaxDim && cfg.Height <= ltMaxDim && cfg.Width*cfg.Height <= ltMaxPixels {
+				width, height = cfg.Width, cfg.Height
+				if kind == "png" || kind == "jpeg" || kind == "gif" {
+					mime = "image/" + kind
+				}
+			}
+		}
 	}
-	res, e := a.db.ExecContext(r.Context(), `insert into file_infos(id,uploader_id,channel_id,original_name_nfc,mime_type,size_bytes,storage_path,preview_path,created_at)
- select ?,?,nullif(?,''),?,'application/octet-stream',?,?,?,? where (? or exists(select 1 from channel_members where user_id=? and channel_id=? and joined_seq=?)) and exists(select 1 from sessions where token_hash=? and user_id=? and expires_at>unixepoch())`, id, uid, cid, name, n, id, path, time.Now().UnixMilli(), withoutChannel, uid, cid, joined, key, uid)
+	res, e := a.db.ExecContext(r.Context(), `insert into file_infos(id,uploader_id,channel_id,original_name_nfc,mime_type,size_bytes,storage_path,preview_path,created_at,width,height,pending_scope)
+ select ?,?,nullif(?,''),?,?,?,?,?,?,?,?,? where (? or exists(select 1 from channel_members where user_id=? and channel_id=? and joined_seq=?)) and exists(select 1 from sessions where token_hash=? and user_id=? and expires_at>unixepoch())`, id, uid, cid, name, mime, n, id, path, time.Now().UnixMilli(), width, height, scope, withoutChannel, uid, cid, joined, key, uid)
 	if e != nil {
 		fail()
 		return
@@ -207,7 +219,7 @@ func (a *app) upload(w http.ResponseWriter, r *http.Request, cid, uid, key, scop
 		a.discard(w, id, uid)
 		return
 	}
-	reply(w, 200, M{"id": id, "name": name, "size": n, "preview": path != ""})
+	reply(w, 200, M{"id": id, "name": name, "size": n, "preview": path != "", "width": width, "height": height})
 }
 
 type fileListItem struct {
@@ -466,6 +478,8 @@ func (a *app) deleteOwnFiles(w http.ResponseWriter, r *http.Request, uid, key st
 	channels, calendars := map[string]bool{}, map[string]bool{}
 	wikiChanged := false
 	now := time.Now().UnixMilli()
+	type deletionTarget struct{ id, cid, pid, sid, wid string }
+	targets := make([]deletionTarget, 0, len(ids))
 	for _, id := range ids {
 		var cid, pid, sid, wid string
 		err := tx.QueryRowContext(ctx, visibleFilesSQL+
@@ -479,6 +493,16 @@ func (a *app) deleteOwnFiles(w http.ResponseWriter, r *http.Request, uid, key st
 			fail()
 			return
 		}
+		targets = append(targets, deletionTarget{id, cid, pid, sid, wid})
+	}
+	if err = wikiDeleteGuard(tx, ids); err != nil {
+		if !writeWikiConflict(w, err) {
+			fail()
+		}
+		return
+	}
+	for _, target := range targets {
+		id, cid, pid, sid, wid := target.id, target.cid, target.pid, target.sid, target.wid
 		if pid != "" {
 			_, err = tx.ExecContext(ctx, `update file_infos
  set delete_at=?,size_bytes=0,preview_path='',storage_path='' where id=? and delete_at=0`, now, id)

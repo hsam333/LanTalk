@@ -62,6 +62,8 @@ type scheduleFile struct {
 	Size    int64  `json:"size"`
 	Preview bool   `json:"preview"`
 	Deleted bool   `json:"deleted"`
+	Width   int    `json:"width,omitempty"`
+	Height  int    `json:"height,omitempty"`
 }
 
 var korea = time.FixedZone("KST", 9*3600)
@@ -251,8 +253,8 @@ func (o *operation) saveCalendar(s schedule, create bool, i scheduleInput, copie
 		}
 	}
 	for _, fid := range append(i.Files, i.Add...) {
-		res, e := o.tx.Exec(`update file_infos set schedule_id=? where id=? and uploader_id=? and channel_id is nullif(?,'')
-  and schedule_id is null and wiki_id is null and post_id is null and is_preserved=0 and delete_at=0`, s.ID, fid, o.user.Id, s.Channel)
+		res, e := o.tx.Exec(`update file_infos set schedule_id=?,pending_scope='' where id=? and uploader_id=? and channel_id is nullif(?,'')
+  and schedule_id is null and wiki_id is null and post_id is null and is_preserved=0 and delete_at=0 and pending_scope in ('',?)`, s.ID, fid, o.user.Id, s.Channel, s.Scope)
 		if e != nil {
 			return e
 		}

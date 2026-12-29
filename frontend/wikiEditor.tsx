@@ -1,4 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Bold,
   Code,
@@ -12,16 +19,31 @@ import {
   Table,
   X,
 } from "lucide-react";
-import { Failure, request } from "./transport";
+import { desktop, Failure, request } from "./transport";
 import { useAttachments } from "./extras";
 import { useFrame } from "./motion";
 import { CopyButton } from "./phase4";
 import { Modal, Segments, useConfirm } from "./ui";
 import { WikiText, normal } from "./wikiText";
 import { dropDraft, readDraft, writeDraft } from "./wikiDrafts";
+import { bodyFiles, fileHref, openWiki, type Format } from "./wikiConv";
+import {
+  chooseFiles,
+  BodyFiles,
+  DocIcon,
+  IconPicker,
+  saveFile,
+} from "./wikiParts";
+import type { RichHandle } from "./wikiRich";
+import type { FileMeta } from "./transport";
 import type { WikiPage, WikiSummary } from "./wiki";
 
+const Rich = lazy(() => import("./wikiRich"));
+const usedMessage = "본문에서 먼저 제거한 뒤 삭제하세요.";
+
 export type Values = {
+  format: Format;
+  icon: string;
   title: string;
   content: string;
   tags: string[];
@@ -39,6 +61,8 @@ const same = (a: Values, b: Values) =>
   a.title === b.title &&
   a.content === b.content &&
   a.parent_id === b.parent_id &&
+  a.format === b.format &&
+  a.icon === b.icon &&
   a.summary === b.summary &&
   a.tags.join("\n") === b.tags.join("\n");
 const hhmm = (ms: number) =>
@@ -148,6 +172,8 @@ export function WikiEditor({
           tags: draft.tags,
           parent_id: draft.parent_id || "",
           summary: draft.summary || "",
+          format: draft.format ?? initial.format,
+          icon: draft.icon ?? initial.icon,
         }
       : initial,
   );
@@ -160,6 +186,21 @@ export function WikiEditor({
       return "split";
     }
   });
+  const [editor, switchEditor] = useState<"rich" | "md">(() => {
+    try {
+      return localStorage.getItem("wikiEditorMode") === "md" ? "md" : "rich";
+    } catch {
+      return "rich";
+    }
+  });
+  const [generation, renew] = useState(0),
+    [richError, refuse] = useState(""),
+    [iconOpen, chooseIcon] = useState(false),
+    [notice, tell] = useState("");
+  // The icon this edit started from: the server compares before replacing it.
+  const [baseIcon, rebaseIcon] = useState(page?.icon ?? "");
+  const rich = useRef<RichHandle>(null);
+  const blockRef = useRef(0);
   const [tag, typeTag] = useState(""),
     [preview, render] = useState(values.content),
     [removed, remove] = useState<string[]>([]),
@@ -175,7 +216,14 @@ export function WikiEditor({
   // without saving returns to it.
   const [kept, settle] = useState({ values, draft });
   const { ask, dialog } = useConfirm();
-  const upload = useAttachments("", saving, "wiki");
+  const upload = useAttachments(
+    "",
+    saving,
+    "wiki",
+    undefined,
+    undefined,
+    (files) => insert(files),
+  );
   const locked = saving || upload.loading;
   const changed =
     !same(values, kept.values) || !!tag.trim() || removed.length > 0;
@@ -234,7 +282,10 @@ export function WikiEditor({
     busy: saving,
     changed,
     files: upload.files.length,
-    flush: () => store(true),
+    flush: () => {
+      rich.current?.flush();
+      store(true);
+    },
     discard: forget,
   };
   useEffect(() => {
@@ -242,7 +293,10 @@ export function WikiEditor({
     return () => clearTimeout(timer);
   }, [values]);
   useEffect(() => {
-    const flush = () => keeper.current();
+    const flush = () => {
+      rich.current?.flush();
+      keeper.current();
+    };
     const hide = () => {
       if (document.hidden) flush();
     };
@@ -371,8 +425,120 @@ export function WikiEditor({
   }
 
   const used = useMemo(() => size(values.content), [values.content]);
+  const letters = useMemo(() => {
+    const all = Array.from(values.content);
+    return [all.length, all.filter((c) => !/\s/.test(c)).length];
+  }, [values.content]);
+  const inBody = useMemo(
+    () => bodyFiles(values.content, values.format),
+    [values.content, values.format],
+  );
+  const kept_ = (page?.files || []).filter((f) => !removed.includes(f.id));
+  const allFiles = [...kept_, ...upload.files];
+  const say = (text: string) => tell(text);
+
+  function onRich(saved: {
+    ok: boolean;
+    source: string;
+    format: Format;
+    issues: { text: string }[];
+  }) {
+    if (!saved.ok)
+      return refuse(saved.issues[0]?.text || "저장할 수 없는 형식입니다.");
+    refuse("");
+    if (
+      saved.source === latest.current.values.content &&
+      saved.format === latest.current.values.format
+    )
+      return;
+    const part = { content: saved.source, format: saved.format };
+    latest.current.values = { ...latest.current.values, ...part };
+    change(part);
+  }
+  // Attachments into the body, whichever editor is open.
+  function insert(files: FileMeta[]) {
+    if (editor === "rich") return rich.current?.insertFiles(files);
+  }
+  function insertOne(f: FileMeta) {
+    if (editor === "rich") return rich.current?.insertFiles([f]);
+    const el = area.current;
+    if (!el) return;
+    change({ format: 1 });
+    const text = f.preview
+      ? "![](" + fileHref(f.id) + ")"
+      : "[" +
+        f.name.replace(/[\\[\]`*_<>&!|{}~]/g, "\\$&") +
+        "](" +
+        fileHref(f.id) +
+        ")";
+    replace(el.selectionStart, el.selectionEnd, text);
+  }
+  function detach(f: FileMeta, inText: boolean) {
+    warn("");
+    // The rich editor reports a little after typing, so it is asked again.
+    const flushed = rich.current?.flush();
+    const now = flushed?.ok
+      ? bodyFiles(flushed.source, flushed.format).all.has(f.id)
+      : inText;
+    if (now) return warn(usedMessage);
+    if (upload.files.some((v) => v.id === f.id)) return upload.remove(f);
+    remove((list) => [...list, f.id]);
+  }
+  function blockAt(offset: number) {
+    const { blocks } = openWiki(values.content, values.format);
+    const i = blocks.findIndex((b) => offset <= b.end);
+    return i < 0 ? blocks.length - 1 : i;
+  }
+  function show(next: "rich" | "md") {
+    if (next === editor) return;
+    const go = (content: string, format: Format) => {
+      refuse("");
+      switchEditor(next);
+      try {
+        localStorage.setItem("wikiEditorMode", next);
+      } catch {}
+      if (next === "md") {
+        render(content);
+        const at =
+          openWiki(content, format).blocks[blockRef.current]?.start ?? 0;
+        frame(() => {
+          area.current?.focus();
+          area.current?.setSelectionRange(at, at);
+        });
+      }
+    };
+    if (next === "rich") {
+      blockRef.current = blockAt(area.current?.selectionStart ?? 0);
+      return go(values.content, values.format);
+    }
+    blockRef.current = rich.current?.block() ?? 0;
+    const saved = rich.current?.flush();
+    if (saved && !saved.ok)
+      return ask({
+        title: "원문 모드로 전환",
+        detail:
+          "저장 형식으로 옮길 수 없는 최근 변경이 있습니다 (" +
+          (saved.issues[0]?.text || "") +
+          "). 그 변경을 버리고 원문 모드로 전환할까요?",
+        accept: "전환",
+        action: () =>
+          go(latest.current.values.content, latest.current.values.format),
+      });
+    go(saved?.source ?? values.content, saved?.format ?? values.format);
+  }
   async function save(force = false) {
     if (locked) return;
+    const flushed = rich.current?.flush();
+    if (flushed && !flushed.ok) {
+      warn(
+        "저장 형식으로 옮길 수 없습니다: " +
+          (flushed.issues[0]?.text || "") +
+          " · 실행취소하거나 원문 모드에서 확인하세요.",
+      );
+      return;
+    }
+    const content = flushed?.source ?? values.content;
+    const format = flushed?.format ?? values.format;
     const title = normal(values.title);
     let tags: string[];
     try {
@@ -380,16 +546,27 @@ export function WikiEditor({
       if (!title) throw Error("제목을 입력하세요.");
       if (Array.from(title).length > 200)
         throw Error("제목은 200자까지 입력할 수 있습니다.");
-      if (used > limit)
+      if (size(content) > limit)
         throw Error("본문이 너무 깁니다. 문서를 나누어 저장하세요.");
     } catch (e) {
       warn((e as Error).message);
       return;
     }
     const files = upload.files.map((f) => f.id);
+    const refs = bodyFiles(content, format).all;
+    if (removed.some((id) => refs.has(id))) {
+      warn(usedMessage);
+      return;
+    }
     const body = {
       title,
-      content: values.content,
+      content,
+      content_format: format,
+      ...(!page
+        ? { icon: values.icon }
+        : values.icon !== baseIcon
+          ? { icon: values.icon, base_icon: baseIcon }
+          : {}),
       tags,
       summary: normal(values.summary),
       ...(!page || values.parent_id !== page.parent_id
@@ -421,7 +598,17 @@ export function WikiEditor({
       dropDraft(me, draftKey);
       done(saved);
     } catch (e) {
-      if (e instanceof Failure && e.status === 409 && e.data?.current_version)
+      if (e instanceof Failure && e.data?.reason === "icon_conflict") {
+        rebaseIcon(e.data.current_icon ?? "");
+        change({ icon: e.data.current_icon ?? "" });
+        warn(
+          "다른 사용자가 문서 아이콘을 변경했습니다. 바뀐 아이콘을 반영했으니 다시 저장하세요.",
+        );
+      } else if (
+        e instanceof Failure &&
+        e.status === 409 &&
+        e.data?.current_version
+      )
         collide({
           version: e.data.current_version,
           by: e.data.updated_by || "다른 사용자",
@@ -460,7 +647,7 @@ export function WikiEditor({
   const parent = pages.find((p) => p.id === values.parent_id);
   const renamed =
     !!page && normal(values.title) !== page.title && page.backlinks.length > 0;
-  const left = page?.files.filter((f) => !f.deleted) || [];
+  const dead = page?.files.filter((f) => removed.includes(f.id)) || [];
   return (
     <div
       className="wikiEditor"
@@ -470,7 +657,11 @@ export function WikiEditor({
         if (key === "s") {
           e.preventDefault();
           void save();
-        } else if (e.target === area.current && (key === "b" || key === "i")) {
+        } else if (
+          editor === "md" &&
+          e.target === area.current &&
+          (key === "b" || key === "i")
+        ) {
           e.preventDefault();
           if (key === "b") wrap("**", "굵은 글씨");
           else wrap("*", "기울임");
@@ -490,6 +681,7 @@ export function WikiEditor({
                 action: () => {
                   latest.current.pinned = false;
                   set(initial);
+                  renew((n) => n + 1);
                   rebase(page?.version || 0);
                   render(initial.content);
                   mark(false);
@@ -512,14 +704,25 @@ export function WikiEditor({
           저장할 때 반영 방법을 선택합니다.
         </div>
       )}
-      <input
-        className="wikiTitle"
-        data-focus
-        aria-label="문서 제목"
-        placeholder="문서 제목"
-        value={values.title}
-        onChange={(e) => change({ title: e.target.value })}
-      />
+      <div className="wikiTitleRow">
+        <button
+          type="button"
+          className="wikiIconButton"
+          title="아이콘 변경"
+          aria-label="아이콘 변경"
+          onClick={() => chooseIcon(true)}
+        >
+          <DocIcon id={values.icon} />
+        </button>
+        <input
+          className="wikiTitle"
+          data-focus
+          aria-label="문서 제목"
+          placeholder="문서 제목"
+          value={values.title}
+          onChange={(e) => change({ title: e.target.value })}
+        />
+      </div>
       {renamed && (
         <small className="wikiHint">
           이 문서를 참조하는 {page!.backlinks.length}개 문서의 [[링크]]는 이전
@@ -569,88 +772,146 @@ export function WikiEditor({
           />
         </div>
       </div>
-      <div className="wikiTools">
-        {tools.map(([name, icon, run]) => (
-          <button
-            type="button"
-            key={name}
-            title={name}
-            aria-label={name}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={run}
-          >
-            {icon}
-          </button>
-        ))}
+      <div className="wikiModes">
         <Segments
-          label="편집 방식"
-          choices={{ single: "단독 편집", split: "좌우 분할 편집" }}
-          value={mode}
-          onChange={arrange}
+          label="편집기"
+          choices={{ rich: "리치 편집", md: "마크다운 원문" }}
+          value={editor}
+          onChange={(v) => show(v as "rich" | "md")}
         />
+        {editor === "md" && (
+          <Segments
+            label="편집 방식"
+            choices={{ single: "단독 편집", split: "좌우 분할 편집" }}
+            value={mode}
+            onChange={arrange}
+          />
+        )}
       </div>
       <div
         ref={upload.box}
-        className={
-          "composeBox wikiDraft " + mode + (upload.drag ? " dropping" : "")
-        }
+        className={"wikiEditBody" + (upload.drag ? " dropping" : "")}
       >
-        <textarea
-          ref={area}
-          aria-label="문서 본문"
-          placeholder="마크다운으로 작성하세요. [[문서 제목]]으로 다른 문서를 연결합니다."
-          spellCheck={false}
-          value={values.content}
-          onChange={(e) => change({ content: e.target.value })}
-          onPaste={(e) => {
-            if (e.clipboardData.files.length) {
-              e.preventDefault();
-              void upload.add(Array.from(e.clipboardData.files));
-            }
-          }}
-        />
-        {mode === "split" && (
-          <section className="wikiScroll wikiPreview" aria-label="미리보기">
-            <div className="stretchBody">
-              {preview.trim() ? (
-                <WikiText text={preview} titles={titles} open={openTitle} />
-              ) : (
-                <p className="wikiEmpty">미리보기가 여기에 표시됩니다.</p>
+        {editor === "rich" ? (
+          <Suspense
+            fallback={<p className="wikiEmpty">편집기를 불러오는 중</p>}
+          >
+            <Rich
+              key={generation}
+              ref={rich}
+              content={values.content}
+              format={values.format}
+              block={blockRef.current}
+              files={allFiles}
+              pages={pages.filter((p) => p.id !== id)}
+              change={onRich}
+              attach={async (files) =>
+                upload.add(files || (desktop ? undefined : await chooseFiles()))
+              }
+              notice={say}
+              download={(f) => void saveFile(f, say)}
+            />
+          </Suspense>
+        ) : (
+          <>
+            <div className="wikiTools">
+              {tools.map(([name, icon, run]) => (
+                <button
+                  type="button"
+                  key={name}
+                  title={name}
+                  aria-label={name}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={run}
+                >
+                  {icon}
+                </button>
+              ))}
+            </div>
+            <div className={"composeBox wikiDraft " + mode}>
+              <textarea
+                ref={area}
+                aria-label="문서 본문"
+                placeholder="마크다운으로 작성하세요. [[문서 제목]]으로 다른 문서를 연결합니다."
+                spellCheck={false}
+                value={values.content}
+                onChange={(e) => change({ content: e.target.value })}
+                onPaste={(e) => {
+                  if (e.clipboardData.files.length) {
+                    e.preventDefault();
+                    void upload.add(Array.from(e.clipboardData.files));
+                  }
+                }}
+              />
+              {mode === "split" && (
+                <section
+                  className="wikiScroll wikiPreview"
+                  aria-label="미리보기"
+                >
+                  <div className="stretchBody">
+                    {preview.trim() ? (
+                      <WikiText
+                        text={preview}
+                        format={values.format}
+                        files={allFiles}
+                        titles={titles}
+                        open={openTitle}
+                      />
+                    ) : (
+                      <p className="wikiEmpty">미리보기가 여기에 표시됩니다.</p>
+                    )}
+                  </div>
+                </section>
               )}
             </div>
-          </section>
+          </>
         )}
-      </div>
-      <div className="wikiUploads">
-        <div>
-          {upload.picker}
-          <span>첨부파일</span>
+        <p className="wikiStatus">
           <small data-over={used > limit || undefined}>
-            본문 {(used / 1000).toFixed(1)} / 200KB
+            글자 {letters[0].toLocaleString()} (공백 제외{" "}
+            {letters[1].toLocaleString()}) · 본문 {(used / 1000).toFixed(1)} /
+            200KB
+            {used > 180000 && " · 저장 요청 한도(262KB)에 가깝습니다"}
             {!room && " · 임시저장 공간이 부족합니다"}
           </small>
-        </div>
-        {left.length > 0 && (
-          <div className="wikiKept">
-            {left.map((f) => (
-              <label className="remember" key={f.id}>
-                <input
-                  type="checkbox"
-                  checked={removed.includes(f.id)}
-                  onChange={(e) =>
-                    remove(
-                      e.target.checked
-                        ? [...removed, f.id]
-                        : removed.filter((v) => v !== f.id),
-                    )
-                  }
-                />
-                {f.name} 삭제
-              </label>
-            ))}
-          </div>
+          {notice && <small role="status">{notice}</small>}
+        </p>
+        {richError && (
+          <p role="alert" className="warning">
+            {richError} · 이 변경은 아직 저장 내용에 반영되지 않았습니다.
+          </p>
         )}
-        {upload.chips}
+        <div className="wikiUploads">
+          <div>
+            {upload.picker}
+            <span>첨부파일</span>
+          </div>
+          <BodyFiles
+            files={allFiles}
+            images={inBody.images}
+            links={inBody.links}
+            page={id}
+            insert={insertOne}
+            remove={detach}
+          />
+          {dead.length > 0 && (
+            <div className="wikiKept">
+              {dead.map((f) => (
+                <label className="remember" key={f.id}>
+                  <input
+                    type="checkbox"
+                    checked
+                    onChange={() =>
+                      remove((list) => list.filter((v) => v !== f.id))
+                    }
+                  />
+                  {f.name} 삭제 예정
+                </label>
+              ))}
+            </div>
+          )}
+          {upload.progress}
+        </div>
       </div>
       {error && (
         <p role="alert" className="warning">
@@ -692,6 +953,16 @@ export function WikiEditor({
           {saving ? "저장 중…" : "저장"}
         </button>
       </div>
+      {iconOpen && (
+        <IconPicker
+          value={values.icon}
+          pick={(icon) => {
+            change({ icon });
+            chooseIcon(false);
+          }}
+          close={() => chooseIcon(false)}
+        />
+      )}
       {picker === "parent" && (
         <Picker
           label="상위 문서 선택"

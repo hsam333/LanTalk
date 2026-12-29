@@ -22,6 +22,7 @@ import { Combo } from "./combo";
 import { motionEnabled } from "./motion";
 import { Modal } from "./ui";
 import { normal } from "./wikiText";
+import { DocIcon } from "./wikiParts";
 import type { WikiSummary } from "./wiki";
 
 const collate = (a: WikiSummary, b: WikiSummary) =>
@@ -329,6 +330,7 @@ export function Tree({
               if (!order) open(p.id);
             }}
           >
+            <DocIcon id={p.icon} />
             <span>{p.title}</span>
             {p.is_locked && <Lock aria-label="잠긴 문서" />}
           </button>
@@ -440,7 +442,7 @@ export function TreeMenu({
   owner: boolean;
   close: () => void;
   act: (
-    kind: "add" | "move" | "copy" | "star" | "template" | "trash",
+    kind: "add" | "move" | "copy" | "star" | "template" | "trash" | "icon",
     page: WikiSummary,
   ) => void;
 }) {
@@ -455,7 +457,7 @@ export function TreeMenu({
       close={close}
       style={{
         left: Math.max(5, Math.min(x, innerWidth - 200)),
-        top: Math.max(5, Math.min(y, innerHeight - 200)),
+        top: Math.max(5, Math.min(y, innerHeight - 250)),
       }}
     >
       <button data-focus onClick={run("add")}>
@@ -469,6 +471,14 @@ export function TreeMenu({
       >
         <FolderInput />
         다른 위치로 이동
+      </button>
+      <button
+        disabled={locked}
+        title={locked ? "작성자와 관리자만 바꿀 수 있습니다." : undefined}
+        onClick={run("icon")}
+      >
+        <DocIcon id={p.icon} />
+        아이콘 변경
       </button>
       <button onClick={run("copy")}>
         <Copy />

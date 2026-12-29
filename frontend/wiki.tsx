@@ -28,11 +28,12 @@ import {
   X,
 } from "lucide-react";
 import { Failure, request, type Channel, type FileMeta } from "./transport";
-import { Attachments } from "./extras";
 import { bytes } from "./fileManager";
 import { motionEnabled } from "./motion";
 import { ThemeToggle } from "./settings";
 import { Modal, Segments, Toast, useConfirm } from "./ui";
+import { inspectWiki, bodyFiles, dropImages, type Format } from "./wikiConv";
+import { BodyFiles, DocIcon, IconPicker } from "./wikiParts";
 import { WikiText, normal, plain } from "./wikiText";
 import { WikiEditor, type Guard, type Values } from "./wikiEditor";
 import {
@@ -75,9 +76,12 @@ export type WikiSummary = {
   deleted_at: number;
   starred: boolean;
   snippet: string;
+  icon?: string;
+  content_format?: Format;
 };
 export type WikiPage = WikiSummary & {
   content: string;
+  content_format: Format;
   files: FileMeta[];
   backlinks: { id: string; title: string; updated_at: number }[];
 };
@@ -86,6 +90,7 @@ type Revision = {
   version: number;
   title: string;
   content: string;
+  content_format: Format;
   tags: string[];
   summary: string;
   editor_id: string;
@@ -175,6 +180,61 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
     () => new Set(titleKey ? titleKey.split("\n") : []),
     [titleKey],
   );
+  const iconKey = pages
+    .filter((p) => p.icon)
+    .map((p) => p.title.toLowerCase() + "\t" + p.icon)
+    .sort()
+    .join("\n");
+  const icons = useMemo(
+    () =>
+      new Map(
+        iconKey
+          ? iconKey.split("\n").map((l) => l.split("\t") as [string, string])
+          : [],
+      ),
+    [iconKey],
+  );
+  const [iconFor, pickIcon] = useState<WikiSummary>();
+  async function saveIcon(p: WikiSummary, icon: string) {
+    pickIcon(undefined);
+    try {
+      await request("wiki/pages/" + p.id + "/icon", "POST", {
+        icon,
+        base_icon: p.icon ?? "",
+      });
+      say("아이콘을 바꿨습니다.");
+    } catch (e) {
+      warn(message(e));
+    }
+    refresh();
+    if (page?.id === p.id)
+      setPage({ ...page, ...(await request("wiki/pages/" + p.id)) });
+  }
+  // Templates hold text only: body files become plain notes first.
+  function asTemplate(p: WikiPage) {
+    const format = p.content_format ?? 0;
+    const draft = {
+      name: Array.from(p.title).slice(0, 80).join(""),
+      description: "",
+      title_template: "",
+      content: p.content,
+      content_format: format,
+      tags: p.tags,
+    };
+    if (!bodyFiles(p.content, format).all.size) return compose(draft);
+    ask({
+      title: "본문 파일은 빼고 저장합니다",
+      detail:
+        "템플릿에는 본문 이미지나 첨부 링크를 포함할 수 없어, 그 자리를 안내 글자로 바꿉니다.",
+      accept: "바꿔서 계속",
+      safe: true,
+      action: () =>
+        compose({
+          ...draft,
+          content: dropImages(p.content, "이미지", "첨부"),
+        }),
+    });
+  }
   function ancestors(id: string) {
     const out: WikiSummary[] = [];
     for (let p = byId.get(id); p && !out.includes(p); p = byId.get(p.parent_id))
@@ -422,6 +482,8 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
     tags: p.tags,
     parent_id: p.parent_id,
     summary: "",
+    format: p.content_format ?? 0,
+    icon: p.icon ?? "",
   });
   function create(parent = "") {
     depart(() => {
@@ -463,12 +525,15 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
     tags: [],
     parent_id: "",
     summary: "",
+    format: 1,
+    icon: "",
   };
   const fromTemplate = (t: TemplateDraft) =>
     edit({
       ...blank,
       title: t.title_template,
       content: t.content,
+      format: t.content ? (t.content_format ?? 0) : 1,
       tags: t.tags,
       parent_id: parentId,
     });
@@ -875,6 +940,7 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
               page={page}
               trail={ancestors(page.parent_id)}
               titles={titles}
+              icons={icons}
               busy={busy}
               canEdit={writable(page)}
               canManage={owner(page)}
@@ -920,6 +986,7 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
                 <div className="wikiCard" key={p.id}>
                   <button className="wikiCardOpen" onClick={() => open(p.id)}>
                     <strong>
+                      <DocIcon id={p.icon} />
                       {p.title}
                       {p.is_locked && <Lock aria-label="잠긴 문서" />}
                     </strong>
@@ -1030,19 +1097,20 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
           act={(kind, p) => {
             if (kind === "add") create(p.id);
             else if (kind === "star") void star(p);
-            else if (kind === "template" && page)
-              compose({
-                name: Array.from(page.title).slice(0, 80).join(""),
-                description: "",
-                title_template: "",
-                content: page.content,
-                tags: page.tags,
-              });
+            else if (kind === "template" && page) asTemplate(page);
+            else if (kind === "icon") pickIcon(p);
             else if (kind === "trash")
               if (editing?.page?.id === p.id) depart(() => discard(p));
               else discard(p);
             else if (kind !== "template") relocate({ kind, page: p });
           }}
+        />
+      )}
+      {iconFor && (
+        <IconPicker
+          value={iconFor.icon ?? ""}
+          pick={(icon) => void saveIcon(iconFor, icon)}
+          close={() => pickIcon(undefined)}
         />
       )}
       {relocating && (
@@ -1143,7 +1211,7 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
               }}
             >
               <span>
-                {p.title}
+                <DocIcon id={p.icon} /> {p.title}
                 <small>
                   {path(p.parent_id) || "최상위"} · {p.editor_name} ·{" "}
                   {when(p.updated_at)}
@@ -1254,6 +1322,7 @@ function Reader({
   page: p,
   trail,
   titles,
+  icons,
   busy,
   canEdit,
   canManage,
@@ -1276,6 +1345,7 @@ function Reader({
   page: WikiPage;
   trail: WikiSummary[];
   titles: Set<string>;
+  icons: Map<string, string>;
   busy: boolean;
   canEdit: boolean;
   canManage: boolean;
@@ -1314,6 +1384,10 @@ function Reader({
     );
   }, [p.content]);
   const files = p.files.filter((f) => !f.deleted);
+  const inBody = useMemo(() => {
+    const refs = bodyFiles(p.content, p.content_format ?? 0);
+    return { images: refs.images, links: refs.links };
+  }, [p.content, p.content_format]);
   const gone = !!p.deleted_at;
   const top = Math.min(...toc.map((h) => h.level));
   return (
@@ -1325,12 +1399,18 @@ function Reader({
             {trail.map((a) => (
               <React.Fragment key={a.id}>
                 <span aria-hidden="true">/</span>
-                <button onClick={() => open(a.id)}>{a.title}</button>
+                <button onClick={() => open(a.id)}>
+                  {a.icon && <DocIcon id={a.icon} />}
+                  {a.title}
+                </button>
               </React.Fragment>
             ))}
           </div>
           <div className="wikiHead">
-            <h1>{p.title}</h1>
+            <h1>
+              <DocIcon id={p.icon} />
+              {p.title}
+            </h1>
             {p.is_locked && (
               <small className="wikiBadge">
                 <Lock />
@@ -1440,7 +1520,15 @@ function Reader({
           )}
           <div ref={text}>
             {p.content.trim() ? (
-              <WikiText text={p.content} titles={titles} open={follow} />
+              <WikiText
+                text={p.content}
+                format={p.content_format}
+                files={p.files}
+                page={p.id}
+                titles={titles}
+                icons={icons}
+                open={follow}
+              />
             ) : (
               <p className="wikiEmpty">아직 작성된 내용이 없습니다.</p>
             )}
@@ -1459,7 +1547,7 @@ function Reader({
                   </button>
                 )}
               </h2>
-              <Attachments files={p.files} />
+              <BodyFiles files={p.files} {...inBody} page={p.id} />
               {manage && canEdit && files.length > 0 && (
                 <div className="wikiManage">
                   {files.map((f) => (
@@ -1607,6 +1695,39 @@ export function compare(before: string, after: string): Line[] {
     ...same(tail ? a.slice(-tail) : []),
   ];
 }
+// The words a reader sees on one line. Lines that only open or set up a block
+// show none.
+const shown = (line: string) =>
+  /^\s*(:::(lt-.*)?|\{lt-table.*)\s*$/.test(line)
+    ? ""
+    : inspectWiki(line.replace(/:?-{3,}:?/g, "---"), 1).search.trim();
+// Within one changed stretch, a line whose words stayed the same is a change of
+// format only. Those lines are listed together.
+function regroup(changed: Line[]) {
+  const old = new Map<string, number[]>();
+  changed.forEach((row, i) => {
+    const words = row.kind === "del" && shown(row.text);
+    if (words) old.set(words, [...(old.get(words) || []), i]);
+  });
+  const paired = new Set<number>(),
+    format: Line[] = [],
+    rest: number[] = [];
+  changed.forEach((row, i) => {
+    if (row.kind !== "add") return;
+    const words = row.text.trim() && shown(row.text);
+    const from = words ? old.get(words)?.shift() : undefined;
+    if (from !== undefined) paired.add(from);
+    if (from !== undefined || (words === "" && row.text.trim()))
+      format.push(row);
+    else rest.push(i);
+  });
+  changed.forEach((row, i) => {
+    if (row.kind !== "del" || paired.has(i)) return;
+    if (row.text.trim() && !shown(row.text)) format.push(row);
+    else rest.push(i);
+  });
+  return { rest: rest.sort((a, b) => a - b).map((i) => changed[i]), format };
+}
 function Diff({ before, after }: { before: string; after: string }) {
   const rows = useMemo(() => compare(before, after), [before, after]);
   const out: React.ReactNode[] = [];
@@ -1626,8 +1747,19 @@ function Diff({ before, after }: { before: string; after: string }) {
       i = to;
     }
     for (; i < end; i++) out.push(<Row key={i} row={rows[i]} />);
-    for (; i < rows.length && rows[i].kind !== "same"; i++)
-      out.push(<Row key={i} row={rows[i]} />);
+    const start = i;
+    while (i < rows.length && rows[i].kind !== "same") i++;
+    const { rest, format } = regroup(rows.slice(start, i));
+    rest.forEach((row, j) => out.push(<Row key={start + "-" + j} row={row} />));
+    if (format.length)
+      out.push(
+        <details key={"format" + start} className="wikiFormat">
+          <summary>서식 변경 {format.length}줄</summary>
+          {format.map((row, j) => (
+            <Row key={j} row={row} />
+          ))}
+        </details>,
+      );
   }
   if (rows.every((r) => r.kind === "same"))
     return <p className="wikiEmpty">현재 본문과 내용이 같습니다.</p>;
@@ -1680,6 +1812,29 @@ function Revisions({
   }, [page.id, page.version]);
   const chosen = rows?.find((r) => r.version === version);
   const noop = useCallback(() => {}, []);
+  async function apply(r: Revision, allow: boolean) {
+    work(true);
+    warn("");
+    try {
+      done(
+        await request(
+          "wiki/pages/" + page.id + "/revisions/" + r.version + "/restore",
+          "POST",
+          allow ? { allow_missing_images: true } : {},
+        ),
+      );
+    } catch (e) {
+      work(false);
+      if (!allow && e instanceof Failure && e.data?.missing_file_ids)
+        return ask({
+          title: "삭제된 파일이 있습니다",
+          detail: e.message + " 그 자리를 안내 글자로 바꿔 복원할까요?",
+          accept: "바꿔서 복원",
+          action: () => void apply(r, true),
+        });
+      warn(message(e));
+    }
+  }
   function restore(r: Revision) {
     ask({
       title: "v" + r.version + " 복원",
@@ -1689,22 +1844,7 @@ function Revisions({
         " 내용으로 되돌려 새 버전으로 저장합니다. 현재 내용은 이력에 남고 첨부는 바뀌지 않습니다.",
       accept: "복원",
       safe: true,
-      action: async () => {
-        work(true);
-        warn("");
-        try {
-          done(
-            await request(
-              "wiki/pages/" + page.id + "/revisions/" + r.version + "/restore",
-              "POST",
-              {},
-            ),
-          );
-        } catch (e) {
-          warn(message(e));
-          work(false);
-        }
-      },
+      action: () => void apply(r, false),
     });
   }
   return (
@@ -1764,7 +1904,14 @@ function Revisions({
                 {tab === "diff" ? (
                   <Diff before={chosen.content} after={page.content} />
                 ) : (
-                  <WikiText text={chosen.content} titles={titles} open={noop} />
+                  <WikiText
+                    text={chosen.content}
+                    format={chosen.content_format}
+                    files={page.files}
+                    page={page.id}
+                    titles={titles}
+                    open={noop}
+                  />
                 )}
               </>
             )}

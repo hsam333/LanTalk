@@ -1,11 +1,16 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"net/http"
 	"net/url"
@@ -23,14 +28,15 @@ const maxFile int64 = 10 << 30
 var chanID = regexp.MustCompile("^[A-Z2-7]+$")
 
 type stagedFile struct {
-	file          *os.File
-	name, channel string
-	written       int64
-	client        *http.Client
+	file                       *os.File
+	name, channel, scope, csrf string
+	written                    int64
+	client                     *http.Client
 }
 
 func (s *stagedFile) remove() { s.file.Close(); os.Remove(s.file.Name()) }
 func (c *Client) clearChunks() {
+	c.cancelWikiOriginalLocked()
 	clear(c.selected)
 	for _, p := range c.jobs {
 		p.cancel()
@@ -61,6 +67,9 @@ func (c *Client) current(t transfer) bool {
 	return c.http == t.client && c.csrf == t.csrf
 }
 func (c *Client) transferRequest(t transfer, method, path string, body io.Reader) (*http.Response, error) {
+	return c.transferRequestContext(context.Background(), t, method, path, body)
+}
+func (c *Client) transferRequestContext(ctx context.Context, t transfer, method, path string, body io.Reader) (*http.Response, error) {
 	if !c.current(t) {
 		return nil, errors.New("세션 변경")
 	}
@@ -69,7 +78,7 @@ func (c *Client) transferRequest(t transfer, method, path string, body io.Reader
 	if t.job != nil {
 		client.Timeout = 0
 	}
-	req, e := http.NewRequest(method, t.origin+"/api/v1/"+path, body)
+	req, e := http.NewRequestWithContext(ctx, method, t.origin+"/api/v1/"+path, body)
 	if e != nil {
 		return nil, e
 	}
@@ -140,7 +149,13 @@ func (c *Client) uploadPath(t transfer, path, name string, f *os.File, key strin
 	return string(b), nil
 }
 func (c *Client) BeginFile(cid, name string) (string, error) {
-	if !chanID.MatchString(cid) || len(name) > 1024 {
+	return c.BeginScopedFile("", cid, name)
+}
+func validUploadScope(scope, cid string) bool {
+	return (scope == "" || scope == "channel") && chanID.MatchString(cid) || (scope == "wiki" || scope == "personal") && cid == ""
+}
+func (c *Client) BeginScopedFile(scope, cid, name string) (string, error) {
+	if !validUploadScope(scope, cid) || len(name) > 1024 {
 		return "", errors.New("첨부 대상 오류")
 	}
 	c.mu.Lock()
@@ -156,7 +171,7 @@ func (c *Client) BeginFile(cid, name string) (string, error) {
 		c.chunks = map[string]*stagedFile{}
 	}
 	id := rand.Text()
-	c.chunks[id] = &stagedFile{file: f, name: name, channel: cid, client: c.http}
+	c.chunks[id] = &stagedFile{file: f, name: name, channel: cid, scope: scope, csrf: c.csrf, client: c.http}
 	time.AfterFunc(5*time.Minute, func() { c.CancelFile(id) })
 	return id, nil
 }
@@ -177,14 +192,13 @@ func (c *Client) Chunk(id, chunk string) error {
 		return e
 	}
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	s := c.chunks[id]
-	if s == nil || s.client != c.http || s.written+int64(len(b)) > 50000000 {
-		c.mu.Unlock()
+	if s == nil || s.client != c.http || s.csrf != c.csrf || s.written+int64(len(b)) > 50000000 {
 		return errors.New("첨부 크기 또는 세션 오류")
 	}
-	s.written += int64(len(b))
-	c.mu.Unlock()
-	_, e = s.file.Write(b)
+	n, e := s.file.Write(b)
+	s.written += int64(n)
 	return e
 }
 func (c *Client) FinishFile(id string) (string, error) {
@@ -197,13 +211,13 @@ func (c *Client) FinishFile(id string) (string, error) {
 	}
 	defer s.remove()
 	t, e := c.transfer()
-	if e != nil || t.client != s.client {
+	if e != nil || t.client != s.client || t.csrf != s.csrf {
 		return "", errors.New("세션 변경")
 	}
 	if _, e = s.file.Seek(0, 0); e != nil {
 		return "", e
 	}
-	return c.upload(t, s.channel, s.name, s.file, id)
+	return c.uploadScoped(t, s.scope, s.channel, s.name, s.file, id)
 }
 func (c *Client) Preview(id string) (string, error) {
 	if _, e := uuid.Parse(id); e != nil {
@@ -223,6 +237,74 @@ func (c *Client) Preview(id string) (string, error) {
 		return "", errors.New("미리보기 실패")
 	}
 	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(b), nil
+}
+func (c *Client) cancelWikiOriginalLocked() {
+	c.originalGeneration++
+	if c.originalCancel != nil {
+		c.originalCancel()
+		c.originalCancel = nil
+	}
+}
+func (c *Client) CancelWikiOriginalImage() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.cancelWikiOriginalLocked()
+}
+func (c *Client) WikiOriginalImage(pageID, fileID string) (string, error) {
+	valid := func(id string) bool { u, e := uuid.Parse(id); return e == nil && u.String() == id }
+	if !valid(fileID) || pageID != "" && !valid(pageID) {
+		return "", errors.New("이미지 참조 오류")
+	}
+	t, e := c.transfer()
+	if e != nil {
+		return "", e
+	}
+	c.mu.Lock()
+	if c.http != t.client || c.csrf != t.csrf {
+		c.mu.Unlock()
+		return "", errors.New("세션 변경")
+	}
+	c.cancelWikiOriginalLocked()
+	ctx, cancel := context.WithCancel(context.Background())
+	c.originalCancel = cancel
+	generation := c.originalGeneration
+	c.mu.Unlock()
+	defer func() {
+		cancel()
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.originalGeneration == generation {
+			c.originalCancel = nil
+		}
+	}()
+	path := "wiki/files/" + fileID + "/original"
+	if pageID != "" {
+		path = "wiki/pages/" + pageID + "/files/" + fileID + "/original"
+	}
+	resp, e := c.transferRequestContext(ctx, t, "GET", path, nil)
+	if e != nil {
+		return "", e
+	}
+	defer resp.Body.Close()
+	const limit = 8 << 20
+	if resp.ContentLength > limit {
+		return "", errors.New("원본 이미지 크기 한도 초과")
+	}
+	b, e := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if e != nil || len(b) > limit || resp.ContentLength >= 0 && int64(len(b)) != resp.ContentLength {
+		return "", errors.New("원본 이미지 크기 또는 연결 오류")
+	}
+	cfg, kind, e := image.DecodeConfig(bytes.NewReader(b))
+	if e != nil || kind != "png" && kind != "jpeg" || resp.Header.Get("Content-Type") != "image/"+kind || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 8192 || cfg.Height > 8192 || int64(cfg.Width)*int64(cfg.Height) > 12000000 {
+		return "", errors.New("원본 이미지 형식 또는 크기 오류")
+	}
+	result := "data:image/" + kind + ";base64," + base64.StdEncoding.EncodeToString(b)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.http != t.client || c.csrf != t.csrf || c.originalGeneration != generation || ctx.Err() != nil {
+		return "", errors.New("이미지 요청 취소")
+	}
+	return result, nil
 }
 func (c *Client) Download(id, name, key string, size int64) error {
 	if size < 0 || size > maxFile {

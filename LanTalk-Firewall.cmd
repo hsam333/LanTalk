@@ -24,11 +24,15 @@ try {
  }
  $dir=Split-Path -Parent $Self
  $apps=@()
- foreach ($app in @(@('lantalk-server.exe','LanTalk Server App'),@('lantalk-desktop.exe','LanTalk Desktop App'))) {
-  $file=Join-Path $dir $app[0]
-  if (Test-Path -LiteralPath $file) { $apps+=[pscustomobject]@{Path=$file;Name=$app[1]} }
+ foreach ($app in @(@('lantalk-server*.exe','LanTalk Server App'),@('lantalk-desktop*.exe','LanTalk Desktop App'))) {
+  # 파일 이름에 버전이 붙는다. 여러 판이 있으면 마지막 판이 기본 규칙 이름을 쓴다.
+  $files=@(Get-ChildItem -LiteralPath $dir -Filter $app[0] -File | Sort-Object Name -Descending)
+  foreach ($file in $files) {
+   $name=$app[1]; if ($file.Name -ne $files[0].Name) { $name+=" ($($file.Name))" }
+   $apps+=[pscustomobject]@{Path=$file.FullName;Name=$name}
+  }
  }
- if (!$apps) { throw 'lantalk-server.exe가 있는 폴더에서 실행하세요. 압축을 먼저 풀어야 합니다.' }
+ if (!$apps) { throw 'lantalk-server 실행 파일이 있는 폴더에서 실행하세요. 압축을 먼저 풀어야 합니다.' }
  $port=8443
  $config=Join-Path (Join-Path $dir 'data') 'config.json'
  if (Test-Path -LiteralPath $config) {

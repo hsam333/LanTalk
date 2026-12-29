@@ -61,7 +61,15 @@ func (a *app) fileAdmin(w http.ResponseWriter, r *http.Request, action, key stri
 			reject(w, 400, invalid.text)
 			return
 		}
+		type deletionTarget struct{ id, cid, pid, sid, wid string }
+		targets := make([]deletionTarget, 0, len(i.Files))
+		seen := map[string]bool{}
 		for _, id := range i.Files {
+			if seen[id] {
+				reject(w, 409, "목록을 새로고침하세요")
+				return
+			}
+			seen[id] = true
 			var cid, pid, sid, wid string
 			err := tx.QueryRow(`select coalesce(f.channel_id,''),coalesce(p.id,''),coalesce(f.schedule_id,''),coalesce(f.wiki_id,'') from file_infos f
  left join posts p on p.id=f.post_id and p.channel_id=f.channel_id and p.delete_at=0 and f.is_preserved=0
@@ -70,6 +78,16 @@ func (a *app) fileAdmin(w http.ResponseWriter, r *http.Request, action, key stri
 				reject(w, 409, "목록을 새로고침하세요")
 				return
 			}
+			targets = append(targets, deletionTarget{id, cid, pid, sid, wid})
+		}
+		if e = wikiDeleteGuard(tx, i.Files); e != nil {
+			if !writeWikiConflict(w, e) {
+				fail()
+			}
+			return
+		}
+		for _, target := range targets {
+			id, cid, pid, sid, wid := target.id, target.cid, target.pid, target.sid, target.wid
 			if pid == "" && sid == "" && wid == "" {
 				if _, e = tx.Exec("delete from file_infos where id=?", id); e != nil {
 					fail()
@@ -160,7 +178,18 @@ func measureUsage(ctx context.Context, install, data string, out M) error {
 		return err
 	}
 	var appBytes, attachments, distribution int64
-	for _, name := range []string{"lantalk-server.exe", "lantalk-desktop.exe", "README.md", "WebView2-Win10.cmd"} {
+	names := []string{"README.md", "WebView2-Win10.cmd"}
+	entries, e := os.ReadDir(install)
+	if e != nil {
+		return e
+	}
+	for _, entry := range entries {
+		name := strings.ToLower(entry.Name())
+		if strings.HasSuffix(name, ".exe") && (strings.HasPrefix(name, "lantalk-server") || strings.HasPrefix(name, "lantalk-desktop")) {
+			names = append(names, entry.Name())
+		}
+	}
+	for _, name := range names {
 		info, e := os.Lstat(filepath.Join(install, name))
 		if os.IsNotExist(e) {
 			continue

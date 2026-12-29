@@ -52,14 +52,56 @@ export function Preview({ file: f }: { file: FileMeta }) {
     />
   );
 }
+// The stored original of a wiki image. The preview stays in place until it has
+// arrived, and for good when it is too large or fails.
+function Original({ file, page }: { file: FileMeta; page: string }) {
+  const [src, set] = useState(""),
+    [ready, done] = useState(false);
+  useEffect(() => {
+    let live = true;
+    if (desktop)
+      desktop
+        .WikiOriginalImage(page, file.id)
+        .then((url) => live && set(url))
+        .catch(() => {});
+    else
+      set(
+        "/api/v1/wiki/" +
+          (page && "pages/" + page + "/") +
+          "files/" +
+          file.id +
+          "/original",
+      );
+    return () => {
+      live = false;
+    };
+  }, [page, file.id]);
+  return (
+    <>
+      {!ready && <Preview file={file} />}
+      {src && (
+        <img
+          draggable={false}
+          hidden={!ready}
+          src={src}
+          alt={file.name}
+          onLoad={() => done(true)}
+          onError={() => set("")}
+        />
+      )}
+    </>
+  );
+}
 export function Viewer({
   files,
   start,
   close,
+  page,
 }: {
   files: FileMeta[];
   start: number;
   close: () => void;
+  page?: string; // wiki page of the files: shows originals
 }) {
   const [i, index] = useState(start),
     [zoom, scale] = useState(1);
@@ -100,6 +142,14 @@ export function Viewer({
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
   }, []);
+  // Only on close: the next original already cancels the one before it.
+  useEffect(
+    () => () => {
+      if (desktop && page !== undefined)
+        void desktop.CancelWikiOriginalImage().catch(() => {});
+    },
+    [page],
+  );
   const file = files[i];
   return (
     <Modal className="lightbox" label="사진 보기" close={close}>
@@ -155,7 +205,11 @@ export function Viewer({
             margin: "auto",
           }}
         >
-          <Preview key={file.id} file={file} />
+          {page === undefined ? (
+            <Preview key={file.id} file={file} />
+          ) : (
+            <Original key={file.id} file={file} page={page} />
+          )}
         </div>
       </div>
       <Attachment key={file.id} file={file} />
@@ -351,6 +405,8 @@ export function useAttachments(
   dropArea?: React.RefObject<HTMLElement | null>,
   // Attachments that outlive this input. Without it they end with the input.
   kept?: Uploads,
+  // Called with what a drag and drop delivered.
+  dropped?: (files: FileMeta[]) => void,
 ) {
   const [own] = useState(() => kept || new Uploads(cid, scope));
   const box = useRef<HTMLDivElement>(null),
@@ -369,10 +425,10 @@ export function useAttachments(
   );
   const { files, loading } = up;
   async function add(items?: (File | Selection)[]) {
-    if (!locked) await up.add(items);
+    return locked ? [] : await up.add(items);
   }
-  const drop = useRef(add);
-  drop.current = add;
+  const drop = useRef<(items: (File | Selection)[]) => void>(() => {});
+  drop.current = (items) => void add(items).then((files) => dropped?.(files));
   const lockedRef = useRef(locked);
   lockedRef.current = locked;
   // Exactly one target per composer. It reads the latest state through refs,
@@ -422,6 +478,22 @@ export function useAttachments(
         />
       </>
     ),
+    // Transfer progress and errors, for a screen that lists the files itself.
+    progress: (
+      <section className="chips">
+        {loading && (
+          <small className="progressText" role="status">
+            {up.status}
+            <Meter value={up.percent} />
+            <button type="button" onClick={up.cancel}>
+              전송 취소
+            </button>
+          </small>
+        )}
+        {up.error && <small role="alert">{up.error}</small>}
+      </section>
+    ),
+    remove: (f: FileMeta) => up.remove(f),
     chips: (
       <>
         {!!files.length && (

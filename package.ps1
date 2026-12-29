@@ -5,14 +5,18 @@ try {
  if (!$SkipBuild) { .\build.ps1 -Target amd64 }
  Add-Type -AssemblyName System.IO.Compression.FileSystem
  $common=[ordered]@{}
- foreach ($name in @('lantalk-desktop.exe','lantalk-server.exe')) {
+ $release=[regex]::Match((Get-Content -LiteralPath tools\resources\main.go -Raw),'appVersion = "([\d.]+)"').Groups[1].Value
+ if (!$release) { throw 'Version not found in tools/resources/main.go' }
+ $exes=@("lantalk-desktop-v$release.exe","lantalk-server-v$release.exe")
+ foreach ($name in $exes) {
   $common[$name]=(Resolve-Path "build/bin/amd64/$name").Path
  }
- $common['README.md']=(Resolve-Path docs/PHASE20.md).Path
+ $common['README.md']=(Resolve-Path docs/PHASE21.md).Path
  $common['LanTalk-Firewall.cmd']=(Resolve-Path LanTalk-Firewall.cmd).Path
- $versions=@($common['lantalk-desktop.exe'],$common['lantalk-server.exe'] | ForEach-Object { (Get-Item -LiteralPath $_).VersionInfo.ProductVersion } | Select-Object -Unique)
+ $versions=@($common[$exes[0]],$common[$exes[1]] | ForEach-Object { (Get-Item -LiteralPath $_).VersionInfo.ProductVersion } | Select-Object -Unique)
  if ($versions.Count -ne 1 -or $versions[0] -notmatch '^\d+(\.\d+){3}$') { throw ('Unexpected product version: '+($versions -join ', ')) }
  $version=$versions[0]
+ if ($version -ne $release) { throw "Executables are $version, sources are $release. Build again." }
  function Write-MessengerPackage([string]$variant) {
   $target=Join-Path $PSScriptRoot "build\bin\lantalk-v$version-x64-$variant.zip"
   $tmp=$target+'.'+[guid]::NewGuid().ToString('N')+'.tmp'

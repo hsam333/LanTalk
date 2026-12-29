@@ -22,7 +22,7 @@
 .fbRow {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   flex-wrap: wrap;
 }
 .fbSearch {
@@ -62,6 +62,16 @@
 }
 .workspace .fbRow .segments button {
   white-space: nowrap;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+.workspace .fbRow .toggle,
+.workspace .fbRow > button {
+  padding: 2px 6px;
+}
+.workspace .fbViews button {
+  padding: 3px 5px;
+  min-width: 26px;
 }
 .fbRow .toggle {
   font-size: 12px;
@@ -223,4 +233,80 @@
   justify-content: flex-start;
   gap: 6px;
   padding: 6px 8px;
+}
+
+/* phase10.css styles a chat ".gallery"; this list only shares the name. */
+.fbList.gallery {
+  display: block;
+  max-width: none;
+  margin: 0;
+}
+.fbViews {
+  display: flex;
+  gap: 2px;
+}
+.fbList.compact .stretchBody {
+  gap: 0;
+}
+.fbCompactRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 29px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+  min-width: 0;
+}
+.fbCompactRow .fbCheck {
+  flex: none;
+  width: 14px;
+  margin: 0;
+}
+.fbKind {
+  flex: none;
+  display: flex;
+}
+.fbCompactRow .fbKind svg {
+  width: 15px;
+  height: 15px;
+}
+.fbCompactRow .fbName {
+  flex: 1;
+  min-width: 80px;
+  font-size: 12.5px;
+}
+.fbCompactRow .fbName,
+.fbCompactRow .fbBadge,
+.fbCompactRow .fbWho {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fbCompactRow small {
+  flex: none;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.fbCompactRow .fbBadge {
+  max-width: 180px;
+}
+.fbCompactRow .fbWho {
+  max-width: 90px;
+}
+.fbCompactRow .fbSize {
+  width: 62px;
+  text-align: right;
+}
+.workspace .fbCompactRow button,
+.workspace .fbCompactRow a {
+  flex: none;
+  min-height: 0;
+  height: 24px;
+  margin: 0;
+  padding: 0 4px;
+}
+.fbCompactRow svg {
+  width: 14px;
+  height: 14px;
 }

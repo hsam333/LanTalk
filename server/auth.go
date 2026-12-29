@@ -327,6 +327,10 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 				w, r.Body = idleIO(w, r.Body, time.Minute)
 			}
 			a.upload(w, r, "", user.Id, key, "wiki")
+		} else if r.Method == "GET" && len(parts0) == 6 && parts0[1] == "pages" && parts0[3] == "files" && parts0[5] == "original" {
+			a.wikiOriginal(w, r, parts0[2], parts0[4], user.Id, key)
+		} else if r.Method == "GET" && len(parts0) == 4 && parts0[1] == "files" && parts0[3] == "original" {
+			a.wikiOriginal(w, r, "", parts0[2], user.Id, key)
 		} else {
 			a.wiki(w, r, parts0, user, key, wikiBody)
 		}
