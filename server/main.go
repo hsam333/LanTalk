@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.25.0.0"
+const appVersion = "0.26.0.0"
 
 func main() {
 	if e := run(); e != nil {
@@ -189,6 +189,7 @@ func run() error {
 		}
 		current.Status = status
 		current.Setup = a.activeSetupCode()
+		current.UpdateArches = a.clientPatchStatus()
 		fmt.Print(renderConsole(current, color))
 	}
 	if !interactive() {

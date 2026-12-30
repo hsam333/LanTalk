@@ -20,6 +20,7 @@ type consoleSnapshot struct {
 	External, Discovery, SetupPreamble               bool
 	MaxUpload                                        int64
 	Warnings                                         []string
+	UpdateArches                                     string
 }
 
 func consoleColor() (bool, func()) {
@@ -116,6 +117,11 @@ func renderConsole(s consoleSnapshot, color bool) string {
 	line("첨부 한도: 파일당 %s · 메시지당 100개", humanBytes(s.MaxUpload))
 	line("DB 스키마: v%d", currentSchemaVersion)
 	line("저장소 암호화: 켜짐 (AES-256-GCM)")
+	if s.UpdateArches != "" {
+		line("클라이언트 자동 패치: 켜짐 (%s)", consoleText(s.UpdateArches))
+	} else {
+		line("클라이언트 자동 패치: 대기 (실행 폴더에 lantalk-desktop-v%s.exe 없음)", appVersion)
+	}
 	line("최근 백업: %s", consoleText(s.Backup))
 	if len(s.Warnings) > 0 || s.Status != "" {
 		line("")

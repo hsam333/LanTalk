@@ -69,6 +69,9 @@ type app struct {
 	reset     time.Time
 
 	preservedAttachments int // Counted once at startup for the console warning.
+	updateMu             sync.Mutex
+	updateDirs           []string
+	updateCache          map[string]clientPatch
 }
 
 func token() string          { return rand.Text() + rand.Text() }
@@ -194,6 +197,12 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	mut := r.Method != "GET"
 	if (ws || mut) && r.Header.Get("Origin") != "https://"+r.Host {
 		reject(w, 403, "요청 출처를 확인하세요")
+		return
+	}
+	// The enclosing endpoint has already applied LAN/external and TLS policy.
+	// Only these exact read-only patch routes are accessible before login.
+	if action == "GET client-update" || action == "GET client-update/binary" {
+		a.clientUpdate(w, r, path == "client-update/binary")
 		return
 	}
 	var i input

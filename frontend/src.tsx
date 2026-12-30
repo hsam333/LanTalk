@@ -14,10 +14,17 @@ import {
 } from "lucide-react";
 import "./style.css";
 import { NewPassword, Password, fields, Fingerprint } from "./password";
-import { Workspace } from "./workspace";
+import { Workspace, UpdateCard } from "./workspace";
 import { WikiApp } from "./wiki";
 import { CalendarApp } from "./calendar";
-import { webConnect, stopWeb, configure, noteServerVersion } from "./transport";
+import {
+  webConnect,
+  stopWeb,
+  configure,
+  noteServerVersion,
+  desktop,
+  type UpdateInfo,
+} from "./transport";
 import { initDrop } from "./drop";
 import "./phase9.css";
 import "./phase10.css";
@@ -72,6 +79,19 @@ function App() {
     [person, who] = useState("");
   const [servers, list] = useState<Nearby[]>([]),
     [searching, search] = useState(false);
+  const [update, offer] = useState<{
+    info: UpdateInfo;
+    done: (failure: string) => void;
+  }>();
+  // Before login, so that an old client never has to sign in first. Every way
+  // out of this other than a restart carries on with the running version.
+  async function launchUpdate() {
+    const info = await desktop?.CheckClientUpdate().catch(() => undefined);
+    if (!info?.Needed || !info.Available || !info.CanApply) return;
+    const failure = await new Promise<string>((done) => offer({ info, done }));
+    offer(undefined);
+    if (failure) error(failure);
+  }
   async function discover() {
     if (!native) return;
     search(true);
@@ -101,7 +121,10 @@ function App() {
     }
   }
   async function ready(value = addr) {
-    if (native) localStorage.setItem("address", value);
+    if (native) {
+      localStorage.setItem("address", value);
+      await launchUpdate();
+    }
     try {
       await api("setup/status");
       set("setup");
@@ -207,6 +230,16 @@ function App() {
     await api("auth/login", { ...input, remember: f.has("remember") });
     await online();
   }
+  if (update)
+    return (
+      <div className="updateScreen">
+        <UpdateCard
+          info={update.info}
+          skipLabel="건너뛰기"
+          done={update.done}
+        />
+      </div>
+    );
   if (page === "ended")
     return (
       <div className="welcome">

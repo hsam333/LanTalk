@@ -21,7 +21,20 @@ func main() {
 	}
 	client := &Client{dir: filepath.Join(dir, "LocalMessenger", "pins")}
 	title := "랜톡"
-	target, valid := windowTarget(os.Args[1:])
+	args := os.Args[1:]
+	if handoff, isUpdate, ok := parseUpdateArgs(args); isUpdate {
+		if !ok {
+			return
+		}
+		if testOptions == nil {
+			if exe, e := os.Executable(); e == nil {
+				handleUpdateHandoff(handoff, exe)
+			}
+		}
+		client.updatedFrom = handoff.oldVersion
+		args = nil
+	}
+	target, valid := windowTarget(args)
 	if !valid {
 		return
 	}

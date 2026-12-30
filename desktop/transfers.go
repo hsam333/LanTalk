@@ -55,14 +55,28 @@ func (c *Client) startLocked(t *transfer, id string, total int64) (func(), error
 	if t.client != c.http || t.csrf != c.csrf || t.csrf == "" || id == "" || c.jobs[id] != nil {
 		return nil, errors.New("전송 세션 오류")
 	}
+	p, finish, err := c.startProgressLocked(id, total)
+	if err != nil {
+		return nil, err
+	}
+	t.job = p
+	return finish, nil
+}
+
+// A pre-auth updater may register progress only after separately validating
+// the pinned server under this same lock. Authenticated transfers keep their
+// existing CSRF checks in startLocked.
+func (c *Client) startProgressLocked(id string, total int64) (*progress, func(), error) {
+	if id == "" || c.jobs[id] != nil {
+		return nil, nil, errors.New("전송 세션 오류")
+	}
 	if c.jobs == nil {
 		c.jobs = map[string]*progress{}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	p := &progress{ctx: ctx, cancel: cancel, total: total, timer: time.AfterFunc(time.Minute, cancel)}
 	c.jobs[id] = p
-	t.job = p
-	return func() {
+	return p, func() {
 		p.timer.Stop()
 		cancel()
 		c.mu.Lock()

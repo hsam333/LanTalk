@@ -42,6 +42,8 @@ type Client struct {
 	localSaves         map[string]*localSave
 	originalCancel     context.CancelFunc
 	originalGeneration uint64
+	updatedFrom        string
+	updateRunning      bool
 	dir, addr, csrf    string
 	pending            *x509.Certificate
 	http               *http.Client

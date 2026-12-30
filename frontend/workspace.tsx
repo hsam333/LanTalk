@@ -39,6 +39,8 @@ import {
   type NotifyLevel,
   type History,
   APP_VERSION,
+  compareVersions,
+  type UpdateInfo,
   serverVersionSeen,
 } from "./transport";
 import { FileBrowserModal } from "./fileBrowser";
@@ -268,6 +270,89 @@ function Composer({
     </div>
   );
 }
+// Downloads, verifies and starts the new version. Leaving the card for any
+// reason cancels whatever has not been committed yet.
+export function UpdateCard({
+  info,
+  skipLabel,
+  done,
+}: {
+  info: UpdateInfo;
+  skipLabel: string;
+  // "" when the user skipped, otherwise why the update did not happen.
+  done: (failure: string) => void;
+}) {
+  const [pct, show] = useState(0),
+    [starting, start] = useState(false);
+  const finish = useRef(done);
+  finish.current = done;
+  useEffect(() => {
+    const key = "update-" + crypto.randomUUID();
+    let settled = false,
+      left = false;
+    const poll = setInterval(
+      () =>
+        void desktop!
+          .Progress(key)
+          .then((n) => !settled && show((old) => Math.max(old, n))),
+      200,
+    );
+    const settle = () => {
+      settled = true;
+      clearInterval(poll);
+    };
+    desktop!.ApplyClientUpdate(key).then(
+      () => {
+        settle();
+        show(100);
+        start(true);
+      },
+      (e) => {
+        settle();
+        if (!left)
+          finish.current("업데이트하지 못해 지금 버전을 계속 사용합니다. " + e);
+      },
+    );
+    return () => {
+      left = true;
+      clearInterval(poll);
+      // The job may not be registered yet, so ask until the call settles.
+      const cancel = () => {
+        if (settled) return;
+        void desktop!.CancelTransfer(key);
+        setTimeout(cancel, 200);
+      };
+      cancel();
+    };
+  }, []);
+  return (
+    <div className="updateCard">
+      <h1>새 버전으로 업데이트 중</h1>
+      <p>
+        v{info.CurrentVersion} → v{info.Version}
+      </p>
+      <div
+        className="updateBar"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct}
+      >
+        <div style={{ width: pct + "%" }} />
+      </div>
+      <b>{pct}%</b>
+      <p role="status">
+        {starting
+          ? "새 버전을 시작하는 중…"
+          : "패치 파일을 내려받아 검증하는 중…"}
+      </p>
+      <button type="button" className="secondary" onClick={() => done("")}>
+        {skipLabel}
+      </button>
+    </div>
+  );
+}
+
 export function Workspace({
   user,
   popout,
@@ -321,6 +406,43 @@ export function Workspace({
     sync();
     return () => window.removeEventListener("lm-version", sync);
   }, []);
+  const [update, offer] = useState<UpdateInfo>(),
+    [updating, apply] = useState<UpdateInfo>(),
+    [saving, save] = useState<{ key: string; pct: number }>();
+  useEffect(() => {
+    offer(undefined);
+    if (!desktop || popout || compareVersions(serverVersion, APP_VERSION) <= 0)
+      return;
+    let live = true;
+    desktop.CheckClientUpdate().then(
+      (info) => live && info.Needed && info.Available && offer(info),
+      // An older or unreachable server leaves the plain notice.
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [serverVersion]);
+  async function fetchUpdate() {
+    const key = "update-" + crypto.randomUUID();
+    save({ key, pct: 0 });
+    const poll = setInterval(
+      () =>
+        void desktop!
+          .Progress(key)
+          .then((pct) => save((s) => s && { key, pct })),
+      200,
+    );
+    try {
+      const name = await desktop!.DownloadClientUpdateManual(key);
+      if (name) say({ text: "'" + name + "' 저장했습니다.", key: Date.now() });
+    } catch (e) {
+      say({ text: String(e), key: Date.now() });
+    } finally {
+      clearInterval(poll);
+      save(undefined);
+    }
+  }
   // A clicked alert: the tray in the desktop app, the notification on the web.
   const jumps = useRef({ room: (_: string) => {}, calendar: () => {} });
   useEffect(() => {
@@ -1367,6 +1489,39 @@ export function Workspace({
                   서버 버전(v{serverVersion})과 앱 버전(v{APP_VERSION})이
                   다릅니다. 최신 버전으로 업데이트하세요.
                 </span>
+                {update?.CanApply && (
+                  <button
+                    className="updateAction"
+                    onClick={() =>
+                      ask({
+                        title: "새 버전으로 업데이트",
+                        detail:
+                          "v" +
+                          update.Version +
+                          " 패치를 내려받아 검증한 뒤 앱을 자동으로 재시작합니다. 작성 중인 내용이 있다면 먼저 저장하세요.",
+                        accept: "지금 업데이트",
+                        safe: true,
+                        action: () => apply(update),
+                      })
+                    }
+                  >
+                    지금 업데이트
+                  </button>
+                )}
+                {update && !update.CanApply && (
+                  <button
+                    className="updateAction"
+                    onClick={() =>
+                      saving
+                        ? void desktop!.CancelTransfer(saving.key)
+                        : void fetchUpdate()
+                    }
+                  >
+                    {saving
+                      ? "내려받기 취소 (" + saving.pct + "%)"
+                      : "새 버전 내려받기"}
+                  </button>
+                )}
                 <button
                   aria-label="버전 안내 닫기"
                   onClick={() => dismissVersion(serverVersion)}
@@ -1687,6 +1842,22 @@ export function Workspace({
         {!filesOpen && <DownloadPanel />}
         {actionsPanel.ui}
         {dialog}
+        {updating && (
+          <Modal
+            label="업데이트"
+            className="panel updateDialog"
+            close={() => apply(undefined)}
+          >
+            <UpdateCard
+              info={updating}
+              skipLabel="취소"
+              done={(failure) => {
+                apply(undefined);
+                if (failure) say({ text: failure, key: Date.now() });
+              }}
+            />
+          </Modal>
+        )}
         {note.text && <Toast key={note.key} text={note.text} />}
         {mode && (
           <Modal

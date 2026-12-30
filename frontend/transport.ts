@@ -9,8 +9,8 @@ export type FileMeta = {
 };
 export type Selection = { Key: string; Name: string };
 export type NativePrefs = { Close: string; Startup: boolean; Warning: string };
-// The one version of this build; versions.test.mjs holds the other two to it.
-export const APP_VERSION = "0.25.0.0";
+// The one version of this build; versions.test.mjs holds the other three to it.
+export const APP_VERSION = "0.26.0.0";
 let serverVersion = "";
 export const serverVersionSeen = () => serverVersion;
 export function noteServerVersion(v: unknown) {
@@ -18,7 +18,32 @@ export function noteServerVersion(v: unknown) {
   serverVersion = v;
   window.dispatchEvent(new Event("lm-version"));
 }
+// Positive when a is newer. Anything but four plain numbers counts as equal.
+export function compareVersions(a: string, b: string) {
+  const parse = (v: string) =>
+    /^\d+\.\d+\.\d+\.\d+$/.test(v) ? v.split(".").map(Number) : undefined;
+  const x = parse(a),
+    y = parse(b);
+  if (!x || !y) return 0;
+  for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] > y[i] ? 1 : -1;
+  return 0;
+}
+export type UpdateInfo = {
+  Available: boolean;
+  Needed: boolean;
+  CanApply: boolean;
+  BlockedReason: string;
+  CurrentVersion: string;
+  Version: string;
+  Arch: string;
+  Filename: string;
+  Size: number;
+  SHA256: string;
+};
 type Native = {
+  CheckClientUpdate: () => Promise<UpdateInfo>;
+  ApplyClientUpdate: (key: string) => Promise<void>;
+  DownloadClientUpdateManual: (key: string) => Promise<string>;
   Avatar: (id: string, size: string, v: number) => Promise<string>;
   UploadAvatar: (data: string) => Promise<void>;
   OpenChannelWindow: (id: string, title: string) => Promise<void>;

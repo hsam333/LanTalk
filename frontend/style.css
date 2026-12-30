@@ -139,3 +139,61 @@ footer {
     padding: 18px 7%;
   }
 }
+
+/* F-95 client update */
+.updateScreen {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 16px;
+}
+.updateScreen .updateCard {
+  width: min(360px, 100%);
+  padding: 28px;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 14px 70px #163f3714;
+}
+.updateCard {
+  text-align: center;
+  font-size: var(--ui);
+}
+.updateCard h1 {
+  margin-bottom: 6px;
+  font-size: 17px;
+  font-weight: 700;
+}
+.updateCard p {
+  margin: 6px 0;
+  color: #617574;
+}
+.updateBar {
+  height: 8px;
+  margin: 16px 0 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #dcebe7;
+}
+.updateBar > div {
+  height: 100%;
+  background: #097362;
+  transition: width 0.2s;
+}
+.updateCard .secondary {
+  margin-top: 12px;
+}
+.versionBanner .updateAction {
+  flex: none;
+  font-weight: 700;
+  text-decoration: underline;
+}
+[data-theme="dark"] .updateScreen .updateCard {
+  background: #1b2f35;
+  color: #e1eeec;
+}
+[data-theme="dark"] .updateCard p {
+  color: #9db8b5;
+}
+[data-theme="dark"] .updateBar {
+  background: #37494f;
+}
