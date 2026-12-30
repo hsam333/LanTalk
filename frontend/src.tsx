@@ -15,6 +15,7 @@ import {
 import "./style.css";
 import { NewPassword, Password, fields, Fingerprint } from "./password";
 import { Workspace, UpdateCard } from "./workspace";
+import { WebClientDownload } from "./webClientDownload";
 import { WikiApp } from "./wiki";
 import { CalendarApp } from "./calendar";
 import {
@@ -532,6 +533,7 @@ function App() {
         </Form>
       </article>
       {dialog}
+      {!native && <WebClientDownload variant="corner" />}
     </main>
   );
 }

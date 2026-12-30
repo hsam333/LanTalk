@@ -806,6 +806,32 @@
   width: 15px;
   height: 15px;
 }
+.workspace .identity .webDownloadSide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--control);
+  margin-top: 2px;
+  padding: 0 8px;
+  border: 1px solid #284b4d;
+  border-radius: 7px;
+  background: #163336;
+  color: #bfe8e0;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.workspace .identity .webDownloadSide:hover {
+  background: #1f4448;
+  border-color: #3aa994;
+  color: #e6faf6;
+}
+.workspace .identity .webDownloadSide svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
 .workspace .chatLink {
   display: inline;
   max-width: 100%;

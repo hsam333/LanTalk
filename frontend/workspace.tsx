@@ -72,6 +72,7 @@ import {
 import { desktop } from "./transport";
 import { fields } from "./password";
 import { Preferences, SettingsPanel, Status, usePrefs, pref } from "./settings";
+import { WebClientDownload } from "./webClientDownload";
 import { Reminders } from "./calendar";
 import { openPopup } from "./popup";
 import { notify } from "./phase4";
@@ -1430,6 +1431,7 @@ export function Workspace({
                 open={() => show("설정")}
                 logout={() => void leave()}
               />
+              {!desktop && <WebClientDownload variant="sidebar" />}
             </div>
           </nav>
         )}

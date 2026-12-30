@@ -197,3 +197,51 @@ footer {
 [data-theme="dark"] .updateBar {
   background: #37494f;
 }
+
+/* Web-only desktop client download corner button (pre-login screens) */
+.webDownloadCorner {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border: 1px solid #c9dcd7;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #164942;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 6px 20px #0f38321a;
+  transition: background 0.15s, border-color 0.15s;
+}
+.webDownloadCorner:hover {
+  background: #edf7f4;
+  border-color: #0f766e;
+}
+.webDownloadCorner svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.webDownloadCorner small {
+  font-size: 11px;
+  font-weight: 500;
+  color: #5a7773;
+}
+[data-theme="dark"] .webDownloadCorner {
+  background: #1b2f35;
+  border-color: #2f4d54;
+  color: #d6efe9;
+  box-shadow: 0 6px 22px #0000004d;
+}
+[data-theme="dark"] .webDownloadCorner:hover {
+  background: #233d45;
+  border-color: #3bb09b;
+}
+[data-theme="dark"] .webDownloadCorner small {
+  color: #93b5b0;
+}
