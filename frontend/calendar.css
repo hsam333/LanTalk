@@ -252,6 +252,20 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
 .calNames em[data-off] {
   color: #cf4650;
 }
+.calNames em[data-birthday] {
+  color: #a8456f;
+  font-weight: 600;
+}
+[data-theme="dark"] .calNames em[data-birthday] {
+  color: #ffb3d1;
+}
+/* A birthday beside a holiday shortens both instead of dropping out of view. */
+.calDate .calNames:has(em[data-birthday]) {
+  flex-wrap: nowrap;
+}
+.calDate .calNames:has(em[data-birthday]) em {
+  min-width: 0;
+}
 .calGrid {
   min-height: 270px;
 }

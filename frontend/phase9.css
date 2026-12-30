@@ -391,3 +391,137 @@ dialog[open]:not([data-top]) > .pan {
   background: #244047;
   color: #a2ead9;
 }
+/* Preset avatars are round; the initial-letter and photo frames stay as is. */
+.avatar:has(.presetBox),
+.workspace .avatar:has(.presetBox) {
+  border-radius: 50%;
+  background: transparent;
+  overflow: hidden;
+}
+.presetBox {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+}
+.presetBox > img,
+.avatar .presetBox > img,
+.presetGrid .presetBox > img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.presetBox > img[data-style="pixel"] {
+  image-rendering: pixelated;
+}
+.profileDetails {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 8px;
+  text-align: left;
+}
+.profileDetails div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.profileDetails dt {
+  display: flex;
+  color: var(--muted);
+}
+.profileDetails svg {
+  width: 15px;
+  height: 15px;
+}
+.profileDetails dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.workspace .profile .profileDetails button {
+  margin: 0;
+}
+.birthdayInput {
+  display: flex;
+  gap: 6px;
+}
+.birthdayInput input {
+  flex: 1;
+  min-width: 0;
+}
+[data-theme="dark"] input[type="date"] {
+  color-scheme: dark;
+}
+.panel.presetPicker {
+  width: min(480px, calc(100vw - 24px));
+  height: min(560px, 88vh);
+  overflow: hidden;
+}
+/* Only the grid scrolls; the search, tabs and close button stay put. */
+.presetPicker > .stretchBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+  padding-top: 8px;
+}
+.presetPicker h3 {
+  margin: 0;
+}
+.presetTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.presetTabs button[aria-pressed="true"] {
+  border-color: var(--green);
+  color: var(--green);
+  font-weight: 700;
+}
+.presetGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  align-content: start;
+  grid-auto-rows: max-content;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.presetPicker > .stretchBody > button {
+  flex: none;
+  align-self: flex-end;
+}
+.presetGrid p {
+  grid-column: 1 / -1;
+}
+.workspace .presetGrid button,
+.presetGrid button {
+  height: auto;
+  display: flex;
+  justify-content: center;
+  margin: 0;
+  padding: 3px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+}
+.presetGrid button[aria-pressed="true"] {
+  border-color: var(--green);
+}
+.presetGrid button .presetBox {
+  width: 100%;
+  max-width: 56px;
+}

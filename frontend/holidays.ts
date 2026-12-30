@@ -2,7 +2,8 @@
 // Only dates that fall on the same day every year are built in. Lunar holidays,
 // substitute and temporary holidays and election days change from year to year,
 // so an administrator registers them (공휴일 관리).
-export type DayName = { name: string; off: boolean };
+export type DayName = { name: string; off: boolean; birthday?: boolean };
+export type UserBirthday = { id: string; name: string; birthday: string };
 export type CustomHoliday = {
   id: string;
   date: string;
@@ -28,10 +29,13 @@ export const baseObservances: readonly (readonly [string, string])[] = [
   ["07-17", "제헌절"],
   ["10-01", "국군의 날"],
 ];
-// date: YYYY-MM-DD in Korean time. Public holidays come first.
+const leap = (year: number) =>
+  (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+// date: YYYY-MM-DD in Korean time. Public holidays come first, birthdays last.
 export function dayNames(
   date: string,
   custom: readonly CustomHoliday[] = [],
+  birthdays: readonly UserBirthday[] = [],
 ): DayName[] {
   const at = date.slice(5);
   const names: DayName[] = [];
@@ -42,5 +46,20 @@ export function dayNames(
   for (const c of custom)
     if (c.annual ? c.date.slice(5) === at : c.date === date)
       names.push({ name: c.name, off: c.kind === "holiday" });
-  return names.sort((a, b) => Number(b.off) - Number(a.off));
+  names.sort((a, b) => Number(b.off) - Number(a.off));
+  // A 02-29 birthday is kept on 02-28 in other years. It never makes a day off.
+  const short = at === "02-28" && !leap(Number(date.slice(0, 4)));
+  return names.concat(
+    birthdays
+      .filter((b) => {
+        const day = b.birthday.slice(5);
+        return day === at || (short && day === "02-29");
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, "ko"))
+      .map((b) => ({
+        name: "🎂 " + b.name + " 생일",
+        off: false,
+        birthday: true,
+      })),
+  );
 }

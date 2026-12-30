@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	_ "golang.org/x/image/bmp"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/tiff"
@@ -87,6 +88,65 @@ func avatarJPEG(src image.Image, side, rot int) ([]byte, error) {
 	return buf.Bytes(), e
 }
 
+// Called under avatarMu while the caller owns the DB transaction. Capture
+// both old images before changing either, then restore any touched files if
+// a filesystem operation or the caller's SQL commit fails.
+func changeAvatarFiles(dir, uid string, photos map[string][]byte) (rollback func(), err error) {
+	if err = os.MkdirAll(dir, 0700); err != nil {
+		return nil, err
+	}
+	type original struct {
+		path, size string
+		data       []byte
+		existed    bool
+	}
+	var originals []original
+	for _, size := range []string{"sm", "lg"} {
+		path := filepath.Join(dir, uid+"_"+size+".jpg")
+		old := original{path: path, size: size}
+		st, e := os.Lstat(path)
+		if e == nil {
+			if !st.Mode().IsRegular() {
+				return nil, errors.New("invalid avatar file")
+			}
+			old.data, e = os.ReadFile(path)
+			if e != nil {
+				return nil, e
+			}
+			old.existed = true
+		} else if !os.IsNotExist(e) {
+			return nil, e
+		}
+		originals = append(originals, old)
+	}
+	touched := 0
+	undo := func() {
+		for _, old := range originals[:touched] {
+			if old.existed {
+				_ = os.WriteFile(old.path, old.data, 0600)
+			} else {
+				_ = os.Remove(old.path)
+			}
+		}
+	}
+	for _, old := range originals {
+		touched++ // A failed write may already have truncated the old file.
+		if photos == nil {
+			err = os.Remove(old.path)
+			if os.IsNotExist(err) {
+				err = nil
+			}
+		} else {
+			err = os.WriteFile(old.path, photos[old.size], 0600)
+		}
+		if err != nil {
+			undo()
+			return nil, err
+		}
+	}
+	return undo, nil
+}
+
 func (a *app) avatar(w http.ResponseWriter, r *http.Request, id, uid, key string) {
 	dir := filepath.Join(a.dir, "avatars")
 	if id == "me" {
@@ -150,10 +210,6 @@ func (a *app) avatar(w http.ResponseWriter, r *http.Request, id, uid, key string
 	}
 	a.avatarMu.Lock()
 	defer a.avatarMu.Unlock()
-	if os.MkdirAll(dir, 0700) != nil {
-		fail()
-		return
-	}
 	tx, e := a.db.Begin()
 	if e != nil {
 		fail()
@@ -172,47 +228,31 @@ func (a *app) avatar(w http.ResponseWriter, r *http.Request, id, uid, key string
 			return
 		}
 	}
-	if _, e = tx.Exec("update users set avatar_version=? where id=?", v, uid); e != nil {
+	if _, e = tx.Exec("update users set avatar_version=?,avatar_preset='' where id=?", v, uid); e != nil {
+		fail()
+		return
+	}
+	if v == 0 {
+		photos = nil
+	}
+	undo, e := changeAvatarFiles(dir, uid, photos)
+	if e != nil {
 		fail()
 		return
 	}
 	committed := false
-	for _, size := range []string{"sm", "lg"} {
-		path := filepath.Join(dir, uid+"_"+size+".jpg")
-		old, err := os.ReadFile(path)
-		if err != nil && !os.IsNotExist(err) {
-			fail()
-			return
+	defer func() {
+		if !committed {
+			undo()
 		}
-		defer func() {
-			if !committed {
-				if old != nil {
-					_ = os.WriteFile(path, old, 0600)
-				} else {
-					_ = os.Remove(path)
-				}
-			}
-		}()
-		if v == 0 {
-			e = os.Remove(path)
-			if os.IsNotExist(e) {
-				e = nil
-			}
-		} else {
-			e = os.WriteFile(path, photos[size], 0600)
-		}
-		if e != nil {
-			fail()
-			return
-		}
-	}
+	}()
 	if tx.Commit() != nil {
 		fail()
 		return
 	}
 	committed = true
 	a.profileChanged(uid)
-	reply(w, 200, M{"avatar_version": v})
+	reply(w, 200, M{"avatar_version": v, "avatar_preset": ""})
 }
 func (a *app) profileChanged(id string) {
 	a.mu.Lock()

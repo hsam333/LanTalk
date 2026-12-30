@@ -32,7 +32,7 @@ var schema string
 //go:embed migrate_v3.sql
 var filesV3 string
 
-const currentSchemaVersion = 12
+const currentSchemaVersion = 13
 
 func lockData(dir string) (*os.File, error) {
 	dir, err := filepath.Abs(dir)
@@ -214,6 +214,7 @@ PRAGMA user_version=4;`); err != nil {
 			return nil, err
 		}
 		_, migration, found := strings.Cut(schema, "-- Migration v12")
+		migration, _, _ = strings.Cut(migration, "-- Migration v13")
 		if !found {
 			return nil, errors.New("v12 migration missing")
 		}
@@ -225,11 +226,22 @@ PRAGMA user_version=4;`); err != nil {
 		if _, err = tx.Exec("insert into app_meta(key,value) values('storage_vacuum_pending','1')"); err != nil {
 			return nil, err
 		}
+		fallthrough
+	case 12:
+		_, migration, found := strings.Cut(schema, "-- Migration v13")
+		if !found {
+			return nil, errors.New("v13 migration missing")
+		}
+		if _, err = tx.Exec(migration); err != nil {
+			return nil, fmt.Errorf("v13 migration: %w", err)
+		}
 	case currentSchemaVersion:
 	default:
 		return nil, errors.New("지원하지 않는 DB 버전")
 	}
-	if n < currentSchemaVersion {
+	// Encryption was introduced in v12, not every subsequent schema version.
+	// Preserve and authenticate the existing marker on v12 -> v13 upgrades.
+	if n < 12 {
 		if _, err = tx.Exec("insert into app_meta(key,value) values('storage_key_check',lt_enc('lantalk-storage-key-v1'))"); err != nil {
 			return nil, err
 		}

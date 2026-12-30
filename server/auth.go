@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 type M = map[string]any
@@ -32,6 +33,8 @@ type input struct {
 	Remember                                       bool
 	Role, Status                                   string
 	Username, DisplayName, Password, Code, Current string
+	Email                                          optionalProfileText `json:"email"`
+	Birthday                                       optionalProfileText `json:"birthday"`
 	Name, Type, Description, Message               string
 	UserID                                         string `json:"user_id"`
 	Root                                           string `json:"root_id"`
@@ -48,6 +51,78 @@ type account struct {
 	Id, Username, DisplayName, Role string
 	MustChange                      bool
 }
+
+// Optional profile fields distinguish omission (preserve) from an explicit
+// empty string (clear). JSON null is not a string and must not silently clear
+// or preserve a value when the caller supplied the field.
+type optionalProfileText struct{ value *string }
+
+func (o *optionalProfileText) UnmarshalJSON(raw []byte) error {
+	var s *string
+	if err := json.Unmarshal(raw, &s); err != nil || s == nil {
+		return errors.New("profile field must be a string")
+	}
+	o.value = s
+	return nil
+}
+
+type profileInput struct {
+	DisplayName  optionalProfileText `json:"DisplayName"`
+	Email        optionalProfileText `json:"email"`
+	Birthday     optionalProfileText `json:"birthday"`
+	AvatarPreset optionalProfileText `json:"avatar_preset"`
+}
+
+type profileDetails struct {
+	Email         string `json:"email"`
+	Birthday      string `json:"birthday"`
+	AvatarPreset  string `json:"avatar_preset"`
+	AvatarVersion int64  `json:"avatar_version"`
+}
+
+func normalizeEmail(raw string) (string, bool) {
+	s := norm.NFC.String(strings.TrimSpace(raw))
+	if s == "" {
+		return "", true
+	}
+	if len(s) > 254 || strings.Count(s, "@") != 1 || strings.IndexFunc(s, func(r rune) bool {
+		return r < 32 || r == 127 || unicode.IsSpace(r)
+	}) >= 0 {
+		return "", false
+	}
+	local, domain, _ := strings.Cut(s, "@")
+	if len(local) < 1 || len(local) > 64 || len(domain) < 3 || len(domain) > 253 ||
+		!strings.Contains(domain, ".") || strings.HasPrefix(domain, ".") || strings.HasSuffix(domain, ".") || strings.Contains(domain, "..") {
+		return "", false
+	}
+	return s, true
+}
+
+func normalizeBirthday(raw string) (string, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", true
+	}
+	if len(s) != 10 {
+		return "", false
+	}
+	d, err := time.Parse("2006-01-02", s)
+	return s, err == nil && d.Year() >= 1900 && d.Year() <= 2100 && d.Format("2006-01-02") == s
+}
+
+func normalizeOptionalProfile(o optionalProfileText, normalize func(string) (string, bool)) (*string, bool) {
+	if o.value == nil {
+		return nil, true
+	}
+	s, ok := normalize(*o.value)
+	return &s, ok
+}
+
+func normalizeDisplayName(raw string) (string, bool) {
+	s := norm.NFC.String(strings.TrimSpace(raw))
+	return s, s != "" && len(s) <= 192
+}
+
 type app struct {
 	avatarMu  sync.Mutex
 	statuses  map[string]string
@@ -92,7 +167,9 @@ func verify(p, h string) bool {
 var nameRE = regexp.MustCompile("^[a-zA-Z0-9_.-]{1,48}$")
 
 func valid(i input) bool {
-	return nameRE.MatchString(i.Username) && strings.TrimSpace(i.DisplayName) != "" && len(i.DisplayName) <= 192 && goodPass(i.Password)
+	_, emailOK := normalizeOptionalProfile(i.Email, normalizeEmail)
+	_, birthdayOK := normalizeOptionalProfile(i.Birthday, normalizeBirthday)
+	return nameRE.MatchString(i.Username) && strings.TrimSpace(i.DisplayName) != "" && len(i.DisplayName) <= 192 && goodPass(i.Password) && emailOK && birthdayOK
 }
 func goodPass(s string) bool { return len([]rune(s)) >= 4 && len(s) <= 512 }
 func newApp(db *sql.DB) (*app, error) {
@@ -127,8 +204,99 @@ func newApp(db *sql.DB) (*app, error) {
 	return a, nil
 }
 func addUser(tx *sql.Tx, i input, role, hashed string) error {
-	_, err := tx.Exec("insert into users(id,username,display_name,password_hash,role,must_change_password,created_at,updated_at) values(?,?,?,?,?,?,unixepoch(),unixepoch())", rand.Text(), i.Username, i.DisplayName, hashed, role, role == "member")
+	email, emailOK := normalizeOptionalProfile(i.Email, normalizeEmail)
+	birthday, birthdayOK := normalizeOptionalProfile(i.Birthday, normalizeBirthday)
+	if !emailOK || !birthdayOK {
+		return invalid
+	}
+	_, err := tx.Exec("insert into users(id,username,display_name,password_hash,role,must_change_password,created_at,updated_at,email,birthday) values(?,?,?,?,?,?,unixepoch(),unixepoch(),lt_enc(coalesce(?,'')),lt_enc(coalesce(?,'')))", rand.Text(), i.Username, i.DisplayName, hashed, role, role == "member", email, birthday)
 	return err
+}
+
+// Both profile PATCH routes use the same validation and transaction. Acquire
+// avatarMu before acquiring the DB connection, just like photo upload/delete,
+// so a preset cannot race a photo write or an avatar read.
+func (a *app) patchProfile(w http.ResponseWriter, r *http.Request, key, id string, p profileInput, admin bool) {
+	name, nameOK := normalizeOptionalProfile(p.DisplayName, normalizeDisplayName)
+	email, emailOK := normalizeOptionalProfile(p.Email, normalizeEmail)
+	birthday, birthdayOK := normalizeOptionalProfile(p.Birthday, normalizeBirthday)
+	preset, presetOK := normalizeOptionalProfile(p.AvatarPreset, normalizeAvatarPreset)
+	if !nameOK || !emailOK || !birthdayOK || !presetOK ||
+		(name == nil && email == nil && birthday == nil && preset == nil) ||
+		(admin && (name == nil || preset != nil)) {
+		reject(w, 400, invalid.text)
+		return
+	}
+	if !admin {
+		a.avatarMu.Lock()
+		defer a.avatarMu.Unlock()
+	}
+	fail := func() { reject(w, 500, "프로필 저장에 실패했습니다") }
+	tx, err := a.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		fail()
+		return
+	}
+	defer tx.Rollback()
+	if !live(tx, key) {
+		reject(w, 401, "세션이 만료됐습니다")
+		return
+	}
+	if admin {
+		var allowed bool
+		if err = tx.QueryRow(`select exists(select 1 from sessions s join users u on u.id=s.user_id
+ where s.token_hash=? and s.expires_at>unixepoch() and u.role='admin' and u.is_active=1)`, key).Scan(&allowed); err != nil {
+			fail()
+			return
+		}
+		if !allowed {
+			reject(w, 403, "관리자 전용입니다")
+			return
+		}
+	}
+	removePhoto := preset != nil && *preset != ""
+	var display string
+	var details profileDetails
+	err = tx.QueryRow(`update users set display_name=coalesce(?,display_name),
+ email=coalesce(lt_enc(?),email),birthday=coalesce(lt_enc(?),birthday),
+ avatar_preset=coalesce(?,avatar_preset),avatar_version=case when ? then 0 else avatar_version end,
+ updated_at=unixepoch() where id=? returning display_name,lt_dec(email),lt_dec(birthday),avatar_preset,avatar_version`,
+		name, email, birthday, preset, removePhoto, id).Scan(&display, &details.Email, &details.Birthday, &details.AvatarPreset, &details.AvatarVersion)
+	if errors.Is(err, sql.ErrNoRows) {
+		reject(w, 404, missing.text)
+		return
+	}
+	if err != nil {
+		fail()
+		return
+	}
+	committed := false
+	if removePhoto {
+		undo, e := changeAvatarFiles(filepath.Join(a.dir, "avatars"), id, nil)
+		if e != nil {
+			fail()
+			return
+		}
+		defer func() {
+			if !committed {
+				undo()
+			}
+		}()
+	}
+	if err = tx.Commit(); err != nil {
+		fail()
+		return
+	}
+	committed = true
+	a.profileChanged(id)
+	if !admin {
+		a.notifyUser(id)
+	}
+	result := M{"display_name": display, "email": details.Email, "birthday": details.Birthday}
+	if !admin {
+		result["avatar_preset"], result["avatar_version"] = details.AvatarPreset, details.AvatarVersion
+	}
+	reply(w, 200, result)
 }
 
 func (a *app) checkCode(i input) error {
@@ -206,6 +374,7 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var i input
+	var profileBody profileInput
 	var scheduleBody scheduleInput
 	var holidayBody holidayInput
 	parts0 := strings.Split(path, "/")
@@ -235,7 +404,10 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 		}{}
 		favorite := r.Method == "PATCH" && len(parts0) == 3 && parts0[0] == "channels" && parts0[2] == "favorite"
 		reorder := action == "POST channels/favorites/reorder"
-		if favorite {
+		profilePatch := action == "PATCH auth/profile" || r.Method == "PATCH" && len(parts0) == 4 && parts0[0] == "admin" && parts0[1] == "users" && parts0[3] == "profile"
+		if profilePatch {
+			target = &profileBody
+		} else if favorite {
 			target = &favoriteBody
 		} else if reorder {
 			target = &orderBody
@@ -438,7 +610,17 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 			reject(w, 400, "상태를 확인하세요")
 		}
 	case "GET auth/me":
-		reply(w, 200, M{"user": user, "csrf": csrf, "fingerprint": w.Header().Get("X-LanTalk-Fingerprint"), "server_version": appVersion})
+		var details profileDetails
+		if err = a.db.QueryRow("select lt_dec(email),lt_dec(birthday),avatar_preset,avatar_version from users where id=?", user.Id).Scan(&details.Email, &details.Birthday, &details.AvatarPreset, &details.AvatarVersion); err != nil {
+			fail()
+			return
+		}
+		reply(w, 200, M{"user": struct {
+			account
+			profileDetails
+		}{user, details}, "csrf": csrf, "fingerprint": w.Header().Get("X-LanTalk-Fingerprint"), "server_version": appVersion})
+	case "PATCH auth/profile":
+		a.patchProfile(w, r, key, user.Id, profileBody, false)
 	case "POST auth/logout":
 		if _, err = a.db.Exec("delete from sessions where token_hash=?", key); err != nil {
 			fail()
@@ -488,8 +670,10 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 			}
 			a.profileChanged("")
 			ok()
+		case action == "POST admin/users":
+			reject(w, 400, invalid.text)
 		case action == "GET admin/users":
-			rows, e := a.db.Query("select id,username,display_name,role,is_active,created_at,avatar_version,exists(select 1 from app_meta where key='root_admin_id' and value=users.id) from users order by username")
+			rows, e := a.db.Query("select id,username,display_name,role,is_active,created_at,avatar_version,exists(select 1 from app_meta where key='root_admin_id' and value=users.id),lt_dec(email),lt_dec(birthday),avatar_preset from users order by username")
 			if e != nil {
 				fail()
 				return
@@ -497,14 +681,14 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 			defer rows.Close()
 			list := []M{}
 			for rows.Next() {
-				var id, name, display, role string
+				var id, name, display, role, email, birthday, preset string
 				var active, root bool
 				var created, avatar int64
-				if rows.Scan(&id, &name, &display, &role, &active, &created, &avatar, &root) != nil {
+				if rows.Scan(&id, &name, &display, &role, &active, &created, &avatar, &root, &email, &birthday, &preset) != nil {
 					fail()
 					return
 				}
-				list = append(list, M{"id": id, "username": name, "display_name": display, "role": role, "is_active": active, "created_at": created, "avatar_version": avatar, "is_root": root})
+				list = append(list, M{"id": id, "username": name, "display_name": display, "role": role, "is_active": active, "created_at": created, "avatar_version": avatar, "is_root": root, "email": email, "birthday": birthday, "avatar_preset": preset})
 			}
 			if rows.Err() != nil {
 				fail()
@@ -513,23 +697,7 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 			reply(w, 200, list)
 		case len(parts) == 4 && parts[0] == "admin" && parts[1] == "users":
 			if r.Method == "PATCH" && parts[3] == "profile" {
-				name := norm.NFC.String(strings.TrimSpace(i.DisplayName))
-				if name == "" || len(name) > 192 {
-					reject(w, 400, invalid.text)
-					return
-				}
-				res, e := a.db.Exec(`update users set display_name=?,updated_at=unixepoch() where id=? and exists
- (select 1 from sessions s join users u on u.id=s.user_id where s.token_hash=? and s.expires_at>unixepoch() and u.role='admin' and u.is_active=1)`, name, parts[2], key)
-				if e != nil {
-					fail()
-					return
-				}
-				if n, _ := res.RowsAffected(); n != 1 {
-					reject(w, 404, missing.text)
-					return
-				}
-				a.profileChanged(parts[2])
-				reply(w, 200, M{"display_name": name})
+				a.patchProfile(w, r, key, parts[2], profileBody, true)
 				return
 			}
 			var active *bool

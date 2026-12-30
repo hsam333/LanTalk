@@ -18,12 +18,23 @@ import {
   Copy,
   Lock,
 } from "lucide-react";
-import { type Channel, type FileMeta, request, desktop } from "./transport";
+import {
+  type Channel,
+  type FileMeta,
+  type Profile,
+  request,
+  desktop,
+} from "./transport";
 import { Attachments, useAttachments } from "./extras";
 import { Modal, Segments, Toast, useConfirm } from "./ui";
 import { alertSound, ThemeToggle } from "./settings";
 import { Combo } from "./combo";
-import { dayNames, type CustomHoliday, type DayName } from "./holidays";
+import {
+  dayNames,
+  type CustomHoliday,
+  type DayName,
+  type UserBirthday,
+} from "./holidays";
 import { HolidayAdmin } from "./holidayAdmin";
 import { OfflineBar, SyncState, useSync } from "./popup";
 import "./workspace.css";
@@ -375,7 +386,12 @@ function Names({ names }: { names: DayName[] }) {
   return names.length ? (
     <span className="calNames">
       {names.map((n, i) => (
-        <em key={i + n.name} data-off={n.off || undefined} title={n.name}>
+        <em
+          key={i + n.name}
+          data-off={n.off || undefined}
+          data-birthday={n.birthday || undefined}
+          title={n.name}
+        >
           {n.name}
         </em>
       ))}
@@ -472,7 +488,32 @@ function Planner({
       stale = true;
     };
   }, [revision, holidayRev, offline]);
-  const names = (at: number) => dayNames(date(at), custom);
+  const [birthdays, setBirthdays] = useState<UserBirthday[]>([]),
+    [profileRev, profilesChanged] = useState(0);
+  useEffect(() => {
+    const changed = () => profilesChanged((n) => n + 1);
+    window.addEventListener("lm-profiles", changed);
+    return () => window.removeEventListener("lm-profiles", changed);
+  }, []);
+  useEffect(() => {
+    let stale = false;
+    request("users")
+      .then((list: Profile[]) => {
+        if (stale) return;
+        setBirthdays(
+          list.flatMap((p) =>
+            /^\d{4}-\d{2}-\d{2}$/.test(p.birthday ?? "")
+              ? [{ id: p.id, name: p.display_name, birthday: p.birthday! }]
+              : [],
+          ),
+        );
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [revision, profileRev, offline]);
+  const names = (at: number) => dayNames(date(at), custom, birthdays);
   const holiday = (at: number) => names(at).some((n) => n.off);
   const confirm = useConfirm();
   const roomy = useTall();

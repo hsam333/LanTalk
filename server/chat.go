@@ -68,9 +68,6 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request, path, key string, use
 	for _, id := range op.eraseIDs {
 		_ = a.erase(id)
 	}
-	if path == "auth/profile" {
-		a.profileChanged(user.Id)
-	}
 	if op.typing != "" {
 		a.typing(op.typing, user)
 	}
@@ -111,7 +108,11 @@ func (o *operation) rows(query string, args ...any) ([]M, error) {
 	return result, rows.Err()
 }
 
-const profiles = "select u.id,u.username,u.display_name,u.is_active,u.avatar_version,u.role from users u "
+// Member lists retain the existing public profile shape (plus the non-sensitive
+// preset); only the authenticated active-user directory exposes email/birthday.
+const profileColumns = "u.id,u.username,u.display_name,u.is_active,u.avatar_version,u.avatar_preset,u.role"
+const profiles = "select " + profileColumns + " from users u "
+const directoryProfiles = "select " + profileColumns + ",lt_dec(u.email) as email,lt_dec(u.birthday) as birthday from users u "
 
 func (o *operation) dispatch(r *http.Request, path string) (any, error) {
 	if !live(o.tx, o.key) {
@@ -120,20 +121,12 @@ func (o *operation) dispatch(r *http.Request, path string) (any, error) {
 	parts := strings.Split(path, "/")
 	i := o.input
 	switch r.Method + " " + path {
-	case "PATCH auth/profile":
-		name := norm.NFC.String(strings.TrimSpace(i.DisplayName))
-		if name == "" || len(name) > 192 {
-			return nil, invalid
-		}
-		_, err := o.tx.Exec("update users set display_name=?,updated_at=unixepoch() where id=?", name, o.user.Id)
-		o.personal = o.user.Id
-		return M{"display_name": name}, err
 	case "POST mentions/read":
 		return o.readMentions()
 	case "GET users":
 		q := r.URL.Query().Get("q")
 		q = norm.NFC.String(q)
-		return o.rows(profiles+"where u.is_active=1 and (instr(lower(u.username),lower(?)) or instr(lower(u.display_name),lower(?))) order by display_name", q, q)
+		return o.rows(directoryProfiles+"where u.is_active=1 and (instr(lower(u.username),lower(?)) or instr(lower(u.display_name),lower(?))) order by display_name", q, q)
 	case "GET channels":
 		return o.list()
 	case "POST channels":

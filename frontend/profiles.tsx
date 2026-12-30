@@ -7,7 +7,19 @@ import React, {
   useRef,
 } from "react";
 import { request, desktop, uploadPhoto, type Profile } from "./transport";
-import { Modal, useConfirm } from "./ui";
+import { Modal, Toast, useConfirm } from "./ui";
+import { Cake, Mail } from "lucide-react";
+import { useCopy } from "./copy";
+import {
+  PresetAvatar,
+  allPresets,
+  isPreset,
+  presetGroups,
+  presetStyleOf,
+  presetStyles,
+  presets,
+  type PresetStyle,
+} from "./avatarPresets";
 const Context = createContext<{
   me: string;
   users: Map<string, Profile>;
@@ -77,6 +89,7 @@ export function Profiles({
               >
             )[status[id]] || "오프라인"}
           </p>
+          <Details key={id} profile={p} />
           <button data-dismiss onClick={() => show("")}>
             닫기
           </button>
@@ -96,6 +109,41 @@ export function Profiles({
     </Context.Provider>
   );
 }
+// Only what the person filled in; nothing when both are empty. The address is
+// copied, never opened: the app navigates nowhere.
+function Details({ profile }: { profile: Profile }) {
+  const { note, copy } = useCopy("이메일을 복사했습니다.");
+  const { email, birthday } = profile;
+  if (!email && !birthday) return null;
+  return (
+    <dl className="profileDetails">
+      {email && (
+        <div>
+          <dt title="이메일">
+            <Mail aria-label="이메일" />
+          </dt>
+          <dd>{email}</dd>
+          <button type="button" onClick={() => void copy(email)}>
+            {note?.ok ? "복사됨" : "복사"}
+          </button>
+        </div>
+      )}
+      {birthday && (
+        <div>
+          <dt title="생년월일">
+            <Cake aria-label="생년월일" />
+          </dt>
+          <dd>{birthdayText(birthday)}</dd>
+        </div>
+      )}
+      {note && <Toast key={note.time} text={note.text} />}
+    </dl>
+  );
+}
+const birthdayText = (value: string) => {
+  const [y, m, d] = value.split("-").map(Number);
+  return y + "년 " + m + "월 " + d + "일";
+};
 export function Person({
   id,
   children,
@@ -149,6 +197,8 @@ export function Photo({
     <span className={"avatar" + (large ? " large" : "")}>
       {src ? (
         <img alt="프로필 사진" src={src} />
+      ) : !v && isPreset(p?.avatar_preset) ? (
+        <PresetAvatar id={p!.avatar_preset!} />
       ) : (
         (p?.display_name || name || "?").slice(0, 1)
       )}
@@ -174,11 +224,77 @@ async function convert(f: File) {
     URL.revokeObjectURL(url);
   }
 }
+// The optional fields shared by the own profile and the account editor.
+export function ProfileFields({
+  email = "",
+  birthday = "",
+}: {
+  email?: string;
+  birthday?: string;
+}) {
+  const date = useRef<HTMLInputElement>(null),
+    [filled, fill] = useState(!!birthday);
+  return (
+    <>
+      <label>
+        이메일
+        <input
+          type="email"
+          name="email"
+          maxLength={254}
+          placeholder="예: name@company.co.kr (선택)"
+          defaultValue={email}
+        />
+      </label>
+      <label>
+        생년월일
+        <span className="birthdayInput">
+          <input
+            ref={date}
+            type="date"
+            name="birthday"
+            min="1900-01-01"
+            max="2100-12-31"
+            defaultValue={birthday}
+            onInput={(e) => fill(!!e.currentTarget.value)}
+          />
+          {filled && (
+            <button
+              type="button"
+              onClick={() => {
+                date.current!.value = "";
+                fill(false);
+              }}
+            >
+              지우기
+            </button>
+          )}
+        </span>
+      </label>
+    </>
+  );
+}
 export function PhotoEditor() {
   const { me, users } = useContext(Context),
     { ask, dialog } = useConfirm();
   const [busy, wait] = useState(false),
-    [err, error] = useState("");
+    [err, error] = useState(""),
+    [picking, pick] = useState(false);
+  const self = users.get(me);
+  async function choose(id: string) {
+    wait(true);
+    error("");
+    try {
+      await request("auth/profile", "PATCH", { avatar_preset: id });
+      window.dispatchEvent(new Event("lm-profiles"));
+      pick(false);
+    } catch (e) {
+      error(String(e));
+      pick(false);
+    } finally {
+      wait(false);
+    }
+  }
   async function update(f?: File) {
     wait(true);
     error("");
@@ -222,22 +338,140 @@ export function PhotoEditor() {
           }}
         />
       </label>
-      {!!users.get(me)?.avatar_version && (
+      <button
+        type="button"
+        className="outline"
+        disabled={busy}
+        onClick={() => pick(true)}
+      >
+        캐릭터 선택
+      </button>
+      {(!!self?.avatar_version || !!self?.avatar_preset) && (
         <button
+          type="button"
+          className="outline"
           disabled={busy}
           onClick={() =>
             ask({
-              title: "사진 제거",
-              detail: "기본 프로필로 돌아갈까요?",
+              title: "기본 프로필",
+              detail: "사진과 캐릭터를 지우고 기본 프로필로 돌아갈까요?",
               action: () => void update(),
             })
           }
         >
-          사진 제거
+          기본으로 되돌리기
         </button>
+      )}
+      {picking && (
+        <PresetPicker
+          // An uploaded photo hides the preset, so none is marked then.
+          current={self?.avatar_version ? "" : (self?.avatar_preset ?? "")}
+          busy={busy}
+          choose={(id) => void choose(id)}
+          close={() => pick(false)}
+        />
       )}
       {err && <small role="alert">{err}</small>}
       {dialog}
     </div>
+  );
+}
+function PresetPicker({
+  current,
+  busy,
+  choose,
+  close,
+}: {
+  current: string;
+  busy: boolean;
+  choose: (id: string) => void;
+  close: () => void;
+}) {
+  const [style, setStyle] = useState<PresetStyle>(() => presetStyleOf(current)),
+    [group, set] = useState<string>("all"),
+    [query, search] = useState("");
+  const q = query.trim().normalize().toLowerCase();
+  // When searching, show matching characters across all 4 art styles side by side.
+  const shown = q
+    ? allPresets.filter(
+        (item) =>
+          (group === "all" || item.group === group) &&
+          (
+            item.label +
+            " " +
+            item.words +
+            " " +
+            item.styleLabel +
+            " " +
+            item.id
+          )
+            .toLowerCase()
+            .includes(q),
+      )
+    : allPresets.filter(
+        (item) =>
+          item.style === style && (group === "all" || item.group === group),
+      );
+  return (
+    <Modal label="캐릭터 선택" className="panel presetPicker" close={close}>
+      <h3>캐릭터 선택</h3>
+      <input
+        aria-label="캐릭터·아이콘 검색"
+        placeholder="캐릭터·아이콘 검색 (전체 화풍 208종)"
+        value={query}
+        onChange={(e) => search(e.target.value)}
+      />
+      <div className="presetTabs presetStyles" role="group" aria-label="화풍">
+        {(Object.entries(presetStyles) as [PresetStyle, string][]).map(
+          ([key, label]) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={!q && style === key}
+              onClick={() => {
+                setStyle(key);
+                if (q) search("");
+              }}
+            >
+              {label}
+            </button>
+          ),
+        )}
+      </div>
+      <div className="presetTabs" role="group" aria-label="분류">
+        {[["all", "전체 (" + presets.length + ")"]]
+          .concat(Object.entries(presetGroups))
+          .map(([key, label]) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={group === key}
+              onClick={() => set(key)}
+            >
+              {label}
+            </button>
+          ))}
+      </div>
+      <div className="presetGrid">
+        {shown.map((item) => (
+          <button
+            type="button"
+            key={item.id}
+            title={item.label + " · " + item.styleLabel}
+            aria-label={item.label + " (" + item.styleLabel + ")"}
+            aria-pressed={current === item.id}
+            data-preset={item.id}
+            disabled={busy}
+            onClick={() => choose(item.id)}
+          >
+            <PresetAvatar id={item.id} decorative />
+          </button>
+        ))}
+        {!shown.length && <p>검색 결과가 없습니다.</p>}
+      </div>
+      <button type="button" data-dismiss onClick={close}>
+        닫기
+      </button>
+    </Modal>
   );
 }

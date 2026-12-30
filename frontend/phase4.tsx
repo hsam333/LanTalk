@@ -1,5 +1,5 @@
 import { Copy, Check } from "lucide-react";
-import { Photo } from "./profiles";
+import { Photo, ProfileFields } from "./profiles";
 import { Form, Modal, Segments, useConfirm, Toast } from "./ui";
 import React, { memo, useEffect, useState } from "react";
 import Markdown from "react-markdown";
@@ -234,7 +234,9 @@ export function Accounts({ me }: { me: string }) {
       pick(undefined);
       await refresh();
       notice(
-        kind === "create" ? "계정을 만들었습니다." : "이름을 저장했습니다.",
+        kind === "create"
+          ? "계정을 만들었습니다."
+          : "계정 정보를 저장했습니다.",
       );
     } catch (e) {
       fail(String(e));
@@ -264,7 +266,7 @@ export function Accounts({ me }: { me: string }) {
     form?.kind === "create"
       ? "새 계정 만들기"
       : form?.kind === "rename"
-        ? "이름 수정"
+        ? "정보 수정"
         : "비밀번호 초기화";
   return (
     <section className="accounts">
@@ -347,7 +349,7 @@ export function Accounts({ me }: { me: string }) {
               </div>
               <div className="accountActions">
                 <button disabled={busy} onClick={() => open("rename", m)}>
-                  이름 수정
+                  정보 수정
                 </button>
                 {!m.is_root && (
                   <>
@@ -409,6 +411,12 @@ export function Accounts({ me }: { me: string }) {
                   defaultValue={form.member?.display_name}
                 />
               </label>
+            )}
+            {form.kind !== "reset" && (
+              <ProfileFields
+                email={form.member?.email}
+                birthday={form.member?.birthday}
+              />
             )}
             {form.kind !== "rename" && (
               <NewPassword

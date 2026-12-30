@@ -18,7 +18,7 @@ import { Password, NewPassword, fields } from "./password";
 import "./settings.css";
 import { Accounts } from "./phase4";
 import { FileManager } from "./fileManager";
-import { PhotoEditor } from "./profiles";
+import { PhotoEditor, ProfileFields, useProfiles } from "./profiles";
 
 const system = matchMedia("(prefers-color-scheme: dark)");
 const fonts: Record<string, string> = {
@@ -184,6 +184,7 @@ export function SettingsPanel({
   fingerprint: string;
 }) {
   usePrefs();
+  const self = useProfiles()?.users.get(me);
   const [tab, select] = useState(0),
     [note, warn] = useState(""),
     [native, set] = useState<NativePrefs>(),
@@ -281,15 +282,12 @@ export function SettingsPanel({
               <Form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  const DisplayName = new FormData(e.currentTarget).get(
-                    "DisplayName",
-                  );
+                  const data = fields(new FormData(e.currentTarget));
                   void run(async () => {
-                    const result = await request("auth/profile", "PATCH", {
-                      DisplayName,
-                    });
+                    const result = await request("auth/profile", "PATCH", data);
                     rename(result.display_name);
-                    warn("표시 이름을 저장했습니다.");
+                    window.dispatchEvent(new Event("lm-profiles"));
+                    warn("프로필 정보를 저장했습니다.");
                   });
                 }}
               >
@@ -302,7 +300,14 @@ export function SettingsPanel({
                     defaultValue={display}
                   />
                 </label>
-                <button className="solid" disabled={busy}>
+                <ProfileFields
+                  // Filled once the directory has arrived, so that saving
+                  // early can never clear what is stored.
+                  key={self ? "ready" : "loading"}
+                  email={self?.email}
+                  birthday={self?.birthday}
+                />
+                <button className="solid" disabled={busy || !self}>
                   저장
                 </button>
               </Form>

@@ -266,3 +266,9 @@ PRAGMA user_version=11;
 
 -- Migration v12
 PRAGMA user_version=12;
+
+-- Migration v13
+ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN birthday TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN avatar_preset TEXT NOT NULL DEFAULT '';
+PRAGMA user_version=13;
