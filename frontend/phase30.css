@@ -279,11 +279,11 @@ html[data-theme="dark"] main {
 }
 a:focus-visible,
 button:focus-visible {
-  outline: 2px solid #53bca5;
+  outline: var(--focus-ring);
   outline-offset: 2px;
 }
 .workspace a:focus-visible {
-  outline: 2px solid #53bca5;
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 
@@ -597,4 +597,71 @@ html[data-reduce="yes"] img[data-fade] {
 }
 .stretchBody > .outgoing.failed .body {
   opacity: 1;
+}
+
+/* ---- Phase 32: monochrome chrome icons, shared empty state ---------------- */
+.wikiBar > strong,
+.calHead > strong,
+.fileBrowserModal > header > strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.wikiBar > strong svg,
+.calHead > strong svg,
+.fileBrowserModal > header > strong svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--brand-accent);
+}
+.srcMark,
+.fbSource svg,
+.wikiTargets .choice svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  opacity: 0.8;
+}
+.fbSource {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: bottom;
+}
+.calClip {
+  width: 11px;
+  height: 11px;
+  margin-right: 2px;
+  vertical-align: -1px;
+}
+.noticeX {
+  width: 12px;
+  height: 12px;
+  vertical-align: -1px;
+}
+.quickBox > button svg,
+.wiki .wikiSearch button svg {
+  width: 14px;
+  height: 14px;
+}
+[role="status"].accent svg,
+[role="status"].refused svg {
+  width: 12px;
+  height: 12px;
+  vertical-align: -1px;
+}
+.emptyState,
+.quickEmpty,
+.wikiEmpty,
+.calEmpty {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.fbList .emptyState,
+.stretchBody > .emptyState {
+  text-align: center;
+  padding: 24px 8px;
 }

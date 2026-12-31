@@ -107,7 +107,7 @@ dialog::backdrop {
 .contextMenu {
   background: white;
   border-radius: 11px;
-  box-shadow: 0 18px 60px #08282740;
+  box-shadow: var(--elev-3);
   border: 1px solid var(--line);
 }
 .conversationModal[open] {
@@ -160,7 +160,7 @@ dialog::backdrop {
   border-radius: 9px;
   background: white;
   color: inherit;
-  box-shadow: 0 12px 36px #08282733;
+  box-shadow: var(--elev-2);
 }
 .subMenu [aria-checked="false"] svg {
   visibility: hidden;

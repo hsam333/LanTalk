@@ -3,15 +3,15 @@
 }
 .wiki,
 .wikiHistory {
-  --paper: #fff;
-  --wash: #f5f8f8;
-  --accent: #e2f3ed;
+  --paper: var(--surface);
+  --wash: var(--surface-2);
+  --accent: var(--accent-soft);
   background: var(--paper);
 }
 [data-theme="dark"] :is(.wiki, .wikiHistory) {
-  --paper: #1b2f35;
-  --wash: #15272d;
-  --accent: #1c4a45;
+  --paper: var(--surface);
+  --wash: var(--surface-2);
+  --accent: var(--accent-soft);
   color-scheme: dark;
 }
 
@@ -21,32 +21,25 @@
   align-items: center;
   gap: 6px;
   flex: none;
-  height: 40px;
+  height: var(--bar);
   padding: 0 10px;
-  background: #113f3a;
-  color: #d5e9e5;
-}
-[data-theme="dark"] .wikiBar {
-  background: #0c302f;
+  background: var(--surface);
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
 }
 .wikiBar strong {
-  color: white;
   font-size: 14px;
   white-space: nowrap;
 }
-.wiki .wikiBar button:not(:disabled):hover {
-  background: #23534e;
-  color: white;
-}
 .wiki .wikiBar .solid {
-  background: #a1f0d9;
-  color: #103f39;
+  background: var(--brand);
+  color: #fff;
   padding: 3px 10px;
   white-space: nowrap;
 }
-.wiki .wikiBar .solid:hover {
-  background: #c3f7e8;
-  color: #103f39;
+.wiki .wikiBar .solid:hover:not(:disabled) {
+  background: var(--brand-hover);
+  color: #fff;
 }
 .wikiSearch {
   flex: 1;
@@ -58,14 +51,14 @@
   width: 100%;
   padding: 4px 26px 4px 9px;
   font-size: 12px;
-  color: white;
-  background: #ffffff12;
-  border: 1px solid #ffffff35;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
 }
 .wiki .wikiSearch input:focus {
-  outline: none;
-  border-color: #78e1bb;
-  background: #ffffff1c;
+  outline: var(--focus-ring);
+  outline-offset: 0;
+  border-color: var(--brand);
 }
 .wiki .wikiSearch button {
   position: absolute;
@@ -1216,7 +1209,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
 }
 .wikiHistory {
   border-radius: 11px;
-  box-shadow: 0 18px 60px #08282740;
+  box-shadow: var(--elev-3);
 }
 .wikiHistory[open] {
   display: flex;
@@ -2111,7 +2104,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   border-radius: 999px;
   background: #fff;
   color: #193333;
-  box-shadow: 0 10px 32px #08282730;
+  box-shadow: var(--elev-2);
   font-size: 13px;
 }
 .wikiExporting span {

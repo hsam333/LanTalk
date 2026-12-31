@@ -51,7 +51,7 @@
   background: white;
   border: 1px solid var(--line);
   border-radius: 8px;
-  box-shadow: 0 10px 30px #08282738;
+  box-shadow: var(--elev-2);
 }
 [data-theme="dark"] .comboList {
   color: #e1eeec;

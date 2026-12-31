@@ -27,6 +27,11 @@ import {
   Trash2,
   Undo2,
   X,
+  BookOpen,
+  Hash,
+  LockKeyhole,
+  MessageSquare,
+  UserRound,
 } from "lucide-react";
 import { Failure, request, type Channel, type FileMeta } from "./transport";
 import { bytes } from "./fileManager";
@@ -876,7 +881,9 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
         >
           {side ? <PanelLeftClose /> : <PanelLeftOpen />}
         </button>
-        <strong>📘 공용 위키</strong>
+        <strong>
+          <BookOpen aria-hidden="true" />공용 위키
+        </strong>
         <button
           aria-label="이전 문서"
           title="이전 문서"
@@ -909,7 +916,7 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
                 input.current?.focus();
               }}
             >
-              ×
+              <X aria-hidden="true" />
             </button>
           )}
         </div>
@@ -922,7 +929,7 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
       <OfflineBar offline={offline} />
       {err && (
         <button role="alert" className="warning" onClick={() => warn("")}>
-          {err} ×
+          {err} <X aria-hidden="true" className="noticeX" />
         </button>
       )}
       <div
@@ -1655,7 +1662,9 @@ function Reader({
                   <History />
                   버전 이력
                 </button>
-                <button onClick={share}>💬 채팅 공유</button>
+                <button onClick={share}>
+                  <MessageSquare aria-hidden="true" />채팅 공유
+                </button>
                 <button
                   aria-label="문서 메뉴"
                   title="이동 · 복사 · 템플릿으로 저장"
@@ -2196,7 +2205,14 @@ function Share({
             aria-pressed={chosen === c.id}
             onClick={() => pick(c.id)}
           >
-            {c.type === "D" ? "👤" : c.type === "P" ? "🔒" : "#"} {c.name}
+            {c.type === "D" ? (
+              <UserRound aria-hidden="true" />
+            ) : c.type === "P" ? (
+              <LockKeyhole aria-hidden="true" />
+            ) : (
+              <Hash aria-hidden="true" />
+            )}
+            {c.name}
           </button>
         ))}
         {!rows.length ? (

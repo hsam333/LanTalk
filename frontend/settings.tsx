@@ -49,10 +49,33 @@ const defaults = {
 type Key = keyof typeof defaults;
 export const pref = (key: Key) => localStorage.getItem(key) || defaults[key];
 let revision = 0;
+// Phase 32 (D6): keep the native caption and window background in step with the
+// chosen theme. Only a real preference change gets here (wikiPrint's temporary
+// light switch edits dataset.theme directly), the last pair is remembered so no
+// call repeats, and every failure is silent (web, mocks, older Windows).
+let nativeKey = "";
+function syncNative(mode: string, effective: "light" | "dark") {
+  const key = mode + "/" + effective;
+  if (key === nativeKey) return;
+  const rt = (window as any).runtime;
+  if (!rt) return;
+  nativeKey = key;
+  try {
+    if (mode === "light") rt.WindowSetLightTheme?.();
+    else if (mode === "dark") rt.WindowSetDarkTheme?.();
+    else rt.WindowSetSystemDefaultTheme?.();
+    if (effective === "dark") rt.WindowSetBackgroundColour?.(18, 32, 37, 255);
+    else rt.WindowSetBackgroundColour?.(241, 246, 245, 255);
+  } catch {
+    // Native theming is cosmetic.
+  }
+}
 function apply() {
   const root = document.documentElement;
   const t = pref("theme");
-  root.dataset.theme = t === "system" ? (system.matches ? "dark" : "light") : t;
+  const effective = t === "system" ? (system.matches ? "dark" : "light") : t;
+  root.dataset.theme = effective;
+  syncNative(t, effective === "dark" ? "dark" : "light");
   root.dataset.density = pref("density");
   root.dataset.reduce = pref("motion");
   root.style.setProperty(

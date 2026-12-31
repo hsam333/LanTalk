@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { Check, Eye, EyeOff, X } from "lucide-react";
 export function Password({
   name = "Password",
   label,
@@ -75,7 +75,15 @@ export function Fingerprint({ fp }: { fp: string }) {
       />
       {value.trim() && (
         <span role="status" className={match ? "accent" : "refused"}>
-          {match ? "일치함 ✓" : "불일치 ✗"}
+          {match ? (
+            <>
+              일치함 <Check aria-hidden="true" />
+            </>
+          ) : (
+            <>
+              불일치 <X aria-hidden="true" />
+            </>
+          )}
         </span>
       )}
     </label>

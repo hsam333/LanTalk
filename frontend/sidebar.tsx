@@ -11,6 +11,7 @@ import {
   Search,
   Star,
   UserRound,
+  X,
 } from "lucide-react";
 import { Photo, useProfiles } from "./profiles";
 import { Dot } from "./settings";
@@ -309,7 +310,7 @@ export function Sidebar({
         <div className="quickBox" inert={!finding}>
           {finder}
           <button aria-label="검색 닫기" onClick={toggleFinder}>
-            ×
+            <X aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -326,7 +327,7 @@ export function Sidebar({
                 {foundRooms.map((c) => row(c))}
               </div>
               {!foundPeople.length && !foundRooms.length && (
-                <p className="quickEmpty" role="status">
+                <p className="quickEmpty emptyState" role="status">
                   검색 결과가 없습니다.
                 </p>
               )}

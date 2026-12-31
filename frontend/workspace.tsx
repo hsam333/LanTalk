@@ -658,7 +658,7 @@ export function Workspace({
   const front = useSyncExternalStore(watchModals, topPanel);
   const notice = (
     <button role="alert" className="warning" onClick={() => error("")}>
-      {err} ×
+      {err} <X aria-hidden="true" className="noticeX" />
     </button>
   );
   useEffect(() => {

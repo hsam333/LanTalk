@@ -6,10 +6,7 @@
   overflow: hidden;
   line-height: 1.45;
   font-size: var(--ui);
-  color: #193333;
-  --line: #e3ebe9;
-  --muted: #566c69;
-  --green: #087363;
+  color: var(--ink);
 }
 .workspace button {
   display: inline-flex;
@@ -26,7 +23,7 @@
 }
 .workspace button:focus-visible,
 .workspace textarea:focus-visible {
-  outline: 2px solid #53bca5;
+  outline: var(--focus-ring);
 }
 .workspace button:disabled {
   cursor: default;
@@ -292,7 +289,7 @@
   background: #e3f6ef;
   width: 34px;
   height: 34px;
-  color: #087564;
+  color: var(--brand);
 }
 .workspace h2 {
   font-size: 17px;
@@ -493,7 +490,7 @@
   right: 14px;
   background: #fff;
   border: 1px solid var(--line);
-  box-shadow: 0 5px 18px #15383318;
+  box-shadow: var(--elev-1);
 }
 
 .panel {

@@ -134,10 +134,7 @@
 }
 [data-theme="dark"] :is(body, main, .workspace) {
   background: #122025;
-  color: #e1eeec;
-  --line: #33484f;
-  --muted: #a2babd;
-  --green: #7be0c6;
+  color: var(--ink);
 }
 [data-theme="dark"] .workspace nav {
   background: #0c302f;

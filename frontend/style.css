@@ -8,6 +8,42 @@
   --control: 25px;
   --radius: 6px;
   --card: 10px;
+  /* Phase 32 canonical tokens: light values here, dark in html[data-theme="dark"] below. */
+  --bg: #f1f6f5;
+  --surface: #fff;
+  --surface-2: #f5f8f8;
+  --accent-soft: #e5f5ef;
+  --line: #e3ebe9;
+  --ink: #193333;
+  --muted: #566c69;
+  --brand: #087363;
+  --brand-hover: #065d50;
+  --brand-accent: #17977c;
+  --green: #087363;
+  --danger: #b53a2c;
+  --danger-soft: #fff3eb;
+  --focus-ring: 2px solid #53bca5;
+  --elev-1: 0 5px 18px #15383318;
+  --elev-2: 0 10px 32px #08282733;
+  --elev-3: 0 18px 60px #08282740;
+}
+html[data-theme="dark"] {
+  --bg: #122025;
+  --surface: #1b2f35;
+  --surface-2: #15272d;
+  --accent-soft: #153f3e;
+  --line: #33484f;
+  --ink: #e1eeec;
+  --muted: #a2babd;
+  --brand: #087363;
+  --brand-hover: #075c50;
+  --brand-accent: #3bb09b;
+  --green: #7be0c6;
+  --danger: #ffb4a3;
+  --danger-soft: #50302e;
+  --elev-1: 0 6px 20px #0000004d;
+  --elev-2: 0 12px 36px #00000059;
+  --elev-3: 0 14px 70px #0006;
 }
 body {
   font-family: "Malgun Gothic", sans-serif;
@@ -85,8 +121,9 @@ input:where(:not([type="checkbox"])) {
   font-size: var(--ui);
 }
 input:focus {
-  outline: 3px solid #d8f5ef;
-  border-color: #138776;
+  outline: var(--focus-ring);
+  outline-offset: 0;
+  border-color: var(--brand);
 }
 button {
   cursor: pointer;
@@ -102,7 +139,7 @@ footer {
   font-size: var(--ui);
 }
 .primary {
-  background: #097362;
+  background: var(--brand);
   color: white;
   font-weight: bold;
   height: 32px;
@@ -177,7 +214,7 @@ footer {
 }
 .updateBar > div {
   height: 100%;
-  background: #097362;
+  background: var(--brand);
   transition: width 0.2s;
 }
 .updateCard .secondary {
@@ -271,7 +308,7 @@ footer {
 }
 .webDownloadCorner:hover {
   background: #edf7f4;
-  border-color: #0f766e;
+  border-color: var(--brand);
 }
 .webDownloadCorner svg {
   width: 15px;

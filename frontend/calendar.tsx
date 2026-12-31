@@ -17,6 +17,11 @@ import {
   Trash2,
   Copy,
   Lock,
+  Calendar as CalendarIcon,
+  Hash,
+  LockKeyhole,
+  MessageSquare,
+  Paperclip,
 } from "lucide-react";
 import {
   type Channel,
@@ -60,7 +65,22 @@ type Item = {
   remind_minutes: number;
   files: FileMeta[];
 };
-type Source = { id: string; name: string; tint: string };
+type Source = {
+  id: string;
+  name: string;
+  tint: string;
+  // Plain channel name for display next to <SourceMark />; `name` keeps the text prefix for combos.
+  plain?: string;
+  priv?: boolean;
+};
+function SourceMark({ src }: { src: Source }) {
+  if (src.plain === undefined) return null;
+  return src.priv ? (
+    <LockKeyhole aria-hidden="true" className="srcMark" />
+  ) : (
+    <Hash aria-hidden="true" className="srcMark" />
+  );
+}
 type Editor = { item?: Item; copy?: boolean };
 const minute = 60000,
   day = 86400000,
@@ -246,7 +266,9 @@ export function CalendarApp({
             .filter((c) => c.type !== "D" && c.joined_seq !== null)
             .map((c) => ({
               id: c.id,
-              name: (c.type === "P" ? "🔒 " : "# ") + c.name,
+              name: (c.type === "P" ? "비공개 · " : "# ") + c.name,
+              plain: c.name,
+              priv: c.type === "P",
               tint: tint(c.id),
             }))
             .sort((a, b) => a.name.localeCompare(b.name, "ko")),
@@ -654,7 +676,8 @@ function Planner({
       >
         <small className="calSource">
           <i />
-          {src.name} · {s.display_name}
+          <SourceMark src={src} />
+          {src.plain ?? src.name} · {s.display_name}
           {s.is_locked && (
             <em className="calLocked">
               <Lock />
@@ -725,7 +748,8 @@ function Planner({
               disabled={saving}
               onClick={() => void action(s.id + "/share", true)}
             >
-              💬 채널에 공유
+              <MessageSquare aria-hidden="true" />
+              채널에 공유
             </button>
           )}
           {canEdit && (
@@ -747,7 +771,9 @@ function Planner({
   return (
     <div className="workspace planner" ref={planner}>
       <div className="calHead">
-        <strong>📅 팀 일정</strong>
+        <strong>
+          <CalendarIcon aria-hidden="true" />팀 일정
+        </strong>
         <div className="calNav">
           <button aria-label="이전 기간" onClick={() => move(-1)}>
             <ChevronLeft />
@@ -805,7 +831,8 @@ function Planner({
             }
           >
             <i />
-            {c.name}
+            <SourceMark src={c} />
+            {c.plain ?? c.name}
           </button>
         ))}
       </div>
@@ -879,7 +906,9 @@ function Planner({
                             {s.all_day ? "종일" : clock(s.start_at)}
                           </small>
                         )}
-                        {s.files.some((f) => !f.deleted) && "📎 "}
+                        {s.files.some((f) => !f.deleted) && (
+                          <Paperclip aria-hidden="true" className="calClip" />
+                        )}
                         {s.title}
                       </span>
                     ))}
@@ -900,7 +929,7 @@ function Planner({
             {active.length ? (
               active.map(card)
             ) : (
-              <div className="calEmpty">
+              <div className="calEmpty emptyState">
                 <CalendarDays />
                 {loading ? "불러오는 중" : "등록된 일정이 없습니다."}
                 <button onClick={() => edit({})}>+ 이 날에 추가</button>

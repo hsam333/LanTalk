@@ -14,6 +14,12 @@ import {
   Trash2,
   X,
   Download,
+  FolderOpen,
+  Hash,
+  LockKeyhole,
+  MessageSquare,
+  Calendar,
+  BookOpen,
 } from "lucide-react";
 import { desktop, request, type Channel, type Post } from "./transport";
 import { Segments, Modal, Toast, menuPoint, useConfirm } from "./ui";
@@ -73,14 +79,14 @@ function kindIcon(k: FileItem["kind"]) {
     <FileIcon />
   );
 }
-function badge(f: FileItem) {
+type Origin = "channel" | "private" | "dm" | "schedule" | "wiki";
+function origin(f: FileItem): { kind: Origin; text: string } {
   if (f.source === "channel")
-    return (
-      (f.channel_type === "P" ? "🔒 " : "# ") +
-      f.location +
-      (f.root_id ? " · 답글" : "")
-    );
-  if (f.source === "dm") return "💬 " + f.location;
+    return {
+      kind: f.channel_type === "P" ? "private" : "channel",
+      text: f.location + (f.root_id ? " · 답글" : ""),
+    };
+  if (f.source === "dm") return { kind: "dm", text: f.location };
   if (f.source === "schedule") {
     const d = f.schedule_start_at
       ? new Date(f.schedule_start_at).toLocaleDateString("ko-KR", {
@@ -88,9 +94,29 @@ function badge(f: FileItem) {
           day: "2-digit",
         })
       : "";
-    return "📅 " + f.location + (d ? " · " + d : "");
+    return { kind: "schedule", text: f.location + (d ? " · " + d : "") };
   }
-  return "📘 " + f.location;
+  return { kind: "wiki", text: f.location };
+}
+const badge = (f: FileItem) => origin(f).text;
+function SourceBadge({ f }: { f: FileItem }) {
+  const { kind, text } = origin(f);
+  const Icon =
+    kind === "private"
+      ? LockKeyhole
+      : kind === "channel"
+        ? Hash
+        : kind === "dm"
+          ? MessageSquare
+          : kind === "schedule"
+            ? Calendar
+            : BookOpen;
+  return (
+    <span className="fbSource" data-source={kind}>
+      <Icon aria-hidden="true" />
+      {text}
+    </span>
+  );
 }
 const toMeta = (f: FileItem) => ({
   id: f.id,
@@ -420,7 +446,9 @@ export function FileBrowserModal({
   return (
     <Modal label="파일 탐색기" className="panel fileBrowserModal" close={close}>
       <header>
-        <strong>파일 탐색기</strong>
+        <strong>
+          <FolderOpen aria-hidden="true" />파일 탐색기
+        </strong>
         <button data-dismiss aria-label="닫기" onClick={close}>
           <X />
         </button>
@@ -597,7 +625,9 @@ export function FileBrowserModal({
         aria-busy={loading}
       >
         <div className="stretchBody">
-          {!loading && !items.length && <p>표시할 파일이 없습니다.</p>}
+          {!loading && !items.length && (
+            <p className="emptyState">표시할 파일이 없습니다.</p>
+          )}
           {lateLoading && <RowsSkeleton kind={view} />}
           {view === "compact"
             ? items.map((f) => (
@@ -623,7 +653,7 @@ export function FileBrowserModal({
                     {f.name}
                   </span>
                   <small className="fbBadge" title={badge(f)}>
-                    [{badge(f)}]
+                    <SourceBadge f={f} />
                   </small>
                   <small className="fbWho" title={f.uploader_name}>
                     {f.uploader_name}
@@ -691,7 +721,7 @@ export function FileBrowserModal({
                         {f.name} <small>· {bytes(f.size)}</small>
                       </div>
                       <div className="fbMeta">
-                        [{badge(f)}] {f.uploader_name} ·{" "}
+                        <SourceBadge f={f} /> {f.uploader_name} ·{" "}
                         {new Date(f.created_at).toLocaleString("ko-KR", {
                           year: "numeric",
                           month: "2-digit",
@@ -781,7 +811,7 @@ export function FileBrowserModal({
                       {f.name}
                     </div>
                     <small>
-                      {badge(f)} · {bytes(f.size)}
+                      <SourceBadge f={f} /> · {bytes(f.size)}
                     </small>
                     <Attachment compact file={toMeta(f)} />
                     <button

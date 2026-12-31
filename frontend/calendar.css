@@ -1,20 +1,20 @@
 .planner,
 .scheduleEditor {
-  --paper: #fff;
-  --wash: #f5f8f8;
-  --accent: #e5f5ef;
+  --paper: var(--surface);
+  --wash: var(--surface-2);
+  --accent: var(--accent-soft);
   color: inherit;
   background: var(--paper);
   font-size: var(--ui);
 }
 .scheduleEditor {
   border-radius: 11px;
-  box-shadow: 0 18px 60px #08282740;
+  box-shadow: var(--elev-3);
 }
 [data-theme="dark"] :is(.planner, .scheduleEditor) {
-  --paper: #1b2f35;
-  --wash: #15272d;
-  --accent: #153f3e;
+  --paper: var(--surface);
+  --wash: var(--surface-2);
+  --accent: var(--accent-soft);
   color-scheme: dark;
 }
 .workspace.planner {
@@ -83,7 +83,7 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 10px;
-  box-shadow: 0 10px 34px #08282738;
+  box-shadow: var(--elev-2);
   animation: arrive 140ms var(--ease-out);
 }
 .calPicker > div:first-child {
