@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 type Preferences struct {
@@ -76,14 +77,74 @@ func (c *Client) SetPreferences(closeMode string, start bool) error {
 	c.prefs.current = v
 	return nil
 }
+
+const quitTransferTimeout = 2 * time.Second
+
+func (c *Client) promptQuit(ctx context.Context, count int) {
+	if c.quitPrompt != nil {
+		c.quitPrompt(ctx, count)
+		return
+	}
+	if ctx != nil {
+		restoreInstance(ctx, instanceName(""))
+		runtime.EventsEmit(ctx, "lm:confirm-quit", count)
+	}
+}
+
 func (c *Client) beforeClose(ctx context.Context) bool {
-	if c.prefs.quitting.Load() || !c.tray.ready.Load() || c.Preferences().Close != "minimize_to_tray" {
+	if c.prefs.quitting.Load() {
+		c.cancelAndWaitTransfers(quitTransferTimeout)
 		return false
 	}
-	runtime.WindowHide(ctx)
-	return true
+	if c.tray.ready.Load() && c.Preferences().Close == "minimize_to_tray" {
+		if ctx != nil {
+			runtime.WindowHide(ctx)
+		}
+		return true
+	}
+	c.mu.Lock()
+	n := c.activeTransfersLocked()
+	if n == 0 {
+		c.prefs.quitting.Store(true)
+	}
+	c.mu.Unlock()
+	if n > 0 {
+		c.promptQuit(ctx, n)
+		return true
+	}
+	return false
+}
+
+func (c *Client) requestQuit(ctx context.Context) {
+	c.mu.Lock()
+	if c.prefs.quitting.Load() {
+		c.mu.Unlock()
+		return
+	}
+	n := c.activeTransfersLocked()
+	if n == 0 {
+		c.prefs.quitting.Store(true)
+	}
+	c.mu.Unlock()
+	if n > 0 {
+		c.promptQuit(ctx, n)
+		return
+	}
+	c.quit(ctx)
+}
+
+// ConfirmQuit is intentionally limited to the main window.
+func (c *Client) ConfirmQuit() {
+	if c.popout != "" {
+		return
+	}
+	c.prefs.quitting.Store(true)
+	c.cancelAndWaitTransfers(quitTransferTimeout)
+	c.quit(c.ctx)
 }
 func (c *Client) quit(ctx context.Context) {
 	c.prefs.quitting.Store(true)
-	runtime.Quit(ctx)
+	if ctx != nil {
+		runtime.Quit(ctx)
+	}
 }

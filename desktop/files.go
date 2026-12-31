@@ -61,7 +61,7 @@ type transfer struct {
 func (c *Client) transfer() (transfer, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.http == nil || c.csrf == "" {
+	if c.http == nil || c.csrf == "" || c.transferClosing || c.prefs.quitting.Load() {
 		return transfer{}, errors.New("로그인이 필요합니다")
 	}
 	return transfer{nil, c.http, "https://" + c.addr, c.csrf}, nil
@@ -195,7 +195,7 @@ func (c *Client) BeginScopedFile(scope, cid, name string) (string, error) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.http == nil || c.csrf == "" || len(c.chunks) >= 4 {
+	if c.http == nil || c.csrf == "" || len(c.chunks) >= 4 || c.transferClosing || c.prefs.quitting.Load() {
 		return "", errors.New("첨부를 시작할 수 없습니다")
 	}
 	f, e := os.CreateTemp("", "lm-staged-*")
@@ -239,7 +239,13 @@ func (c *Client) Chunk(id, chunk string) error {
 func (c *Client) FinishFile(id string) (string, error) {
 	c.mu.Lock()
 	s := c.chunks[id]
-	delete(c.chunks, id)
+	if c.transferClosing || c.prefs.quitting.Load() {
+		s = nil // leave staged file for shutdown cleanup
+	} else if s != nil {
+		c.transferWG.Add(1)
+		defer c.transferWG.Done()
+		delete(c.chunks, id)
+	}
 	c.mu.Unlock()
 	if s == nil {
 		return "", errors.New("첨부 만료")

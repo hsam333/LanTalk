@@ -8,7 +8,7 @@ import { desktop, type Selection } from "./transport";
 export type DropItem = File | Selection;
 export type DropTarget = {
   element: HTMLElement;
-  accept: (items: DropItem[]) => void;
+  accept: (items: DropItem[], skippedFolders?: number) => void;
   onError?: (message: string) => void;
   onHover?: (active: boolean) => void;
   disabled?: () => boolean;
@@ -59,10 +59,21 @@ function cancel(items: DropItem[]) {
     if (!(it instanceof File) && it.Key) void desktop.CancelTransfer(it.Key);
 }
 
-function dispatch(x: number, y: number, items: DropItem[]) {
-  if (!items.length) return;
+function dispatch(
+  x: number,
+  y: number,
+  items: DropItem[],
+  skipped = 0,
+) {
+  if (!items.length) {
+    if (skipped > 0)
+      findTarget(x, y)?.onError?.(
+        "폴더는 첨부할 수 없습니다. 파일만 끌어 놓으세요.",
+      );
+    return;
+  }
   const t = findTarget(x, y);
-  if (t) t.accept(items);
+  if (t) t.accept(items, skipped);
   else cancel(items);
 }
 
@@ -85,12 +96,34 @@ export function initDrop() {
     if (!e.dataTransfer?.types.includes("Files")) return;
     e.preventDefault();
     setHover(null);
-    let files = Array.from(e.dataTransfer.files || []).filter(
-      (f): f is File => f instanceof File,
+    // Folders cannot be attached; they are counted so the composer can say so.
+    // Fail soft: a browser without webkitGetAsEntry just attaches what it has.
+    let skipped = 0;
+    const entries = Array.from(e.dataTransfer.items || []).filter(
+      (it) => it.kind === "file",
     );
-    if (!files.length)
-      files = Array.from(e.dataTransfer.items || [])
-        .filter((it) => it.kind === "file")
+    const isDir = (it: DataTransferItem) => {
+      try {
+        return (
+          (it as any).webkitGetAsEntry?.()?.isDirectory === true
+        );
+      } catch {
+        return false;
+      }
+    };
+    const dirs = entries.map(isDir);
+    skipped = dirs.filter(Boolean).length;
+    let files =
+      skipped > 0
+        ? entries
+            .filter((_, i) => !dirs[i])
+            .map((it) => it.getAsFile())
+            .filter((f): f is File => f instanceof File)
+        : Array.from(e.dataTransfer.files || []).filter(
+            (f): f is File => f instanceof File,
+          );
+    if (!files.length && !skipped)
+      files = entries
         .map((it) => it.getAsFile())
         .filter((f): f is File => f instanceof File);
     const x = Math.round(e.clientX),
@@ -108,15 +141,15 @@ export function initDrop() {
       }
       return;
     }
-    dispatch(x, y, files);
+    dispatch(x, y, files, skipped);
   });
   if (desktop) {
     const runtime = (window as any).runtime;
     runtime?.EventsOn(
       "lm:drop",
-      (x: number, y: number, items: Selection[]) => {
+      (x: number, y: number, items: Selection[], skipped = 0) => {
         setHover(null);
-        dispatch(x, y, items || []);
+        dispatch(x, y, items || [], skipped);
       },
     );
   }

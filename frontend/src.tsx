@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { Form, useConfirm } from "./ui";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowRight,
@@ -38,6 +38,8 @@ type Bridge = {
   PopoutMode: () => Promise<string>;
   Discover: () => Promise<Nearby[]>;
   Resume: (address: string) => Promise<boolean>;
+  // First connect pins the server (TOFU); a changed certificate is refused.
+  Connect: (s: string) => Promise<{ Fingerprint: string; Trusted: boolean }>;
   Probe: (s: string) => Promise<{ Fingerprint: string; Trusted: boolean }>;
   Approve: (s: string) => Promise<void>;
   Disconnect: () => Promise<void>;
@@ -76,6 +78,7 @@ function App() {
       localStorage.getItem("address") || "https://localhost:8443",
     ),
     [fp, pin] = useState(""),
+    [trusted, setTrusted] = useState(false),
     [err, error] = useState(""),
     [busy, loading] = useState(false),
     [person, who] = useState("");
@@ -105,11 +108,18 @@ function App() {
       search(false);
     }
   }
+  // The usual way in: pin on first contact, refuse a changed certificate.
   async function choose(value: string) {
+    const r = await native!.Connect(value);
+    pin(r.Fingerprint);
+    await ready(value);
+  }
+  // Optional: look at the certificate first. Probe never pins by itself.
+  async function inspect(value: string) {
     const r = await native!.Probe(value);
     pin(r.Fingerprint);
-    if (r.Trusted) await ready(value);
-    else set("trust");
+    setTrusted(r.Trusted);
+    set("trust");
   }
   async function run(fn: () => Promise<void>) {
     loading(true);
@@ -220,7 +230,7 @@ function App() {
       return;
     }
     if (page === "trust") {
-      await native!.Approve(fp);
+      if (!trusted) await native!.Approve(fp);
       await ready();
       return;
     }
@@ -301,7 +311,8 @@ function App() {
     home: person + "님, 반가워요",
   };
   const info: Record<string, string> = {
-    connect: "목록에서 서버를 선택하거나 주소를 직접 입력하세요.",
+    connect:
+      "목록에서 서버를 선택하거나 주소를 직접 입력하세요. 처음 연결하는 서버는 자동으로 신뢰합니다.",
     trust:
       "접속 주소에 해당하는 내부망 또는 외부망 지문을 서버 관리자와 대조하세요.",
     login: "발급받은 계정으로 로그인하세요.",
@@ -311,8 +322,8 @@ function App() {
     wait: "",
   };
   const btn: Record<string, string> = {
-    connect: "서버 확인",
-    trust: "신뢰 및 연결",
+    connect: "서버 연결",
+    trust: trusted ? "이 서버로 연결" : "신뢰 및 연결",
     login: "로그인",
     setup: "관리자 등록",
     change: "변경 후 다시 로그인",
@@ -442,6 +453,11 @@ function App() {
               )}
               {page === "trust" && (
                 <div className="trustCard rounded-lg p-2.5 text-xs">
+                  <p className="trustNote">
+                    {trusted
+                      ? "이미 신뢰된 서버입니다."
+                      : "최초 연결 전 서버입니다."}
+                  </p>
                   <b>{addr}</b>
                   <p className="mt-2 text-xs">SHA-256</p>
                   <code className="break-all">
@@ -506,6 +522,16 @@ function App() {
                   <ArrowRight size={18} />
                 </button>
               )}
+              {native && page === "connect" && (
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => void run(() => inspect(addr))}
+                >
+                  인증서 확인
+                </button>
+              )}
               {native && page !== "connect" && (
                 <button type="button" className="secondary" onClick={reset}>
                   {page === "trust" ? "취소" : "서버 변경"}
@@ -538,5 +564,41 @@ function App() {
     </>
   );
 }
+// The quit confirmation lives above every view (workspace, update card and the
+// pre-login page), because App returns some of them early. Main window only:
+// the desktop emits lm:confirm-quit there, never to a popout.
+function Root() {
+  const { ask, dialog } = useConfirm();
+  const open = useRef(false);
+  useEffect(() => {
+    const runtime = (window as any).runtime;
+    if (!runtime?.EventsOn) return;
+    const off = runtime.EventsOn("lm:confirm-quit", (count: number) => {
+      if (open.current) return;
+      open.current = true;
+      ask({
+        title: "전송 중인 작업이 있습니다",
+        detail: `진행 중인 파일 전송 ${Number(count) || 0}건이 중단되고 임시 파일이 정리됩니다. 앱을 종료할까요?`,
+        accept: "중단하고 종료",
+        action: () => {
+          void desktop?.ConfirmQuit?.();
+        },
+      });
+    });
+    return () => {
+      if (typeof off === "function") off();
+    };
+  }, []);
+  // The dialog closes by itself; allow the next prompt once it is gone.
+  useEffect(() => {
+    if (!dialog) open.current = false;
+  }, [dialog]);
+  return (
+    <>
+      <App />
+      {dialog}
+    </>
+  );
+}
 initDrop();
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(<Root />);

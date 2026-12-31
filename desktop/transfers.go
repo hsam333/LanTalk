@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -67,7 +68,7 @@ func (c *Client) startLocked(t *transfer, id string, total int64) (func(), error
 // the pinned server under this same lock. Authenticated transfers keep their
 // existing CSRF checks in startLocked.
 func (c *Client) startProgressLocked(id string, total int64) (*progress, func(), error) {
-	if id == "" || c.jobs[id] != nil {
+	if id == "" || c.jobs[id] != nil || c.transferClosing || c.prefs.quitting.Load() {
 		return nil, nil, errors.New("전송 세션 오류")
 	}
 	if c.jobs == nil {
@@ -76,15 +77,54 @@ func (c *Client) startProgressLocked(id string, total int64) (*progress, func(),
 	ctx, cancel := context.WithCancel(context.Background())
 	p := &progress{ctx: ctx, cancel: cancel, total: total, timer: time.AfterFunc(time.Minute, cancel)}
 	c.jobs[id] = p
+	c.transferWG.Add(1)
+	var once sync.Once
 	return p, func() {
-		p.timer.Stop()
-		cancel()
-		c.mu.Lock()
-		if c.jobs[id] == p {
-			delete(c.jobs, id)
-		}
-		c.mu.Unlock()
+		once.Do(func() {
+			p.timer.Stop()
+			cancel()
+			c.mu.Lock()
+			if c.jobs[id] == p {
+				delete(c.jobs, id)
+			}
+			c.mu.Unlock()
+			c.transferWG.Done()
+		})
 	}, nil
+}
+
+func (c *Client) ActiveTransfers() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.activeTransfersLocked()
+}
+
+func (c *Client) activeTransfersLocked() int {
+	n := len(c.jobs) + len(c.localSaves) + len(c.chunks)
+	for _, j := range c.prepared {
+		if !j.running {
+			n++
+		}
+	}
+	return n
+}
+
+func (c *Client) cancelAndWaitTransfers(timeout time.Duration) {
+	c.mu.Lock()
+	c.transferClosing = true // serialize Wait against all future Add calls
+	c.clearChunks()
+	c.mu.Unlock()
+	done := make(chan struct{})
+	go func() {
+		c.transferWG.Wait()
+		close(done)
+	}()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-done:
+	case <-timer.C:
+	}
 }
 func (c *Client) CancelTransfer(id string) {
 	c.mu.Lock()
@@ -103,8 +143,13 @@ func (c *Client) Progress(id string) int {
 	return 0
 }
 func (c *Client) selections(t transfer, paths []string) []selection {
+	items, _ := c.selectionsWithSkipped(t, paths)
+	return items
+}
+
+func (c *Client) selectionsWithSkipped(t transfer, paths []string) ([]selection, int) {
 	var regular []string
-	hasFolder := false
+	skippedFolders := 0
 	for _, path := range paths {
 		if strings.TrimSpace(path) == "" {
 			continue
@@ -114,7 +159,7 @@ func (c *Client) selections(t transfer, paths []string) []selection {
 			continue
 		}
 		if info.IsDir() {
-			hasFolder = true
+			skippedFolders++
 		}
 		if info.Mode().IsRegular() {
 			regular = append(regular, path)
@@ -126,17 +171,17 @@ func (c *Client) selections(t transfer, paths []string) []selection {
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if t.client != c.http {
-		return nil
+	if t.client != c.http || c.transferClosing || c.prefs.quitting.Load() {
+		return nil, 0
 	}
 	if len(regular) == 0 {
-		if hasFolder {
-			return []selection{{Name: "폴더는 첨부할 수 없습니다. 파일만 끌어 놓으세요."}}
+		if skippedFolders > 0 {
+			return []selection{{Name: "폴더는 첨부할 수 없습니다. 파일만 끌어 놓으세요."}}, 0
 		}
-		return nil
+		return nil, 0
 	}
 	if len(regular) > 100 {
-		return []selection{{Name: "파일은 최대 100개입니다"}}
+		return []selection{{Name: "파일은 최대 100개입니다"}}, 0
 	}
 	if c.selected == nil {
 		c.selected = map[string]selectedFile{}
@@ -148,7 +193,7 @@ func (c *Client) selections(t transfer, paths []string) []selection {
 		time.AfterFunc(8*time.Hour, func() { c.mu.Lock(); delete(c.selected, key); c.mu.Unlock() })
 		out = append(out, selection{key, filepath.Base(path)})
 	}
-	return out
+	return out, skippedFolders
 }
 func (c *Client) PickFiles() ([]selection, error) {
 	t, e := c.transfer()
@@ -271,7 +316,7 @@ func (c *Client) rememberDownloadDir(t transfer, dir string) (DownloadDir, error
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.http != t.client || c.csrf != t.csrf || t.csrf == "" {
+	if c.transferClosing || c.prefs.quitting.Load() || c.http != t.client || c.csrf != t.csrf || t.csrf == "" {
 		return DownloadDir{}, errors.New("세션 변경")
 	}
 	if c.downloadDirs == nil {
@@ -399,7 +444,11 @@ func (c *Client) prepareBatchDownloads(dirKey string, items []BatchDownloadItem,
 	defer c.downloadMu.Unlock()
 	c.mu.Lock()
 	d := c.downloadDirs[dirKey]
-	valid := d.matches(t) && c.http == t.client && c.csrf == t.csrf
+	valid := !c.transferClosing && !c.prefs.quitting.Load() && d.matches(t) && c.http == t.client && c.csrf == t.csrf
+	if valid {
+		c.transferWG.Add(1)
+		defer c.transferWG.Done()
+	}
 	c.mu.Unlock()
 	if !valid || !d.valid() {
 		return nil, errors.New("다운로드 폴더를 다시 선택하세요")
@@ -428,7 +477,7 @@ func (c *Client) prepareBatchDownloads(dirKey string, items []BatchDownloadItem,
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.http != t.client || c.csrf != t.csrf || c.downloadDirs[dirKey] != d || !d.valid() {
+	if c.transferClosing || c.prefs.quitting.Load() || c.http != t.client || c.csrf != t.csrf || c.downloadDirs[dirKey] != d || !d.valid() {
 		return nil, errors.New("다운로드 세션 또는 폴더가 변경되었습니다")
 	}
 	if c.prepared == nil {
@@ -546,8 +595,8 @@ func (c *Client) drop(x, y int, paths []string) {
 	if e != nil {
 		return
 	}
-	if items := c.selections(t, paths); len(items) > 0 {
-		runtime.EventsEmit(c.ctx, "lm:drop", x, y, items)
+	if items, skipped := c.selectionsWithSkipped(t, paths); len(items) > 0 {
+		runtime.EventsEmit(c.ctx, "lm:drop", x, y, items, skipped)
 	}
 }
 func (c *Client) UploadFile(cid, key string) (string, error) {

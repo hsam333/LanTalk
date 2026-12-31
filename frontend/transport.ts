@@ -10,7 +10,7 @@ export type FileMeta = {
 export type Selection = { Key: string; Name: string };
 export type NativePrefs = { Close: string; Startup: boolean; Warning: string };
 // The one version of this build; versions.test.mjs holds the other three to it.
-export const APP_VERSION = "0.32.0.0";
+export const APP_VERSION = "0.33.0.0";
 let serverVersion = "";
 export const serverVersionSeen = () => serverVersion;
 export function noteServerVersion(v: unknown) {
@@ -47,6 +47,8 @@ type Native = {
   Avatar: (id: string, size: string, v: number) => Promise<string>;
   UploadAvatar: (data: string) => Promise<void>;
   OpenChannelWindow: (id: string, title: string) => Promise<void>;
+  ConfirmQuit?: () => Promise<void>;
+  ActiveTransfers?: () => Promise<number>;
   Preferences: () => Promise<NativePrefs>;
   SetPreferences: (mode: string, start: boolean) => Promise<void>;
   PopoutMode: () => Promise<string>;

@@ -665,3 +665,9 @@ html[data-reduce="yes"] img[data-fade] {
   text-align: center;
   padding: 24px 8px;
 }
+
+/* ---- Phase 33: plain upload note (not an error) -------------------------- */
+.uploadNotice {
+  color: var(--muted);
+  font-size: 12px;
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"time"
 )
 
 var channelPattern = regexp.MustCompile("^[A-Z2-7]{1,64}$")
@@ -19,6 +21,80 @@ type windowSession struct{ Address, Fingerprint, Token, Title string }
 // Lowercase cannot collide with a base32 channel ID.
 const wikiPopout = "wiki"
 const calendarPopout = "calendar"
+
+var popoutTimeout = 12 * time.Second
+
+const popoutFailed = "새 창을 열 수 없습니다"
+const popoutMismatch = "서버 지문 불일치"
+const popoutInvalid = "잘못된 새 창 요청입니다"
+
+func safePopoutError(err error) string {
+	if err != nil {
+		switch err.Error() {
+		case popoutMismatch, popoutInvalid:
+			return err.Error()
+		}
+	}
+	return popoutFailed
+}
+
+// Only fixed messages cross the process boundary, even if a child emits an
+// arbitrary error. Require a complete bounded line, not an EOF fragment.
+func readPopoutStatus(r io.Reader) error {
+	line, err := bufio.NewReader(io.LimitReader(r, 513)).ReadString('\n')
+	if err != nil || len(line) > 512 {
+		return errors.New(popoutFailed)
+	}
+	switch strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r") {
+	case "ok", "restored":
+		return nil
+	default:
+		for _, msg := range []string{popoutMismatch, popoutInvalid, popoutFailed} {
+			if line == "err:"+msg+"\n" || line == "err:"+msg+"\r\n" {
+				return errors.New(msg)
+			}
+		}
+		return errors.New(popoutFailed)
+	}
+}
+
+func launchPopout(cmd *exec.Cmd, data []byte) error {
+	defer clear(data)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return errors.New(popoutFailed)
+	}
+	defer stdin.Close()
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return errors.New(popoutFailed)
+	}
+	defer stdout.Close()
+	if err = cmd.Start(); err != nil {
+		return errors.New(popoutFailed)
+	}
+	written := make(chan struct{})
+	go func() {
+		defer close(written)
+		_, _ = stdin.Write(data) // restored child can exit before reading
+		_ = stdin.Close()
+	}()
+	status := make(chan error, 1)
+	go func() { status <- readPopoutStatus(stdout) }()
+	timer := time.NewTimer(popoutTimeout)
+	defer timer.Stop()
+	select {
+	case err = <-status:
+	case <-timer.C:
+		err = errors.New("새 창 응답 시간이 초과되었습니다")
+		_ = cmd.Process.Kill()
+	}
+	_ = stdin.Close()
+	_ = stdout.Close()
+	<-written
+	go func() { _ = cmd.Wait() }()
+	return err
+}
 
 func windowTarget(args []string) (string, bool) {
 	if len(args) == 0 || args[0] != "--popout" {
@@ -86,33 +162,23 @@ func (c *Client) openWindow(title string, args ...string) error {
 	}
 	exe, e := os.Executable()
 	if e != nil {
-		return e
+		clear(data)
+		return errors.New(popoutFailed)
 	}
 	cmd := exec.Command(exe, args...)
 	// Only the child receives the pipe. No command-line, environment or disk token.
-	defer clear(data)
-	pipe, e := cmd.StdinPipe()
-	if e != nil {
-		return e
-	}
-	defer pipe.Close()
-	if e = cmd.Start(); e != nil {
-		return e
-	}
-	go func() { _ = cmd.Wait() }()
-	_, e = pipe.Write(data)
-	return e
+	return launchPopout(cmd, data)
 }
 
 func (c *Client) receiveWindow(id string, r io.Reader) (string, error) {
 	var s windowSession
 	if (id != wikiPopout && id != calendarPopout && !channelPattern.MatchString(id)) || json.NewDecoder(io.LimitReader(r, 8192)).Decode(&s) != nil || s.Token == "" || len(s.Title) > 512 || strings.ContainsRune(s.Title, 0) {
-		return "", errors.New("잘못된 새 창 요청입니다")
+		return "", errors.New(popoutInvalid)
 	}
 	c.popout = id
 	pin, e := c.Probe(s.Address)
 	if e != nil || !pin.Trusted || pin.Fingerprint != s.Fingerprint {
-		return "", errors.New("서버 지문 불일치")
+		return "", errors.New(popoutMismatch)
 	}
 	c.http.Jar.SetCookies(&url.URL{Scheme: "https", Host: c.addr, Path: "/"}, []*http.Cookie{{Name: "__Host-lm", Value: s.Token, Path: "/", Secure: true, HttpOnly: true}})
 	// auth/me in the embedded client obtains the CSRF token for this session.

@@ -45,6 +45,8 @@ export class Uploads {
   files: FileMeta[] = [];
   loading = false;
   error = "";
+  // A plain note (not a failure), e.g. folders left out of a mixed drop.
+  notice = "";
   // The last transfer ended by itself, not by the user.
   broken = false;
   status = "";
@@ -70,12 +72,14 @@ export class Uploads {
     this.listeners.forEach((fn) => fn());
   }
   fail(message: string) {
+    this.notice = "";
     this.error = message;
     this.emit();
   }
   clear() {
     this.files = [];
     this.error = "";
+    this.notice = "";
     this.broken = false;
     this.emit();
   }
@@ -93,6 +97,7 @@ export class Uploads {
     this.touch();
     this.files = this.files.filter((v) => v !== f);
     this.error = "";
+    this.notice = "";
     this.broken = false;
     this.emit();
     void this.discard(f);
@@ -102,6 +107,7 @@ export class Uploads {
     this.touch();
     this.files = [];
     this.error = "";
+    this.notice = "";
     this.broken = false;
     this.loading = true;
     this.status = "첨부 정리 중";
@@ -111,12 +117,16 @@ export class Uploads {
     this.emit();
   }
   // Resolves to the files that arrived in this call.
-  async add(items?: (File | Selection)[]): Promise<FileMeta[]> {
+  async add(
+    items?: (File | Selection)[],
+    skippedFolders = 0,
+  ): Promise<FileMeta[]> {
     if (this.loading || this.closed) return [];
     const added: FileMeta[] = [];
     const controller = (this.active = new AbortController());
     this.loading = true;
     this.error = "";
+    this.notice = "";
     this.broken = false;
     this.percent = 0;
     this.status = "파일 선택 중";
@@ -168,6 +178,8 @@ export class Uploads {
         this.emit();
       }
       if (controller.signal.aborted) this.error = "첨부를 취소했습니다.";
+      else if (added.length > 0 && !this.error && skippedFolders > 0)
+        this.notice = `폴더 ${skippedFolders}개는 제외하고 파일만 첨부했습니다.`;
     } catch (e) {
       this.broken = !controller.signal.aborted;
       this.error = controller.signal.aborted

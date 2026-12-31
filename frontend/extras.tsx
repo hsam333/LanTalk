@@ -466,11 +466,14 @@ export function useAttachments(
     [],
   );
   const { files, loading } = up;
-  async function add(items?: (File | Selection)[]) {
-    return locked ? [] : await up.add(items);
+  async function add(items?: (File | Selection)[], skipped = 0) {
+    return locked ? [] : await up.add(items, skipped);
   }
-  const drop = useRef<(items: (File | Selection)[]) => void>(() => {});
-  drop.current = (items) => void add(items).then((files) => dropped?.(files));
+  const drop = useRef<(items: (File | Selection)[], skipped?: number) => void>(
+    () => {},
+  );
+  drop.current = (items, skipped) =>
+    void add(items, skipped).then((files) => dropped?.(files));
   const lockedRef = useRef(locked);
   lockedRef.current = locked;
   // Exactly one target per composer. It reads the latest state through refs,
@@ -481,7 +484,7 @@ export function useAttachments(
     if (!element) return;
     const release = registerDropTarget({
       element,
-      accept: (items) => void drop.current(items),
+      accept: (items, skipped) => void drop.current(items, skipped),
       onError: (message) => up.fail(message),
       onHover: (active) =>
         wide ? wide.classList.toggle("dropping", active) : hovering(active),
@@ -534,6 +537,11 @@ export function useAttachments(
           </small>
         )}
         {up.error && <small role="alert">{up.error}</small>}
+        {up.notice && !up.error && (
+          <small className="uploadNotice" role="status">
+            {up.notice}
+          </small>
+        )}
       </section>
     ),
     remove: (f: FileMeta) => up.remove(f),
@@ -577,6 +585,11 @@ export function useAttachments(
             </small>
           )}
           {up.error && <small role="alert">{up.error}</small>}
+          {up.notice && !up.error && (
+            <small className="uploadNotice" role="status">
+              {up.notice}
+            </small>
+          )}
         </section>
       </>
     ),

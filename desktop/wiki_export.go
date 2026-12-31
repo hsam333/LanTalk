@@ -164,7 +164,7 @@ func (c *Client) BeginLocalSave(defaultName, filterLabel, filterPattern string) 
 func (c *Client) beginLocalSaveToPath(t transfer, path string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if path == "" || c.http == nil || c.http != t.client || c.csrf == "" || c.csrf != t.csrf || len(c.localSaves) >= 4 {
+	if path == "" || c.http == nil || c.http != t.client || c.csrf == "" || c.csrf != t.csrf || len(c.localSaves) >= 4 || c.transferClosing || c.prefs.quitting.Load() {
 		return "", errors.New("저장을 시작할 수 없습니다")
 	}
 	f, e := os.CreateTemp(filepath.Dir(path), ".lm-local-save-*")

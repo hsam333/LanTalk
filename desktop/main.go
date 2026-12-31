@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
@@ -72,9 +73,16 @@ func main() {
 		var err error
 		lock, err = claimInstance(instanceID)
 		if err != nil {
+			if target != "" {
+				fmt.Fprintln(os.Stdout, "err:"+popoutFailed)
+				return
+			}
 			panic(err)
 		}
 		if lock == nil {
+			if target != "" {
+				fmt.Fprintln(os.Stdout, "restored")
+			}
 			return
 		}
 		defer lock.close()
@@ -82,6 +90,7 @@ func main() {
 	if target != "" {
 		name, err := client.receiveWindow(target, os.Stdin)
 		if err != nil {
+			fmt.Fprintln(os.Stdout, "err:"+safePopoutError(err))
 			return
 		}
 		title = name + " · 랜톡"
@@ -98,10 +107,14 @@ func main() {
 		client.ctx = ctx
 		runtime.OnFileDrop(ctx, client.drop)
 		if client.popout == "" {
-			go client.tray.run(ctx, client.quit)
+			go client.tray.run(ctx, client.requestQuit)
 		}
 	}
-	opts.OnShutdown = func(context.Context) { client.tray.post(trayStop); client.Disconnect() }
+	opts.OnShutdown = func(context.Context) {
+		client.tray.post(trayStop)
+		client.cancelAndWaitTransfers(quitTransferTimeout)
+		client.Disconnect()
+	}
 	if lock != nil {
 		opts.Windows.WindowClassName = instanceID
 		opts.OnDomReady = func(ctx context.Context) {
@@ -113,6 +126,9 @@ func main() {
 	}
 	if testOptions != nil {
 		testOptions(opts)
+	}
+	if target != "" {
+		fmt.Fprintln(os.Stdout, "ok")
 	}
 	err := wails.Run(opts)
 	if err != nil {

@@ -31,6 +31,9 @@ type Client struct {
 	popout             string
 	prefs              preferences
 	jobs               map[string]*progress
+	transferWG         sync.WaitGroup
+	transferClosing    bool // protected by mu; no new transfers after shutdown begins
+	quitPrompt         func(context.Context, int)
 	selected           map[string]selectedFile
 	downloadMu         sync.Mutex
 	downloadDirs       map[string]*downloadDirectory
@@ -94,6 +97,20 @@ func (c *Client) Disconnect() { c.mu.Lock(); defer c.mu.Unlock(); c.clear() }
 func (c *Client) Probe(raw string) (result, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.probeLocked(raw, false)
+}
+
+// Connect explicitly trusts the first certificate only; Probe/Resume and
+// popout startup never take this path.
+func (c *Client) Connect(raw string) (result, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.probeLocked(raw, c.popout == "")
+}
+
+var errPinMismatch = errors.New("저장된 지문과 다릅니다. 운영자 확인 후 기존 신뢰를 해제하고 다시 등록하세요")
+
+func (c *Client) probeLocked(raw string, autoPin bool) (result, error) {
 	c.clear()
 	u, e := url.Parse(strings.TrimSpace(raw))
 	if e != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
@@ -116,13 +133,23 @@ func (c *Client) Probe(raw string) (result, error) {
 	b, e := os.ReadFile(c.filename())
 	if os.IsNotExist(e) {
 		c.purge()
+		if autoPin {
+			if e := c.savePinLocked(leaf, fp); e != nil {
+				if os.IsExist(e) {
+					return result{}, errPinMismatch
+				}
+				return result{}, e
+			}
+			c.connect(leaf)
+			return result{fp, true}, nil
+		}
 		c.pending = leaf
 		return result{fp, false}, nil
 	}
 	var p pin
 	if e != nil || json.Unmarshal(b, &p) != nil || p.Address != c.addr || p.Fingerprint != fp || p.PEM != string(certPEM(leaf)) {
 		c.purge()
-		return result{}, errors.New("저장된 지문과 다릅니다. 운영자 확인 후 기존 신뢰를 해제하고 다시 등록하세요")
+		return result{}, errPinMismatch
 	}
 	c.connect(leaf)
 	return result{fp, true}, nil
@@ -150,10 +177,18 @@ func (c *Client) Approve(fp string) error {
 	if c.pending == nil || fp != trust.Fingerprint(c.pending) {
 		return errors.New("지문 확인이 필요합니다")
 	}
+	if e := c.savePinLocked(c.pending, fp); e != nil {
+		return e
+	}
+	c.connect(c.pending)
+	return nil
+}
+
+func (c *Client) savePinLocked(leaf *x509.Certificate, fp string) error {
 	if e := os.MkdirAll(c.dir, 0700); e != nil {
 		return e
 	}
-	b, _ := json.Marshal(pin{c.addr, fp, string(certPEM(c.pending))})
+	b, _ := json.Marshal(pin{c.addr, fp, string(certPEM(leaf))})
 	f, e := os.OpenFile(c.filename(), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if e != nil {
 		return e
@@ -166,7 +201,6 @@ func (c *Client) Approve(fp string) error {
 	if ce != nil {
 		return ce
 	}
-	c.connect(c.pending)
 	return nil
 }
 func (c *Client) connect(cert *x509.Certificate) {
