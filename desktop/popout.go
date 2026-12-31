@@ -21,6 +21,16 @@ type windowSession struct{ Address, Fingerprint, Token, Title string }
 // Lowercase cannot collide with a base32 channel ID.
 const wikiPopout = "wiki"
 const calendarPopout = "calendar"
+const toolboxPopout = "toolbox"
+const whiteboardPopout = "whiteboard"
+
+func isToolPopout(id string) bool {
+	switch id {
+	case wikiPopout, calendarPopout, toolboxPopout, whiteboardPopout:
+		return true
+	}
+	return false
+}
 
 var popoutTimeout = 12 * time.Second
 
@@ -100,24 +110,22 @@ func windowTarget(args []string) (string, bool) {
 	if len(args) == 0 || args[0] != "--popout" {
 		return "", true
 	}
-	switch {
-	case len(args) == 2 && args[1] == "--wiki":
-		return wikiPopout, true
-	case len(args) == 2 && args[1] == "--calendar":
-		return calendarPopout, true
-	case len(args) == 3 && args[1] == "--channel" && channelPattern.MatchString(args[2]):
+	if len(args) == 2 {
+		if tool, ok := strings.CutPrefix(args[1], "--"); ok && isToolPopout(tool) {
+			return tool, true
+		}
+	}
+	if len(args) == 3 && args[1] == "--channel" && channelPattern.MatchString(args[2]) {
 		return args[2], true
 	}
 	return "", false
 }
 
 func (c *Client) PopoutMode() string {
-	switch c.popout {
-	case "", wikiPopout, calendarPopout:
+	if c.popout == "" || isToolPopout(c.popout) {
 		return c.popout
-	default:
-		return "channel"
 	}
+	return "channel"
 }
 
 func (c *Client) PopoutChannel() string {
@@ -155,6 +163,14 @@ func (c *Client) OpenCalendarWindow() error {
 	return c.openWindow("팀 일정", "--popout", "--calendar")
 }
 
+func (c *Client) OpenToolboxWindow() error {
+	return c.openWindow("미니 툴박스", "--popout", "--toolbox")
+}
+
+func (c *Client) OpenWhiteboardWindow() error {
+	return c.openWindow("화이트보드", "--popout", "--whiteboard")
+}
+
 func (c *Client) openWindow(title string, args ...string) error {
 	data, e := c.windowSession(title)
 	if e != nil {
@@ -172,7 +188,10 @@ func (c *Client) openWindow(title string, args ...string) error {
 
 func (c *Client) receiveWindow(id string, r io.Reader) (string, error) {
 	var s windowSession
-	if (id != wikiPopout && id != calendarPopout && !channelPattern.MatchString(id)) || json.NewDecoder(io.LimitReader(r, 8192)).Decode(&s) != nil || s.Token == "" || len(s.Title) > 512 || strings.ContainsRune(s.Title, 0) {
+	if !isToolPopout(id) && !channelPattern.MatchString(id) {
+		return "", errors.New(popoutInvalid)
+	}
+	if json.NewDecoder(io.LimitReader(r, 8192)).Decode(&s) != nil || s.Token == "" || len(s.Title) > 512 || strings.ContainsRune(s.Title, 0) {
 		return "", errors.New(popoutInvalid)
 	}
 	c.popout = id

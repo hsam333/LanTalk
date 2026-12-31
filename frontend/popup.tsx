@@ -1,14 +1,23 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Failure, generation, reconnect } from "./transport";
+import { Hash, LockKeyhole, UserRound } from "lucide-react";
+import { ThemeToggle } from "./settings";
+import { Failure, generation, reconnect, type Channel } from "./transport";
+
+// The tools with a window of their own. Titles and sizes match the desktop's.
+export const toolWindows = {
+  wiki: { title: "공용 위키", width: 1140, height: 760 },
+  calendar: { title: "팀 일정", width: 980, height: 680 },
+  toolbox: { title: "미니 툴박스", width: 880, height: 680 },
+  whiteboard: { title: "화이트보드", width: 1140, height: 760 },
+};
+export type ToolWindow = keyof typeof toolWindows;
+export const isToolWindow = (mode: unknown): mode is ToolWindow =>
+  typeof mode === "string" && Object.hasOwn(toolWindows, mode);
 
 // Browser counterpart of the desktop window lock: one named window per tool.
 // An open window keeps its state and only comes forward.
-export function openPopup(
-  mode: "wiki" | "calendar",
-  width: number,
-  height: number,
-  blocked: () => void,
-) {
+export function openPopup(mode: ToolWindow, blocked: () => void) {
+  const { width, height } = toolWindows[mode];
   const url = "/?popout=" + mode;
   const win = window.open(
     "",
@@ -109,4 +118,85 @@ export function OfflineBar({ offline }: { offline: boolean }) {
       </button>
     </div>
   ) : null;
+}
+
+// The top bar of the smaller tool windows, as tall as the wiki's.
+export function ToolWinBar({
+  icon,
+  title,
+  children,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="toolWinBar">
+      <strong>
+        {icon}
+        {title}
+      </strong>
+      {children}
+      <ThemeToggle />
+    </div>
+  );
+}
+
+// Finds one of the joined conversations to send something to.
+export function RoomTargets({
+  rooms,
+  chosen,
+  pick,
+}: {
+  rooms: Channel[];
+  chosen: string;
+  pick: (id: string) => void;
+}) {
+  const [query, search] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+  // The one chosen beforehand may be far down the list.
+  useEffect(() => {
+    list.current
+      ?.querySelector("[aria-pressed=true]")
+      ?.scrollIntoView({ block: "nearest" });
+  }, []);
+  const key = query.trim().normalize().toLowerCase();
+  const matching = rooms.filter((c) =>
+    c.name.normalize().toLowerCase().includes(key),
+  );
+  return (
+    <>
+      <input
+        aria-label="대화 찾기"
+        placeholder="채널 · 사용자 이름으로 찾기"
+        value={query}
+        onChange={(e) => search(e.target.value)}
+      />
+      <div className="wikiTargets" ref={list}>
+        {matching.map((c) => (
+          <button
+            type="button"
+            key={c.id}
+            className="choice"
+            aria-pressed={chosen === c.id}
+            onClick={() => pick(c.id)}
+          >
+            {c.type === "D" ? (
+              <UserRound aria-hidden="true" />
+            ) : c.type === "P" ? (
+              <LockKeyhole aria-hidden="true" />
+            ) : (
+              <Hash aria-hidden="true" />
+            )}
+            {c.name}
+          </button>
+        ))}
+        {!rooms.length ? (
+          <p>참여 중인 대화가 없습니다.</p>
+        ) : (
+          !matching.length && <p>찾는 대화가 없습니다.</p>
+        )}
+      </div>
+    </>
+  );
 }

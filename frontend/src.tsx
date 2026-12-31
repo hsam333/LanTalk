@@ -18,6 +18,9 @@ import { Workspace, UpdateCard } from "./workspace";
 import { WebClientDownload } from "./webClientDownload";
 import { WikiApp } from "./wiki";
 import { CalendarApp } from "./calendar";
+import { ToolboxApp } from "./miniToolbox";
+import { WhiteboardApp } from "./whiteboard";
+import { isToolWindow, toolWindows, type ToolWindow } from "./popup";
 import {
   webConnect,
   stopWeb,
@@ -71,7 +74,7 @@ function App() {
   useMotion();
   const { ask, dialog } = useConfirm();
   const [popout, setPopout] = useState(""),
-    [tool, setTool] = useState<"" | "wiki" | "calendar">("");
+    [tool, setTool] = useState<"" | ToolWindow>("");
   const [me, account] = useState<any>(null);
   const [page, set] = useState("wait"),
     [addr, address] = useState(
@@ -168,10 +171,9 @@ function App() {
     void run(async () => {
       const params = new URLSearchParams(location.search);
       const mode = native ? await native.PopoutMode() : params.get("popout");
-      if (mode === "wiki" || mode === "calendar") {
+      if (isToolWindow(mode)) {
         setTool(mode);
-        document.title =
-          (mode === "wiki" ? "공용 위키" : "팀 일정") + " · 랜톡";
+        document.title = toolWindows[mode].title + " · 랜톡";
         try {
           await online();
         } catch {
@@ -262,7 +264,12 @@ function App() {
       </div>
     );
   if (page === "home" && tool) {
-    const App = tool === "wiki" ? WikiApp : CalendarApp;
+    const App = {
+      wiki: WikiApp,
+      calendar: CalendarApp,
+      toolbox: ToolboxApp,
+      whiteboard: WhiteboardApp,
+    }[tool];
     return (
       <App
         user={me}

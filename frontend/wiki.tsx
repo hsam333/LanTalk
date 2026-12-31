@@ -29,10 +29,7 @@ import {
   Undo2,
   X,
   BookOpen,
-  Hash,
-  LockKeyhole,
   MessageSquare,
-  UserRound,
 } from "lucide-react";
 import { Failure, request, type Channel, type FileMeta } from "./transport";
 import { bytes } from "./fileManager";
@@ -72,7 +69,7 @@ import {
   type TemplateDraft,
   type WikiTemplate,
 } from "./wikiTemplates";
-import { OfflineBar, SyncState, useSync } from "./popup";
+import { OfflineBar, RoomTargets, SyncState, useSync } from "./popup";
 import "./workspace.css";
 import "./phase4.css";
 import "./wiki.css";
@@ -2158,7 +2155,6 @@ function Share({
   done: (name: string) => void;
 }) {
   const [rows, set] = useState<Channel[]>([]),
-    [query, search] = useState(""),
     [chosen, pick] = useState(""),
     [busy, work] = useState(false),
     [err, warn] = useState("");
@@ -2175,11 +2171,7 @@ function Share({
       stale = true;
     };
   }, []);
-  const key = normal(query).toLowerCase();
   const target = rows.find((c) => c.id === chosen);
-  const matching = rows.filter((c) =>
-    c.name.normalize().toLowerCase().includes(key),
-  );
   async function send() {
     if (!target || busy) return;
     work(true);
@@ -2203,36 +2195,7 @@ function Share({
         </button>
       </header>
       <p>‘{page.title}’의 제목과 요약을 대화에 보냅니다.</p>
-      <input
-        aria-label="대화 찾기"
-        placeholder="채널 · 사용자 이름으로 찾기"
-        value={query}
-        onChange={(e) => search(e.target.value)}
-      />
-      <div className="wikiTargets">
-        {matching.map((c) => (
-          <button
-            key={c.id}
-            className="choice"
-            aria-pressed={chosen === c.id}
-            onClick={() => pick(c.id)}
-          >
-            {c.type === "D" ? (
-              <UserRound aria-hidden="true" />
-            ) : c.type === "P" ? (
-              <LockKeyhole aria-hidden="true" />
-            ) : (
-              <Hash aria-hidden="true" />
-            )}
-            {c.name}
-          </button>
-        ))}
-        {!rows.length ? (
-          <p>참여 중인 대화가 없습니다.</p>
-        ) : (
-          !matching.length && <p>찾는 대화가 없습니다.</p>
-        )}
-      </div>
+      <RoomTargets rooms={rows} chosen={chosen} pick={pick} />
       {err && (
         <p role="alert" className="warning">
           {err}

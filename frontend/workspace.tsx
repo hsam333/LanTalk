@@ -71,8 +71,6 @@ import {
 } from "./pollsNotices";
 import { TaskBoard, TaskEditor, type TaskDraft } from "./taskBoard";
 import { PersonalVault } from "./personalVault";
-import { MiniToolbox } from "./miniToolbox";
-import { WhiteboardDialog } from "./whiteboard";
 import { ScreenCapture } from "./screenCapture";
 import { saveBookmark } from "./bookmarks";
 import {
@@ -103,7 +101,7 @@ import { fields } from "./password";
 import { Preferences, SettingsPanel, Status, usePrefs, pref } from "./settings";
 import { WebClientDownload } from "./webClientDownload";
 import { Reminders } from "./calendar";
-import { openPopup } from "./popup";
+import { openPopup, type ToolWindow } from "./popup";
 import { notify } from "./phase4";
 import "./phase4.css";
 import {
@@ -445,28 +443,25 @@ export function Workspace({
   const [filesOpen, showFiles] = useState(false);
   const [reminding, remindAt] = useState<Post>();
   // 협업 도구: the notice board, the task board and their editors.
-  const [tool, setTool] = useState<"" | "notices" | "tasks" | "vault" | "toolbox" | "whiteboard">("");
+  const [tool, setTool] = useState<"" | "notices" | "tasks" | "vault">("");
   const [pollOpen, setPollOpen] = useState(false);
   const [noticeNew, setNoticeNew] = useState(false);
   const [todo, setTodo] = useState<TaskDraft>();
   const [exporting, exportOf] = useState<Channel>();
-  function openTool(mode: "wiki" | "calendar") {
+  // Wiki, calendar, toolbox and whiteboard each have one window of their own.
+  function openTool(mode: ToolWindow) {
     if (desktop)
-      void (
-        mode === "wiki"
-          ? desktop.OpenWikiWindow()
-          : desktop.OpenCalendarWindow()
-      ).catch(report);
+      void {
+        wiki: () => desktop!.OpenWikiWindow(),
+        calendar: () => desktop!.OpenCalendarWindow(),
+        toolbox: () => desktop!.OpenToolboxWindow?.(),
+        whiteboard: () => desktop!.OpenWhiteboardWindow?.(),
+      }
+        [mode]()
+        ?.catch(report);
     else
-      openPopup(
-        mode,
-        mode === "wiki" ? 1140 : 980,
-        mode === "wiki" ? 760 : 680,
-        () =>
-          say({
-            text: "팝업이 차단되어 새 탭으로 엽니다.",
-            key: Date.now(),
-          }),
+      openPopup(mode, () =>
+        say({ text: "팝업이 차단되어 새 탭으로 엽니다.", key: Date.now() }),
       );
   }
   const frame = useFrame();
@@ -1690,7 +1685,7 @@ export function Workspace({
                   <FolderOpen />
                   파일
                 </button>
-                <ToolsButton open={setTool} />
+                <ToolsButton open={setTool} openWindow={openTool} />
               </div>
             </div>
             <Sidebar
@@ -2282,25 +2277,6 @@ export function Workspace({
               } catch {}
               openTool("wiki");
             }}
-          />
-        )}
-        {tool === "toolbox" && <MiniToolbox close={() => setTool("")} />}
-        {tool === "whiteboard" && (
-          <WhiteboardDialog
-            me={user.Id}
-            channels={channels}
-            active={active}
-            close={() => setTool("")}
-            attach={
-              active && active.joined_seq !== null
-                ? async (f) => {
-                    await draftOf(
-                      roomKey(active.id, active.joined_seq),
-                      active.id,
-                    ).add([f]);
-                  }
-                : undefined
-            }
           />
         )}
         {tool === "tasks" && (

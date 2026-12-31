@@ -654,6 +654,7 @@ html[data-reduce="yes"] img[data-fade] {
 /* ---- Phase 32: monochrome chrome icons, shared empty state ---------------- */
 .wikiBar > strong,
 .calHead > strong,
+.toolWinBar > strong,
 .fileBrowserModal header > strong {
   display: inline-flex;
   align-items: center;
@@ -661,6 +662,7 @@ html[data-reduce="yes"] img[data-fade] {
 }
 .wikiBar > strong svg,
 .calHead > strong svg,
+.toolWinBar > strong svg,
 .fileBrowserModal header > strong svg {
   width: 16px;
   height: 16px;
@@ -739,9 +741,9 @@ html[data-reduce="yes"] img[data-fade] {
 /* Phase 34: reminders, scheduled messages, export. */
 .chatExtra { width: min(440px, 92vw); }
 .chatExtra > .modalBody > .stretchBody { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
-.chatExtra > .modalBody label { display: grid; gap: 4px; font-size: 12px; font-weight: 400; color: var(--muted); }
-.chatExtra > .modalBody label > :is(input, textarea) { margin-top: 0; }
-.chatExtra .segments { margin: 0; }
+.chatExtra > .modalBody label, .toolWin > .modalBody label { display: grid; gap: 4px; font-size: 12px; font-weight: 400; color: var(--muted); }
+:is(.chatExtra, .toolWin) > .modalBody label > :is(input, textarea) { margin-top: 0; }
+:is(.chatExtra, .toolWin) .segments { margin: 0; }
 .extraQuote { margin: 0; padding: 6px 10px; border-left: 3px solid var(--line); color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; max-height: 4.5em; overflow: hidden; }
 .whenPresets { display: flex; flex-wrap: wrap; gap: 6px; }
 .whenFields { display: flex; flex-wrap: wrap; align-items: start; gap: 8px; }
@@ -824,7 +826,6 @@ html[data-reduce="yes"] img[data-fade] {
 
 /* Phase 36: personal vault, mini toolbox, webhooks, bot posts. */
 /* One height for all seven tools: the tabs stay under the pointer. */
-.toolbox { width: min(760px, 94vw); height: min(600px, 84vh); }
 .toolBody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .toolBody textarea, .toolBody input { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
 .toolPair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -872,8 +873,7 @@ html[data-reduce="yes"] img[data-fade] {
 @media (max-width: 700px) { .toolPair { grid-template-columns: 1fr; } }
 
 /* Phase 37: whiteboard and screen capture editor */
-.whiteboard, .captureEditor { width: min(1040px, 96vw); }
-.boardKeys { display: grid; gap: 8px; outline: none; }
+.captureEditor { width: min(1040px, 96vw); }
 .boardMeta { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
 .boardMeta label { display: grid; gap: 2px; flex: 1 1 220px; }
 .boardTools, .captureSource { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -888,3 +888,33 @@ html[data-reduce="yes"] img[data-fade] {
 .cropBox { position: absolute; border: 2px dashed var(--brand); background: var(--accent-soft); opacity: 0.55; pointer-events: none; }
 .stageEdit { position: absolute; z-index: 2; line-height: 1.3; margin: 0; padding: 4px 6px; border: 1px solid var(--brand); border-radius: 4px; background: #fffdf0; font-family: inherit; resize: none; overflow: hidden; overscroll-behavior: contain; }
 @media (max-width: 640px) { .boardMeta { display: grid; } }
+
+/* Phase 40: the toolbox and the whiteboard in windows of their own. They keep
+   the bar, body and foot of a framed dialog; only the body is allowed to scroll. */
+.workspace.toolWin { flex-direction: column; background: var(--surface); }
+.toolWinBar { display: flex; flex: none; align-items: center; gap: 6px; height: var(--bar); padding: 0 10px; border-bottom: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.toolWinBar > strong { margin-right: auto; font-size: 14px; white-space: nowrap; }
+.toolWinBar .connection { color: var(--muted); white-space: nowrap; }
+body:has(dialog[open]) .toolWin > .modalBody { overflow: hidden; }
+
+/* What is typed into takes the height that is left. */
+.toolboxWin .toolBody { display: flex; flex-direction: column; min-height: 100%; }
+.toolboxWin .toolBody > :is(label, .toolPair):has(textarea) { flex: 1 0 94px; min-height: 94px; }
+.toolboxWin .toolBody :is(label, .toolPair > label):has(textarea) { grid-template-rows: auto minmax(72px, 1fr); }
+.toolboxWin .toolBody textarea { height: 100%; resize: none; }
+.toolboxWin .timerFace { margin-top: auto; font-size: clamp(56px, 15vw, 120px); line-height: 1.2; }
+.toolboxWin .timerFace + .toolButtons { justify-content: center; margin-bottom: auto; }
+
+/* The whole board is always in view, as large as the window allows. */
+.whiteboardWin > .modalBody { display: flex; flex-direction: column; gap: 8px; padding-right: 16px; scrollbar-gutter: auto; }
+.whiteboardWin > .modalBody > * { flex: none; }
+.whiteboardWin .chipList { max-height: 66px; }
+.whiteboardWin .boardMeta { align-items: center; }
+.whiteboardWin .boardMeta label { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; }
+.whiteboardWin .boardMeta .segments { display: flex; align-items: center; gap: 8px; }
+/* Out of the border slot, so that it lines up with its choices. */
+.whiteboardWin .boardMeta legend { float: left; margin: 0; }
+.whiteboardWin .boardTools { gap: 3px; }
+.whiteboardWin .stageStroke { padding: 0 3px; }
+.whiteboardWin .stageScroll { display: grid; flex: 1 1 0; min-height: 200px; place-items: center; container-type: size; }
+.whiteboardWin .canvasStage { width: min(100cqw, 160cqh - 2px); }

@@ -22,6 +22,10 @@ func instanceName(target string) string {
 		return "LanTalk-Desktop-Wiki-v1"
 	case calendarPopout:
 		return "LanTalk-Desktop-Calendar-v1"
+	case toolboxPopout:
+		return "LanTalk-Desktop-Toolbox-v1"
+	case whiteboardPopout:
+		return "LanTalk-Desktop-Whiteboard-v1"
 	default:
 		return ""
 	}

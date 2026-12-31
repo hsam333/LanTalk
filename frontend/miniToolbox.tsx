@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Pause, Play, RotateCcw } from "lucide-react";
-import { Modal, Segments, walkChoices } from "./ui";
+import { Download, Pause, Play, RotateCcw, Wrench } from "lucide-react";
+import { Segments, walkChoices } from "./ui";
 import { CopyButton } from "./phase4";
-import { alertSound } from "./settings";
+import { alertSound, usePrefs } from "./settings";
+import { ToolWinBar, useSync } from "./popup";
+import "./workspace.css";
+import "./phase4.css";
 import {
   QR_MAX_BYTES,
   base64Decode,
@@ -460,7 +463,11 @@ function Timer() {
   );
 }
 
-export function MiniToolbox({ close }: { close: () => void }) {
+// The toolbox in its own window. It needs the server only to know that the
+// session is still there, so a lost connection changes nothing here.
+export function ToolboxApp({ exit }: { exit: () => void }) {
+  usePrefs();
+  useSync(exit, () => {});
   const [tool, setTool] = useState<keyof typeof tools>("diff");
   const View = {
     diff: Diff,
@@ -472,12 +479,9 @@ export function MiniToolbox({ close }: { close: () => void }) {
     timer: Timer,
   }[tool];
   return (
-    <Modal
-      label="미니 툴박스"
-      className="panel chatExtra toolbox"
-      close={close}
-      title="미니 툴박스"
-      bar={
+    <div className="workspace toolWin toolboxWin">
+      <ToolWinBar icon={<Wrench aria-hidden="true" />} title="미니 툴박스" />
+      <div className="modalBar">
         <div
           className="chipList"
           role="tablist"
@@ -499,16 +503,12 @@ export function MiniToolbox({ close }: { close: () => void }) {
             ),
           )}
         </div>
-      }
-      foot={
-        <button type="button" data-dismiss data-focus onClick={close}>
-          닫기
-        </button>
-      }
-    >
-      <div className="toolBody" role="tabpanel" key={tool}>
-        <View />
       </div>
-    </Modal>
+      <div className="modalBody">
+        <div className="toolBody" role="tabpanel" aria-label={tools[tool]} key={tool}>
+          <View />
+        </div>
+      </div>
+    </div>
   );
 }

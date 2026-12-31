@@ -861,8 +861,11 @@ export function NoticeBoard({
 
 export function ToolsButton({
   open,
+  openWindow,
 }: {
-  open: (what: "notices" | "tasks" | "vault" | "toolbox" | "whiteboard") => void;
+  open: (what: "notices" | "tasks" | "vault") => void;
+  // These two run in a window of their own.
+  openWindow: (what: "toolbox" | "whiteboard") => void;
 }) {
   const [menu, setMenu] = useState(false);
   const { items } = useNotices();
@@ -926,7 +929,7 @@ export function ToolsButton({
           <button
             onClick={() => {
               setMenu(false);
-              open("toolbox");
+              openWindow("toolbox");
             }}
           >
             <Wrench />
@@ -935,7 +938,7 @@ export function ToolsButton({
           <button
             onClick={() => {
               setMenu(false);
-              open("whiteboard");
+              openWindow("whiteboard");
             }}
           >
             <PenTool />

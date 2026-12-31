@@ -29,15 +29,26 @@ func defaultAppOptions(client *Client, title, dir, runtimeDir string) *options.A
 		Bind:             []interface{}{client},
 		Windows:          &windows.Options{WebviewUserDataPath: filepath.Join(dir, "LocalMessenger", "WebView"), WebviewBrowserPath: runtimeDir},
 	}
-	if client.popout == wikiPopout {
+	switch client.popout {
+	case wikiPopout:
 		opts.Title = "공용 위키 · 랜톡"
 		opts.Width, opts.Height = 1140, 760
 		opts.MinWidth, opts.MinHeight = 760, 560
-	} else if client.popout == calendarPopout {
+	case calendarPopout:
 		opts.Title = "팀 일정 · 랜톡"
 		opts.Width, opts.Height = 980, 680
 		opts.MinWidth, opts.MinHeight = 620, 520
-	} else if client.popout != "" {
+	case toolboxPopout:
+		opts.Title = "미니 툴박스 · 랜톡"
+		opts.Width, opts.Height = 880, 680
+		opts.MinWidth, opts.MinHeight = 620, 520
+	case whiteboardPopout:
+		opts.Title = "화이트보드 · 랜톡"
+		opts.Width, opts.Height = 1140, 760
+		opts.MinWidth, opts.MinHeight = 760, 560
+	case "":
+		// Main window uses the defaults above.
+	default:
 		opts.Width, opts.Height = 460, 680
 	}
 	return opts
