@@ -47,13 +47,8 @@
   margin-inline: auto;
 }
 .wiki .wikiSearch input {
-  margin: 0;
-  width: 100%;
   padding: 4px 26px 4px 9px;
   font-size: 12px;
-  color: var(--ink);
-  background: var(--surface-2);
-  border: 1px solid var(--line);
 }
 .wiki .wikiSearch input:focus {
   outline: var(--focus-ring);
@@ -121,6 +116,14 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   flex: 1;
   flex-direction: column;
   min-height: 0;
+}
+/* The hint and its two buttons take a second line rather than leave the pane. */
+.wikiTree[data-sorting] .wikiTreeHead {
+  flex-wrap: wrap;
+  padding-block: 4px;
+}
+.wikiTree[data-sorting] .wikiTreeHead span {
+  flex-basis: 100%;
 }
 .wikiTreeHead {
   display: flex;
@@ -371,7 +374,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
 }
 .wiki .wikiStar[aria-pressed="true"] {
   background: none;
-  color: #a86a00;
+  color: #9a6000;
 }
 [data-theme="dark"] .wiki .wikiStar[aria-pressed="true"] {
   background: none;
@@ -403,6 +406,12 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   gap: 2px 9px;
 }
 .wiki .wikiHead h1 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 750;
+  overflow-wrap: anywhere;
   margin: 2px 0;
   font-size: 20px;
   line-height: 1.35;
@@ -504,7 +513,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   width: 13px;
 }
 
-/* Rendered Markdown. The login page styles h1, h2 and input globally. */
+/* Rendered Markdown. */
 .wikiText {
   font-size: var(--chat-size);
   line-height: 1.6;
@@ -552,6 +561,15 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
 .wikiText .contains-task-list {
   list-style: none;
   padding-left: 0.3em;
+}
+/* Plain items between the tasks keep their mark. */
+.wikiText ul.contains-task-list > li:not(.task-list-item) {
+  list-style: disc;
+  margin-left: 1.3em;
+}
+.wikiText ol.contains-task-list > li:not(.task-list-item) {
+  list-style: decimal;
+  margin-left: 1.3em;
 }
 .workspace .wikiText input[type="checkbox"] {
   display: inline-block;
@@ -1110,8 +1128,6 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   margin: 8px 0;
 }
 .workspace .wikiForm textarea {
-  display: block;
-  width: 100%;
   margin-top: 4px;
   padding: 7px 9px;
   resize: vertical;
@@ -1120,10 +1136,6 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
     "Malgun Gothic",
     monospace;
   letter-spacing: 0;
-  color: inherit;
-  background: none;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
 }
 .wikiTemplate {
   display: flex;
@@ -1224,7 +1236,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   padding: 8px 0;
 }
 .wikiBarLite strong {
-  font-size: 14px;
+  font-size: 16px;
 }
 .wikiBarLite .segments {
   margin: 0 0 0 auto;
@@ -1396,6 +1408,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   }
   .wikiSave {
     flex-wrap: wrap;
+    justify-content: flex-end;
   }
   .wiki .wikiSave input {
     flex-basis: 100%;
@@ -1503,6 +1516,16 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   border-bottom: 1px solid var(--line);
   scrollbar-width: thin;
   margin: 0;
+  /* A shade at the side where more buttons are, gone once they are reached. */
+  background:
+    linear-gradient(90deg, var(--surface) 40%, transparent) 0 0 / 28px 100% local,
+    linear-gradient(270deg, var(--surface) 40%, transparent) 100% 0 / 28px 100%
+      local,
+    linear-gradient(90deg, var(--line-strong), transparent) 0 0 / 12px 100%
+      scroll,
+    linear-gradient(270deg, var(--line-strong), transparent) 100% 0 / 12px 100%
+      scroll;
+  background-repeat: no-repeat;
 }
 .rtEditor .rtBar button {
   flex: none;
@@ -2121,5 +2144,17 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   .wikiEditRow:has(> .wikiEditToc) .wikiFind {
     right: 188px;
     max-width: calc(100% - 196px);
+  }
+}
+/* No room for an outline beside the text here, so neither it, nor its switch,
+   nor the space the find bar left for it. */
+@media (max-width: 520px) {
+  .wiki nav.wikiEditToc,
+  .wiki .wikiTocToggle {
+    display: none;
+  }
+  .wikiEditRow:has(> .wikiEditToc) .wikiFind {
+    right: 8px;
+    max-width: calc(100% - 16px);
   }
 }

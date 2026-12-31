@@ -39,9 +39,16 @@
   --sidebar-ink: #18181b;
   --sidebar-muted: #666870;
   --sidebar-hover: rgba(17, 17, 19, 0.055);
+  --sidebar-tool: var(--surface);
   --sidebar-active: #e9e9ed;
   --sidebar-line: #e6e6e9;
   --sidebar-marker: #18181b;
+  /* Phase 39: field edges, the raised tab, red ink on its own tint, holidays. */
+  --control-line: #dcdce1;
+  --tab-on: #ffffff;
+  --danger-ink: #c81e1e;
+  --holiday: #c03a45;
+  --active-ink: #166534;
 }
 html[data-theme="dark"] {
   --bg: #111113;
@@ -75,9 +82,15 @@ html[data-theme="dark"] {
   --sidebar-ink: #f3f3f6;
   --sidebar-muted: #91929c;
   --sidebar-hover: rgba(255, 255, 255, 0.065);
+  --sidebar-tool: rgba(255, 255, 255, 0.04);
   --sidebar-active: #232328;
   --sidebar-line: #26262c;
   --sidebar-marker: #f3f3f6;
+  --control-line: #34343b;
+  --tab-on: #3a3a42;
+  --danger-ink: var(--danger);
+  --holiday: #ff9ba0;
+  --active-ink: #4ade80;
 }
 body {
   font-family: "Malgun Gothic", sans-serif;
@@ -87,6 +100,8 @@ body {
   letter-spacing: -0.02em;
   font-size: var(--ui);
 }
+/* The screens before sign-in. Everything here is scoped to <main>, so that the
+   same elements inside the app start clean. */
 main {
   display: grid;
   grid-template-columns: 43% 57%;
@@ -99,7 +114,7 @@ main {
   border-radius: 12px;
   overflow: hidden;
 }
-aside {
+main aside {
   background: var(--sidebar-bg);
   color: var(--sidebar-ink);
   border-right: 1px solid var(--sidebar-line);
@@ -108,22 +123,22 @@ aside {
   flex-direction: column;
   justify-content: space-between;
 }
-h2 {
+main h2 {
   font-size: clamp(18px, 2.4vw, 23px);
   font-weight: 700;
   line-height: 1.39;
   letter-spacing: -0.06em;
 }
-article {
+main article {
   display: grid;
   place-items: center;
   padding: 20px 7%;
 }
-form {
+main form {
   width: 100%;
   max-width: 300px;
 }
-.mark {
+main .mark {
   display: grid;
   place-items: center;
   width: 34px;
@@ -132,30 +147,38 @@ form {
   background: var(--accent-soft);
   border-radius: 9px;
 }
-h1 {
+:is(main, .updateCard) h1 {
   margin: 10px 0 4px;
   font-size: 19px;
   font-weight: 750;
   overflow-wrap: anywhere;
 }
-label {
+/* No weight at all: every form shares it and any class overrides it. */
+:where(label) {
   display: block;
   font-size: 12.5px;
   font-weight: 650;
 }
-/* No more weight than a plain "input", so single classes still win. */
-input:where(:not([type="checkbox"])) {
+/* One field, for one line or many. No more weight than a plain "input", so
+   single classes still win. */
+input:where(:not([type="checkbox"], [type="radio"])),
+textarea {
   display: block;
   font-weight: 400;
   width: 100%;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control-line);
   border-radius: var(--radius);
   padding: 6px 9px;
-  margin-top: 4px;
   color: var(--ink);
+  background: var(--surface);
   font-size: var(--ui);
 }
-input:focus {
+/* Under its own caption. A field in a row of controls has nothing above it. */
+:where(label) > :where(input:not([type="checkbox"], [type="radio"]), textarea) {
+  margin-top: 4px;
+}
+input:focus,
+textarea:focus {
   outline: var(--focus-ring);
   outline-offset: 0;
   border-color: var(--brand);
@@ -163,9 +186,9 @@ input:focus {
 button {
   cursor: pointer;
 }
-.primary,
-.secondary,
-footer {
+main .primary,
+:is(main, .updateCard) .secondary,
+main footer {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -173,7 +196,7 @@ footer {
   width: 100%;
   font-size: var(--ui);
 }
-.primary {
+main .primary {
   background: var(--brand);
   color: var(--on-brand);
   font-weight: bold;
@@ -181,16 +204,16 @@ footer {
   border-radius: var(--radius);
   margin-top: 14px;
 }
-.primary:where(:not(:disabled)):hover {
+main .primary:where(:not(:disabled)):hover {
   background: var(--brand-hover);
 }
-.secondary {
+:is(main, .updateCard) .secondary {
   color: var(--link);
 }
 button:disabled {
   opacity: 0.6;
 }
-footer {
+main footer {
   margin-top: 14px;
   font-size: 11px;
   color: var(--muted);
@@ -201,14 +224,16 @@ footer {
     min-height: 0;
     max-width: 400px;
   }
-  aside {
+  main aside {
     padding: 14px 7%;
+    border-right: 0;
+    border-bottom: 1px solid var(--sidebar-line);
   }
-  aside svg:not(.lucide),
-  aside > div:last-child {
+  main aside svg:not(.lucide),
+  main aside > div:last-child {
     display: none;
   }
-  article {
+  main article {
     padding: 18px 7%;
   }
 }
@@ -252,8 +277,8 @@ footer {
   background: var(--brand);
   transition: width 0.2s;
 }
-.updateCard .secondary {
-  margin-top: 12px;
+.updateCard .outline {
+  margin: 12px auto 0;
 }
 .versionBanner .updateAction {
   flex: none;
@@ -292,9 +317,20 @@ footer {
   border: 1px solid var(--line);
   background: var(--surface-2);
 }
-.trustCard textarea {
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
+/* The groups of four stay whole when the line wraps. */
+.trustCard .fpGroup {
+  white-space: nowrap;
+}
+main [role="status"] svg {
+  display: inline-block;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 [data-theme="dark"] .quiet {
   color: var(--muted);
@@ -312,11 +348,6 @@ footer {
 }
 [data-theme="dark"] .serverChoice:hover {
   background: var(--accent-soft);
-}
-[data-theme="dark"] .trustCard textarea {
-  color: var(--ink);
-  background: var(--bg);
-  border-color: var(--line-strong);
 }
 
 /* Web-only desktop client download corner button (pre-login screens) */

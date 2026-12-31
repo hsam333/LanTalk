@@ -121,10 +121,6 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
 .calHead .segments legend {
   display: none;
 }
-.calHead .segments button[aria-pressed="true"] {
-  background: var(--paper);
-  color: var(--link);
-}
 .calHead .solid,
 .calSubmit .solid {
   min-height: var(--control);
@@ -191,7 +187,7 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
 }
 .calWeekdays b:first-child,
 .calGrid button:nth-child(7n + 1) .calDate > b {
-  color: #cf4650;
+  color: var(--holiday);
 }
 .calWeekdays b:last-child,
 .calGrid button:nth-child(7n) .calDate > b {
@@ -200,19 +196,7 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
 .workspace .calGrid .calDate > b[data-off],
 .calList b[data-off],
 .calDay[data-off] {
-  color: #cf4650;
-}
-[data-theme="dark"]
-  :is(
-    .calWeekdays b:first-child,
-    .calGrid button:nth-child(7n + 1) .calDate > b,
-    .calGrid .calDate > b[data-off],
-    .calList b[data-off],
-    .calDay[data-off],
-    .calNames em[data-off],
-    .holidayAdmin li[data-off] b
-  ) {
-  color: #ff9ba0;
+  color: var(--holiday);
 }
 [data-theme="dark"]
   :is(.calWeekdays b:last-child, .calGrid button:nth-child(7n) .calDate > b) {
@@ -250,7 +234,7 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
   color: var(--muted);
 }
 .calNames em[data-off] {
-  color: #cf4650;
+  color: var(--holiday);
 }
 .calNames em[data-birthday] {
   color: #a8456f;
@@ -474,20 +458,11 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
 .scheduleEditor label {
   margin: 7px 0;
 }
-.scheduleEditor input:not([type="checkbox"]),
 .scheduleEditor textarea {
-  padding: 4px 8px;
-  min-width: 0;
-  width: 100%;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  font-size: var(--ui);
-  background: var(--wash);
-  color: inherit;
-  display: block;
   resize: vertical;
-  margin-top: 3px;
-  font-weight: 400;
+}
+.scheduleEditor input:not([type="checkbox"]) {
+  min-width: 0;
 }
 .scheduleEditor .segments > div {
   max-height: 145px;
@@ -504,6 +479,14 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
 }
 .calTimes label {
   margin: 0;
+}
+.calDetail .gallery,
+.calList .gallery {
+  max-width: 100%;
+}
+.calDetail .gallery .thumb:only-child {
+  width: 100%;
+  max-width: 195px;
 }
 .scheduleEditor .calSubmit {
   bottom: 0;
@@ -568,6 +551,20 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
   }
   .calGrid {
     min-height: 0;
+  }
+  /* A short cell has no line left for the count, so it joins the date. */
+  .workspace .month .calGrid button {
+    position: relative;
+  }
+  .month .calGrid button > small {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    padding: 0 2px;
+    font-size: 10.5px;
+    line-height: 17px;
+    color: var(--muted);
+    background: inherit;
   }
   .calDetail {
     flex: 1 0 40%;
@@ -647,7 +644,7 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
 }
 .holidayAdmin li[data-off] b {
   font-weight: 600;
-  color: #cf4650;
+  color: var(--holiday);
 }
 .holidayList li {
   padding: 3px 0;

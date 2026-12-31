@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Bot, KeyRound, Plus, Power, Trash2 } from "lucide-react";
-import { useConfirm } from "./ui";
+import { useConfirm, RadioChips } from "./ui";
 import { CopyButton } from "./phase4";
 import { request, type Channel, type Webhook } from "./transport";
 
@@ -110,19 +110,12 @@ export function WebhooksAdmin() {
           });
         }}
       >
-        <div className="chipList" role="radiogroup" aria-label="웹훅 채널">
-          {rooms.map((c) => (
-            <button
-              type="button"
-              role="radio"
-              aria-checked={channel === c.id}
-              key={c.id}
-              onClick={() => setChannel(c.id)}
-            >
-              {c.name}
-            </button>
-          ))}
-        </div>
+        <RadioChips
+          label="웹훅 채널"
+          options={rooms.map((c) => [c.id, c.name])}
+          value={channel}
+          onChange={setChannel}
+        />
         <label>
           웹훅 이름
           <input

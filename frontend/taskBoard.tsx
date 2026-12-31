@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { CalendarDays, Link2, Pencil, Plus, Trash2, User } from "lucide-react";
-import { Modal, Segments, useConfirm } from "./ui";
+import { Modal, Segments, useConfirm, RadioChips } from "./ui";
 import {
   request,
   type Channel,
@@ -119,30 +119,28 @@ export function TaskEditor({
       label={task ? "할 일 수정" : "할 일 추가"}
       className="panel chatExtra"
       close={close}
-    >
-      <h3>{task ? "할 일 수정" : "할 일 추가"}</h3>
-      {!task && (
-        <div className="chipList" role="radiogroup" aria-label="등록할 곳">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={cid === ""}
-            onClick={() => setCid("")}
-          >
-            개인 할 일
+      title={task ? "할 일 수정" : "할 일 추가"}
+      foot={
+        <>
+          <button type="button" data-dismiss onClick={close}>
+            취소
           </button>
-          {rooms.map((c) => (
-            <button
-              type="button"
-              role="radio"
-              aria-checked={cid === c.id}
-              key={c.id}
-              onClick={() => setCid(c.id)}
-            >
-              {c.name}
-            </button>
-          ))}
-        </div>
+          <button className="solid" disabled={busy} onClick={() => void save()}>
+            {task ? "저장" : "추가"}
+          </button>
+        </>
+      }
+    >
+      {!task && (
+        <RadioChips
+          label="등록할 곳"
+          options={[
+            ["", "개인 할 일"],
+            ...rooms.map((c): [string, string] => [c.id, c.name]),
+          ]}
+          value={cid}
+          onChange={setCid}
+        />
       )}
       <label>
         제목
@@ -185,27 +183,20 @@ export function TaskEditor({
           />
         </label>
         {(task ? task.scope === "channel" : !!cid) && (
-          <div className="chipList" role="radiogroup" aria-label="담당자">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={assignee === ""}
-              onClick={() => setAssignee("")}
-            >
-              담당자 없음
-            </button>
-            {members.map((m) => (
-              <button
-                type="button"
-                role="radio"
-                aria-checked={assignee === m.id}
-                key={m.id}
-                onClick={() => setAssignee(m.id)}
-              >
-                {m.display_name}
-                {m.id === me ? " (나)" : ""}
-              </button>
-            ))}
+          <div className="fieldGroup">
+            <span aria-hidden="true">담당자</span>
+            <RadioChips
+              label="담당자"
+              options={[
+                ["", "담당자 없음"],
+                ...members.map((m): [string, string] => [
+                  m.id,
+                  m.display_name + (m.id === me ? " (나)" : ""),
+                ]),
+              ]}
+              value={assignee}
+              onChange={setAssignee}
+            />
           </div>
         )}
       </div>
@@ -214,14 +205,6 @@ export function TaskEditor({
           {err}
         </p>
       )}
-      <div>
-        <button type="button" data-dismiss onClick={close}>
-          취소
-        </button>
-        <button className="solid" disabled={busy} onClick={() => void save()}>
-          {task ? "저장" : "추가"}
-        </button>
-      </div>
     </Modal>
   );
 }
@@ -292,27 +275,32 @@ export function TaskBoard({
   const canDelete = (t: Task) =>
     t.scope === "personal" ? t.creator_id === me : t.creator_id === me || admin;
   return (
-    <Modal label="업무 보드" className="panel chatExtra taskBoard" close={close}>
-      <h3>업무 보드</h3>
-      <div className="chipList" role="radiogroup" aria-label="보드 범위">
-        {choices.map(([id, name]) => (
-          <button
-            type="button"
-            role="radio"
-            aria-checked={scope === id}
-            key={id}
-            onClick={() => setScope(id)}
-          >
-            {name}
+    <Modal label="업무 보드" className="panel chatExtra taskBoard" close={close}
+      title="업무 보드"
+      bar={
+        <>
+          <RadioChips
+            label="보드 범위"
+            options={choices}
+            value={scope}
+            onChange={setScope}
+          />
+          <div className="noticeBar">
+            <small>{tasks ? tasks.length + "건" : ""}</small>
+            <button type="button" onClick={() => setEditor({})}>
+              <Plus />할 일 추가
+            </button>
+          </div>
+        </>
+      }
+      foot={
+        <>
+          <button type="button" data-dismiss data-focus onClick={close}>
+            닫기
           </button>
-        ))}
-      </div>
-      <div className="noticeBar">
-        <small>{tasks ? tasks.length + "건" : ""}</small>
-        <button type="button" onClick={() => setEditor({})}>
-          <Plus />할 일 추가
-        </button>
-      </div>
+        </>
+      }
+    >
       {err && (
         <p role="alert" className="warning">
           {err}
@@ -422,11 +410,6 @@ export function TaskBoard({
             </section>
           );
         })}
-      </div>
-      <div>
-        <button type="button" data-dismiss data-focus onClick={close}>
-          닫기
-        </button>
       </div>
       {editor && (
         <TaskEditor

@@ -77,13 +77,31 @@ export function Profiles({
           label="사용자 정보"
           className="panel profile"
           close={() => show("")}
+          title="사용자 정보"
+          foot={
+            <>
+              <button
+                type="button"
+                data-dismiss
+                data-focus
+                onClick={() => show("")}
+              >
+                닫기
+              </button>
+              {me !== id && (
+                <button
+                  className="solid"
+                  onClick={() => {
+                    show("");
+                    dm(id);
+                  }}
+                >
+                  1:1 대화
+                </button>
+              )}
+            </>
+          }
         >
-          <header>
-            <strong>사용자 정보</strong>
-            <button data-dismiss aria-label="창 닫기" onClick={() => show("")}>
-              <X />
-            </button>
-          </header>
           <Photo id={id} large />
           <h2>{p.display_name}</h2>
           <p>
@@ -96,20 +114,6 @@ export function Profiles({
             )[status[id]] || "오프라인"}
           </p>
           <Details key={id} profile={p} />
-          <button data-dismiss onClick={() => show("")}>
-            닫기
-          </button>
-          {me !== id && (
-            <button
-              className="solid"
-              onClick={() => {
-                show("");
-                dm(id);
-              }}
-            >
-              1:1 대화
-            </button>
-          )}
         </Modal>
       )}
     </Context.Provider>
@@ -458,50 +462,58 @@ function PresetPicker({
           item.style === style && (group === "all" || item.group === group),
       );
   return (
-    <Modal label="캐릭터 선택" className="panel presetPicker" close={close}>
-      <header>
-        <h3>캐릭터 선택</h3>
-        <button type="button" data-dismiss aria-label="창 닫기" onClick={close}>
-          <X />
+    <Modal
+      label="캐릭터 선택"
+      className="panel presetPicker"
+      close={close}
+      title="캐릭터 선택"
+      bar={
+        <>
+          <input
+            aria-label="캐릭터·아이콘 검색"
+            placeholder="캐릭터·아이콘 검색 (전체 화풍 208종)"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+          <div className="presetTabs presetStyles" role="group" aria-label="화풍">
+            {(Object.entries(presetStyles) as [PresetStyle, string][]).map(
+              ([key, label]) => (
+                <button
+                  type="button"
+                  key={key}
+                  aria-pressed={!q && style === key}
+                  onClick={() => {
+                    setStyle(key);
+                    if (q) search("");
+                  }}
+                >
+                  {label}
+                </button>
+              ),
+            )}
+          </div>
+          <div className="presetTabs" role="group" aria-label="분류">
+            {[["all", "전체 (" + presets.length + ")"]]
+              .concat(Object.entries(presetGroups))
+              .map(([key, label]) => (
+                <button
+                  type="button"
+                  key={key}
+                  aria-pressed={group === key}
+                  onClick={() => set(key)}
+                >
+                  {label}
+                </button>
+              ))}
+          </div>
+        </>
+      }
+      foot={
+        <button type="button" data-dismiss onClick={close}>
+          닫기
         </button>
-      </header>
-      <input
-        aria-label="캐릭터·아이콘 검색"
-        placeholder="캐릭터·아이콘 검색 (전체 화풍 208종)"
-        value={query}
-        onChange={(e) => search(e.target.value)}
-      />
-      <div className="presetTabs presetStyles" role="group" aria-label="화풍">
-        {(Object.entries(presetStyles) as [PresetStyle, string][]).map(
-          ([key, label]) => (
-            <button
-              type="button"
-              key={key}
-              aria-pressed={!q && style === key}
-              onClick={() => {
-                setStyle(key);
-                if (q) search("");
-              }}
-            >
-              {label}
-            </button>
-          ),
-        )}
-      </div>
-      <div className="presetTabs" role="group" aria-label="분류">
-        {[["all", "전체 (" + presets.length + ")"]]
-          .concat(Object.entries(presetGroups))
-          .map(([key, label]) => (
-            <button
-              type="button"
-              key={key}
-              aria-pressed={group === key}
-              onClick={() => set(key)}
-            >
-              {label}
-            </button>
-          ))}
-      </div>
+      }
+    >
       <div className="presetGrid">
         {shown.map((item) => (
           <button
@@ -519,9 +531,6 @@ function PresetPicker({
         ))}
         {!shown.length && <p>검색 결과가 없습니다.</p>}
       </div>
-      <button type="button" data-dismiss onClick={close}>
-        닫기
-      </button>
     </Modal>
   );
 }

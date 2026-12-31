@@ -1162,6 +1162,7 @@ export function WikiEditor({
         )}
         <button
           type="button"
+          className="outline"
           disabled={saving}
           onClick={() => {
             const issue = rich.current?.flush();
@@ -1177,7 +1178,12 @@ export function WikiEditor({
         >
           임시저장
         </button>
-        <button type="button" disabled={saving} onClick={cancel}>
+        <button
+          type="button"
+          className="outline"
+          disabled={saving}
+          onClick={cancel}
+        >
           취소
         </button>
         <button

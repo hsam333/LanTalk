@@ -122,7 +122,7 @@ export function HolidayAdmin({
         </label>
         <div className="calSubmit">
           {editing && (
-            <button type="button" onClick={reset}>
+            <button type="button" className="outline" onClick={reset}>
               수정 취소
             </button>
           )}

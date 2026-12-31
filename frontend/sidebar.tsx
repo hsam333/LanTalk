@@ -37,11 +37,10 @@ type Props = {
   online: Record<string, string>;
   selected: string;
   quick: string;
-  finding: boolean;
   finder: React.ReactNode;
   // Enter in the finder opens whatever matches first.
   pickFirst: React.MutableRefObject<() => void>;
-  toggleFinder: () => void;
+  clearQuick: () => void;
   open: (id: string) => void;
   start: (uid: string) => void;
   browse: (mode: "채널 만들기" | "채널 찾기") => void;
@@ -58,10 +57,9 @@ export function Sidebar({
   online,
   selected,
   quick,
-  finding,
   finder,
   pickFirst,
-  toggleFinder,
+  clearQuick,
   open,
   start,
   browse,
@@ -306,7 +304,7 @@ export function Sidebar({
         aria-pressed={!quick && tab === name}
         onClick={() => {
           select(name);
-          if (finding) toggleFinder();
+          clearQuick();
         }}
       >
         <span>{name}</span>
@@ -350,15 +348,21 @@ export function Sidebar({
   return (
     <>
       <div className="sideBar">
-        <button
-          className="finder"
-          title="사용자 · 채널 찾기 (Ctrl+K)"
-          aria-label="사용자 및 채널 찾기"
-          aria-expanded={finding}
-          onClick={toggleFinder}
-        >
-          <Search />
-        </button>
+        <div className="quickBox">
+          <Search aria-hidden="true" />
+          {finder}
+          {quick && (
+            <button
+              aria-label="검색 지우기"
+              onClick={(e) => {
+                clearQuick();
+                e.currentTarget.parentElement?.querySelector("input")?.focus();
+              }}
+            >
+              <X aria-hidden="true" />
+            </button>
+          )}
+        </div>
         <div className="sideTabs" ref={tabs}>
           {tabButton(
             "사용자",
@@ -366,14 +370,22 @@ export function Sidebar({
           )}
           {tabButton("채널", rooms)}
         </div>
-      </div>
-      <div className="quickSlot" data-open={finding || undefined}>
-        <div className="quickBox" inert={!finding}>
-          {finder}
-          <button aria-label="검색 닫기" onClick={toggleFinder}>
-            <X aria-hidden="true" />
-          </button>
-        </div>
+        {!quick && tab === "사용자" && (
+          <div className="viewToggle" role="group" aria-label="사용자 보기">
+            <button
+              aria-pressed={view === "default"}
+              onClick={() => pickView("default")}
+            >
+              기본 보기
+            </button>
+            <button
+              aria-pressed={view === "group"}
+              onClick={() => pickView("group")}
+            >
+              그룹별 보기
+            </button>
+          </div>
+        )}
       </div>
       <div className="groups" key={quick ? "search" : tab}>
         <div className="stretchBody">
@@ -395,20 +407,6 @@ export function Sidebar({
             </>
           ) : tab === "사용자" ? (
             <>
-              <div className="viewToggle" role="group" aria-label="사용자 보기">
-                <button
-                  aria-pressed={view === "default"}
-                  onClick={() => pickView("default")}
-                >
-                  기본 보기
-                </button>
-                <button
-                  aria-pressed={view === "group"}
-                  onClick={() => pickView("group")}
-                >
-                  그룹별 보기
-                </button>
-              </div>
               {favorites}
               {view === "group" ? (
                 groupView()

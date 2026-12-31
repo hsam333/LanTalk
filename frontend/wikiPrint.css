@@ -39,14 +39,42 @@
     max-width: 100%;
     break-inside: avoid;
   }
-  .lmPrint :is(tr, pre, blockquote, .ltImage) {
+  .lmPrint :is(tr, blockquote, .ltImage) {
     break-inside: avoid;
   }
-  .lmPrint :is(h1, h2, h3, h4) {
+  .lmPrint :is(h1, h2, h3, h4, h5, h6) {
     break-after: avoid;
+    font-weight: 700;
+    line-height: 1.4;
   }
-  .lmPrint pre {
+  /* The sheet is outside the window, whose rules size these on screen. */
+  .lmPrint .wikiText :is(h1, h2, h3, h4, h5, h6) {
+    margin: 5mm 0 2mm;
+  }
+  .lmPrint .wikiText h1 {
+    font-size: 17pt;
+  }
+  .lmPrint .wikiText h2 {
+    padding-bottom: 1mm;
+    border-bottom: 1px solid #bbb;
+    font-size: 15pt;
+  }
+  .lmPrint .wikiText h3 {
+    font-size: 13pt;
+  }
+  .lmPrint .wikiText h4 {
+    font-size: 12pt;
+  }
+  .lmPrint .wikiText :is(h5, h6) {
+    font-size: 11pt;
+  }
+  /* Nothing scrolls on paper: a long block runs on over the pages. */
+  .lmPrint .wikiText pre {
+    max-height: none;
+    overflow: visible;
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    break-inside: auto;
   }
   .lmPrint table {
     max-width: 100%;
@@ -58,7 +86,19 @@
     vertical-align: top;
     text-align: left;
   }
-  .lmPrint button:not(:has(img)) {
+  /* Controls go; a page reference or an attached file is part of the text. */
+  .lmPrint button:not(:has(img), .wikiRef, .ltFile) {
+    display: none;
+  }
+  .lmPrint :is(.wikiRef, .ltFile) {
+    display: inline;
+    padding: 0;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+  }
+  .lmPrint .ltFile svg {
     display: none;
   }
 }

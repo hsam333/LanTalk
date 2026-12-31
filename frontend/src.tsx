@@ -463,8 +463,13 @@ function App() {
                   </p>
                   <b>{addr}</b>
                   <p className="mt-2 text-xs">SHA-256</p>
-                  <code className="break-all">
-                    {fp.match(/.{4}/g)?.join(" ")}
+                  <code>
+                    {fp.match(/.{1,4}/g)?.map((part, i) => (
+                      <React.Fragment key={i}>
+                        {i > 0 && " "}
+                        <span className="fpGroup">{part}</span>
+                      </React.Fragment>
+                    ))}
                   </code>
                   <Fingerprint fp={fp} />
                 </div>

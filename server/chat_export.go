@@ -101,7 +101,7 @@ func (ch conversation) renderChat(buf *bytes.Buffer, title, format string, from,
 	}
 	defer rows.Close()
 	if format == "html" {
-		buf.WriteString(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>` + html.EscapeString(title) + `</title><style>body{background:#ffffff;color:#111113;max-width:52rem;margin:2rem auto;padding:1rem;font:16px/1.6 sans-serif;overflow-wrap:anywhere}article{white-space:pre-wrap;border-top:1px solid #e6e6e9;padding:1rem 0}b{color:#18181b}</style></head><body><h1>` + html.EscapeString(title) + `</h1>`)
+		buf.WriteString(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>` + html.EscapeString(title) + `</title><style>body{background:#ffffff;color:#111113;max-width:52rem;margin:2rem auto;padding:1rem;font:16px/1.6 sans-serif;overflow-wrap:anywhere}article{white-space:pre-wrap;border-top:1px solid #e6e6e9;padding:1rem 0}b{color:#18181b}</style></head><body><h1>` + html.EscapeString(title) + `</h1>`)
 	} else {
 		buf.WriteString("\xef\xbb\xbf랜톡 대화 기록 · " + title + "\r\n\r\n")
 	}

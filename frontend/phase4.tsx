@@ -436,16 +436,18 @@ export function Accounts({ me }: { me: string }) {
                 {err}
               </p>
             )}
-            <button type="button" data-dismiss>
-              취소
-            </button>
-            <button className="solid" disabled={busy}>
-              {form.kind === "create"
-                ? "만들기"
-                : form.kind === "rename"
-                  ? "저장"
-                  : "초기화 적용"}
-            </button>
+            <div className="formActions">
+              <button type="button" className="outline" data-dismiss>
+                취소
+              </button>
+              <button className="solid" disabled={busy}>
+                {form.kind === "create"
+                  ? "만들기"
+                  : form.kind === "rename"
+                    ? "저장"
+                    : "초기화 적용"}
+              </button>
+            </div>
           </Form>
         </Modal>
       )}

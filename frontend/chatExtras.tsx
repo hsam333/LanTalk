@@ -12,7 +12,7 @@ import {
   Send,
   Trash2,
 } from "lucide-react";
-import { Modal, Toast } from "./ui";
+import { Modal, Toast, Segments } from "./ui";
 import { alertSound } from "./settings";
 import { desktop, request, type Channel, type Post } from "./transport";
 
@@ -209,8 +209,19 @@ export function ReminderDialog({
     }
   }
   return (
-    <Modal label="리마인더 설정" className="panel chatExtra" close={close}>
-      <h3>리마인더 설정</h3>
+    <Modal label="리마인더 설정" className="panel chatExtra" close={close}
+      title="리마인더 설정"
+      foot={
+        <>
+          <button type="button" data-dismiss onClick={close}>
+            취소
+          </button>
+          <button className="solid" disabled={busy} onClick={() => void save()}>
+            설정
+          </button>
+        </>
+      }
+    >
       <p className="extraQuote">{post.message || "(첨부파일)"}</p>
       <WhenPicker presets={remindPresets} when={when} set={set} />
       <label>
@@ -227,14 +238,6 @@ export function ReminderDialog({
           {err}
         </p>
       )}
-      <div>
-        <button type="button" data-dismiss onClick={close}>
-          취소
-        </button>
-        <button className="solid" disabled={busy} onClick={() => void save()}>
-          설정
-        </button>
-      </div>
     </Modal>
   );
 }
@@ -281,8 +284,19 @@ export function ScheduleDialog({
     }
   }
   return (
-    <Modal label="메시지 예약 전송" className="panel chatExtra" close={close}>
-      <h3>메시지 예약 전송</h3>
+    <Modal label="메시지 예약 전송" className="panel chatExtra" close={close}
+      title="메시지 예약 전송"
+      foot={
+        <>
+          <button type="button" data-dismiss onClick={close}>
+            취소
+          </button>
+          <button className="solid" disabled={busy} onClick={() => void save()}>
+            예약하기
+          </button>
+        </>
+      }
+    >
       <label>
         내용
         <textarea
@@ -301,14 +315,6 @@ export function ScheduleDialog({
           {err}
         </p>
       )}
-      <div>
-        <button type="button" data-dismiss onClick={close}>
-          취소
-        </button>
-        <button className="solid" disabled={busy} onClick={() => void save()}>
-          예약하기
-        </button>
-      </div>
     </Modal>
   );
 }
@@ -405,8 +411,16 @@ export function RemindersList({
     }
   }
   return (
-    <Modal label="메시지 리마인더" className="panel chatExtra" close={close}>
-      <h3>메시지 리마인더</h3>
+    <Modal label="메시지 리마인더" className="panel chatExtra" close={close}
+      title="메시지 리마인더"
+      foot={
+        <>
+          <button type="button" data-dismiss data-focus onClick={close}>
+            닫기
+          </button>
+        </>
+      }
+    >
       {(err || problem) && (
         <p role="alert" className="warning">
           {problem || err}
@@ -503,11 +517,6 @@ export function RemindersList({
       {items && !items.length && (
         <p className="emptyState">설정한 리마인더가 없습니다.</p>
       )}
-      <div>
-        <button type="button" data-dismiss data-focus onClick={close}>
-          닫기
-        </button>
-      </div>
     </Modal>
   );
 }
@@ -538,8 +547,16 @@ export function ScheduledList({
     }
   }
   return (
-    <Modal label="예약된 메시지" className="panel chatExtra" close={close}>
-      <h3>예약된 메시지</h3>
+    <Modal label="예약된 메시지" className="panel chatExtra" close={close}
+      title="예약된 메시지"
+      foot={
+        <>
+          <button type="button" data-dismiss data-focus onClick={close}>
+            닫기
+          </button>
+        </>
+      }
+    >
       {(err || problem) && (
         <p role="alert" className="warning">
           {problem || err}
@@ -652,11 +669,6 @@ export function ScheduledList({
       {items && !items.length && (
         <p className="emptyState">예약된 메시지가 없습니다.</p>
       )}
-      <div>
-        <button type="button" data-dismiss data-focus onClick={close}>
-          닫기
-        </button>
-      </div>
     </Modal>
   );
 }
@@ -789,42 +801,33 @@ export function ExportDialog({
     }
   }
   return (
-    <Modal label="대화 기록 내보내기" className="panel chatExtra" close={close}>
-      <h3>대화 기록 내보내기</h3>
-      <p className="extraQuote">{channel.name}</p>
-      <div className="segments" role="group" aria-label="파일 형식">
-        {(
-          [
-            ["txt", "텍스트 (.txt)"],
-            ["html", "HTML 문서 (.html)"],
-          ] as const
-        ).map(([v, label]) => (
-          <button
-            type="button"
-            key={v}
-            aria-pressed={format === v}
-            onClick={() => setFormat(v)}
-          >
-            {label}
+    <Modal label="대화 기록 내보내기" className="panel chatExtra" close={close}
+      title="대화 기록 내보내기"
+      foot={
+        <>
+          <button type="button" data-dismiss onClick={close}>
+            취소
           </button>
-        ))}
-      </div>
-      <div className="segments" role="group" aria-label="기간">
-        <button
-          type="button"
-          aria-pressed={!ranged}
-          onClick={() => setRanged(false)}
-        >
-          전체 기간
-        </button>
-        <button
-          type="button"
-          aria-pressed={ranged}
-          onClick={() => setRanged(true)}
-        >
-          기간 지정
-        </button>
-      </div>
+          <button className="solid" disabled={busy} onClick={() => void run()}>
+            <Download />
+            내보내기
+          </button>
+        </>
+      }
+    >
+      <p className="extraQuote">{channel.name}</p>
+      <Segments
+        label="파일 형식"
+        choices={{ txt: "텍스트 (.txt)", html: "HTML 문서 (.html)" }}
+        value={format}
+        onChange={(v) => setFormat(v as "txt" | "html")}
+      />
+      <Segments
+        label="기간"
+        choices={{ all: "전체 기간", range: "기간 지정" }}
+        value={ranged ? "range" : "all"}
+        onChange={(v) => setRanged(v === "range")}
+      />
       {ranged && (
         <div className="whenFields">
           <label>
@@ -850,15 +853,6 @@ export function ExportDialog({
           {err}
         </p>
       )}
-      <div>
-        <button type="button" data-dismiss onClick={close}>
-          취소
-        </button>
-        <button className="solid" disabled={busy} onClick={() => void run()}>
-          <Download />
-          내보내기
-        </button>
-      </div>
     </Modal>
   );
 }

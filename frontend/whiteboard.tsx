@@ -19,7 +19,7 @@ import {
   Type,
   Undo2,
 } from "lucide-react";
-import { Modal, Segments, useConfirm } from "./ui";
+import { Modal, Segments, useConfirm, RadioChips, walkChoices } from "./ui";
 import { request, type Channel, type Whiteboard, type WhiteboardSummary } from "./transport";
 import {
   HistoryStack,
@@ -337,10 +337,41 @@ export function WhiteboardDialog({
     [list],
   );
   return (
-    <Modal label="화이트보드" className="panel chatExtra whiteboard" close={close}>
-      <h3>화이트보드</h3>
+    <Modal
+      label="화이트보드"
+      className="panel chatExtra whiteboard"
+      close={close}
+      title="화이트보드"
+      foot={
+        <>
+          {err ? (
+            <small role="alert" className="footNote refused">{err}</small>
+          ) : note ? (
+            <small role="status" className="footNote">{note}</small>
+          ) : (
+            dirty && <small className="footNote">저장하지 않은 변경이 있습니다.</small>
+          )}
+          {cur.id && (
+            <button type="button" className="danger" disabled={busy} onClick={drop}>
+              <Trash2 /> 삭제
+            </button>
+          )}
+          <button type="button" onClick={() => void download()}>
+            <Download /> PNG 저장
+          </button>
+          {attach && (
+            <button type="button" onClick={() => void toChat()}>
+              <Paperclip /> 채팅에 첨부
+            </button>
+          )}
+          <button type="button" className="solid" disabled={busy} onClick={() => void save()}>
+            <Save /> 저장
+          </button>
+        </>
+      }
+    >
       <div className="boardKeys" onKeyDown={keys}>
-        <div className="chipList" role="tablist" aria-label="저장된 보드">
+        <div className="chipList" role="tablist" aria-label="저장된 보드" onKeyDown={(e) => walkChoices(e, false)}>
           <button type="button" data-focus onClick={fresh} aria-label="새 보드">
             <Plus /> 새 보드
           </button>
@@ -379,21 +410,19 @@ export function WhiteboardDialog({
           />
         </div>
         {cur.scope === "channel" && (
-          <div className="chipList" role="radiogroup" aria-label="공유 채널">
-            {rooms.map((c) => (
-              <button
-                type="button"
-                role="radio"
-                key={c.id}
-                aria-checked={cur.channel_id === c.id}
-                disabled={!!cur.id}
-                onClick={() => setCur({ ...cur, channel_id: c.id })}
-              >
+          <RadioChips
+            label="공유 채널"
+            disabled={!!cur.id}
+            options={rooms.map((c) => [
+              c.id,
+              <>
                 {c.type === "P" ? <Lock /> : "# "}
                 {c.name}
-              </button>
-            ))}
-          </div>
+              </>,
+            ])}
+            value={cur.channel_id}
+            onChange={(v) => setCur({ ...cur, channel_id: v })}
+          />
         )}
         <div className="boardTools" role="toolbar" aria-label="그리기 도구">
           {TOOLS.map((t) => (
@@ -464,27 +493,6 @@ export function WhiteboardDialog({
           fontSize={28}
           block={16}
         />
-      </div>
-      {err && <p role="alert" className="warning">{err}</p>}
-      {note && !err && <p role="status" className="muted">{note}</p>}
-      <div className="boardActions">
-        <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
-          <Save /> 저장
-        </button>
-        {cur.id && (
-          <button type="button" disabled={busy} onClick={drop}>
-            <Trash2 /> 삭제
-          </button>
-        )}
-        <button type="button" onClick={() => void download()}>
-          <Download /> PNG 저장
-        </button>
-        {attach && (
-          <button type="button" onClick={() => void toChat()}>
-            <Paperclip /> 채팅에 첨부
-          </button>
-        )}
-        {dirty && <small>저장하지 않은 변경이 있습니다.</small>}
       </div>
       {dialog}
     </Modal>

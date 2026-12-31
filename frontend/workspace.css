@@ -34,7 +34,7 @@
   height: 15px;
   flex: none;
 }
-.workspace nav {
+.workspace > nav {
   width: var(--side);
   flex: none;
   display: flex;
@@ -44,12 +44,12 @@
   padding: 0 6px;
 }
 .workspace .brand,
-.workspace header,
+.workspace :where(.stage, .panel, .stretchBody, .conversationModal, .lightbox) > header,
 .identity .self,
 .groupHead,
 .connection,
 .panel .choice,
-.composeBox > div {
+.composeRow {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -59,7 +59,7 @@
   flex-direction: column;
   align-items: stretch;
   gap: 5px;
-  padding: 8px 2px 6px;
+  padding: 8px 0 6px;
   color: var(--sidebar-ink);
 }
 .brand > div:first-child {
@@ -67,7 +67,7 @@
   align-items: center;
   gap: 7px;
   height: 24px;
-  padding-left: 4px;
+  padding: 0 2px 0 6px;
 }
 .brand strong {
   flex: 1;
@@ -86,12 +86,15 @@
   font-size: 11.5px;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--sidebar-ink);
-  background: transparent;
-  border: 1px solid transparent;
+  background: var(--sidebar-tool);
+  border: 1px solid var(--sidebar-line);
 }
-.workspace nav button:where(:not(:disabled)):hover {
+.brandTools button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.workspace > nav button:where(:not(:disabled)):hover {
   background: var(--sidebar-hover);
   color: var(--sidebar-ink);
 }
@@ -122,7 +125,6 @@
   margin-bottom: 1px;
 }
 .channel span,
-.workspace header strong,
 .self b {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -254,17 +256,18 @@
   display: flex;
 }
 
-.workspace header {
+/* The bar on top of the chat, a panel or the viewer; not a card's own header. */
+.workspace :where(.stage, .panel, .stretchBody, .conversationModal, .lightbox) > header {
   padding: 0 12px;
   height: var(--bar);
   border-bottom: 1px solid var(--line);
   flex: none;
   font-size: 14px;
 }
-.workspace header strong {
+.workspace :where(.stage, .panel, .stretchBody, .conversationModal, .lightbox) > header strong {
   flex: 1;
 }
-.workspace header button {
+.workspace :where(.stage, .panel, .stretchBody, .conversationModal, .lightbox) > header > button {
   font-size: 12px;
   color: var(--muted);
 }
@@ -293,6 +296,8 @@
 }
 .workspace h2 {
   font-size: 17px;
+  font-weight: 700;
+  line-height: 1.39;
   letter-spacing: -0.05em;
   margin: 6px 0 3px;
 }
@@ -326,23 +331,106 @@
   gap: 6px;
   margin: 14px 0;
 }
-.workspace .solid,
-.workspace .outline {
-  font-weight: 700;
-  padding: 4px 11px;
-}
+/* Buttons have four roles, given by class or by the group they stand in:
+   .solid    the one main action of a view
+   .outline  every other action with a name
+   .danger   what cannot be undone
+   (none)    quiet: icons, rows, menus, toolbars and calendar cells
+   A bare button never gets an edge, so lists and timelines stay light. The
+   groups weigh no more than ".workspace button": any class still wins. */
 .workspace .solid {
-  background: var(--brand);
+  padding: 3px 11px;
+  font-weight: 650;
   color: var(--on-brand);
+  background: var(--brand);
+  border: 1px solid var(--brand);
 }
 .workspace .solid:where(:not(:disabled)):hover {
+  color: var(--on-brand);
   background: var(--brand-hover);
+  border-color: var(--brand-hover);
 }
 .outline:not(:focus-visible) {
   outline: none;
 }
-.outline {
-  border: 1px solid var(--line);
+.outline,
+.workspace .outline {
+  padding: 3px 11px;
+}
+.outline,
+.workspace
+  :where(
+    .modalFoot,
+    .chipList,
+    .whenPresets,
+    .toolButtons,
+    .toolFlags,
+    .noticeBar,
+    .noticeBar > span,
+    .noticeActions,
+    .taskMove,
+    .taskActions,
+    .extraList li > div,
+    .captureSource,
+    .pollOptionEdit,
+    .presetTabs,
+    .accountActions,
+    .confirmDialog > .stretchBody > div,
+    .wikiFoot
+  )
+  > button:where(:not(.solid, .danger, .destructive, .link)) {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+.workspace .outline:where(:not(:disabled)):hover,
+.workspace
+  :where(
+    .modalFoot,
+    .chipList,
+    .whenPresets,
+    .toolButtons,
+    .toolFlags,
+    .noticeBar,
+    .noticeBar > span,
+    .noticeActions,
+    .taskMove,
+    .taskActions,
+    .extraList li > div,
+    .captureSource,
+    .pollOptionEdit,
+    .presetTabs,
+    .accountActions,
+    .confirmDialog > .stretchBody > div,
+    .wikiFoot
+  )
+  > button:where(:not(.solid, .danger, .destructive, .link, :disabled)):hover {
+  background: var(--surface-2);
+  border-color: var(--ink);
+}
+.workspace
+  :where(
+    .modalFoot,
+    .chipList,
+    .whenPresets,
+    .toolButtons,
+    .toolFlags,
+    .noticeBar,
+    .noticeBar > span,
+    .noticeActions,
+    .taskMove,
+    .taskActions,
+    .extraList li > div,
+    .captureSource,
+    .pollOptionEdit,
+    .presetTabs,
+    .accountActions,
+    .confirmDialog > .stretchBody > div,
+    .wikiFoot
+  )
+  > .danger {
+  border: 1px solid color-mix(in srgb, var(--danger-ink) 30%, transparent);
 }
 .workspace .link,
 .workspace .replies {
@@ -373,19 +461,17 @@
   display: flex;
   gap: 7px;
   padding: 4px 12px;
-  contain: layout style;
+  contain: layout style paint;
 }
 .post:hover,
 .post:focus-within {
   background: var(--hover);
+  contain: layout style;
   z-index: 2;
 }
 .inlineEdit textarea {
-  display: block;
-  width: 100%;
   min-height: 58px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  max-height: 40vh;
   padding: 6px 8px;
   margin: 4px 0;
   resize: none;
@@ -423,13 +509,13 @@
   border-radius: 7px;
   border: 1px solid var(--line);
   color: var(--muted);
-  box-shadow: var(--elev-1);
   transition: opacity 0.12s;
 }
 .post:hover .tools,
 .tools:focus-within {
   opacity: 1;
   pointer-events: auto;
+  box-shadow: var(--elev-1);
   z-index: 2;
 }
 .threadBody > .timeline {
@@ -468,19 +554,35 @@
   border-color: var(--brand);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
-.workspace .composeBox textarea {
+.workspace .composeBox > textarea {
   display: block;
   width: 100%;
   resize: none;
   min-height: 36px;
   max-height: 35vh;
   padding: 0 2px;
+  border: 0;
+  background: transparent;
   outline: 0;
 }
-.composeBox > div {
+/* What to add stands on the left, how to send on the right. */
+.workspace .composeRow {
+  gap: 4px;
   margin-top: 3px;
-  justify-content: space-between;
   color: var(--muted);
+}
+.composeHint {
+  order: 1;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.workspace .composeRow .scheduledPill {
+  order: 2;
+  white-space: nowrap;
+}
+.workspace .composeRow .sendButton {
+  order: 3;
+  margin-left: 4px;
 }
 .composeBox .solid {
   padding: 2px 10px;
@@ -512,7 +614,6 @@
   max-width: none;
 }
 .panel form label,
-.panel form button,
 .panel > .stretchBody > input,
 .panel > .stretchBody > p {
   margin: 8px 0;
@@ -523,6 +624,14 @@
   padding: 4px 8px;
   justify-content: flex-start;
   overflow-wrap: anywhere;
+}
+/* The actions that end a form. */
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 12px 0 8px;
 }
 .choice b,
 .self button,
@@ -536,7 +645,7 @@
 }
 .warning,
 .workspace .danger {
-  color: var(--danger);
+  color: var(--danger-ink);
   background: var(--danger-soft);
   padding: 4px 12px;
   font-size: 12px;
@@ -546,14 +655,14 @@
   .workspace .mobile {
     display: flex;
   }
-  .workspace nav {
+  .workspace > nav {
     position: absolute;
     left: 0;
     inset-block: 0;
     z-index: 4;
     transform: translateX(-100%);
   }
-  .workspace nav.open {
+  .workspace > nav.open {
     transform: none;
   }
   .sideBackdrop {
@@ -568,9 +677,10 @@
   .composer {
     padding: 10px;
   }
-  .workspace header {
+  :is(.stage, .conversationModal) > header {
     padding-inline: 14px;
   }
+
 }
 
 .workspace .presence {
@@ -584,9 +694,19 @@
 .workspace .presence.live {
   background: var(--green);
 }
-.workspace button[aria-pressed="true"] {
+.workspace button[aria-pressed="true"],
+.workspace
+  :where(.chipList)
+  > button:is([aria-checked="true"], [aria-selected="true"]) {
   background: var(--accent-soft);
   color: var(--ink);
+}
+/* A choice that is on, among outlined ones. */
+.workspace
+  :where(.chipList, .presetTabs, .toolFlags, .toolButtons, .taskMove, .noticeBar, .fbRow)
+  > button:is([aria-checked="true"], [aria-selected="true"], [aria-pressed="true"]) {
+  border-color: var(--brand);
+  font-weight: 650;
 }
 .typing {
   height: 15px;
@@ -696,7 +816,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
-.workspace header strong,
+.workspace :where(.stage, .panel, .stretchBody, .conversationModal, .lightbox) > header strong,
 .identity b {
   white-space: nowrap;
   overflow: hidden;
@@ -713,82 +833,82 @@
   }
 }
 
-/* The finder drops out of the magnifier and folds back into it. */
+@media (max-width: 520px) {
+  .composeHint:not(.refused) {
+    display: none;
+  }
+  .workspace .composeRow .scheduledPill,
+  .workspace .composeRow:not(:has(> .scheduledPill, > .refused)) .sendButton {
+    margin-left: auto;
+  }
+}
+
+/* Search, tabs and the view choice: one column with common edges. */
 .sideBar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  padding-bottom: 5px;
-}
-.workspace .sideBar .finder {
-  flex: none;
-  width: 27px;
-  height: 27px;
-  padding: 0;
-  background: var(--sidebar-hover);
-}
-.workspace .sideBar .finder[aria-expanded="true"] {
-  background: var(--sidebar-active);
-  color: var(--sidebar-ink);
-}
-.quickSlot {
   display: grid;
   flex: none;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transform: scale(0.35, 0.5);
-  transform-origin: top left;
-  transition:
-    grid-template-rows 180ms var(--ease-out),
-    transform 180ms var(--ease-out),
-    opacity 130ms ease-out;
-}
-.quickSlot[data-open] {
-  grid-template-rows: 1fr;
-  opacity: 1;
-  transform: none;
-}
-.quickSlot > .quickBox {
-  min-height: 0;
-  overflow: hidden;
+  gap: 5px;
+  padding-bottom: 6px;
 }
 .quickBox {
   position: relative;
 }
-.workspace nav .quickBox input {
-  width: 100%;
-  padding-right: 26px;
-}
-.workspace nav .quickBox button {
+.workspace > nav .quickBox > svg {
   position: absolute;
-  right: 1px;
-  top: 1px;
-  font-size: 16px;
-  line-height: 1;
+  top: 50%;
+  left: 8px;
+  width: 13px;
+  height: 13px;
+  translate: 0 -50%;
+  color: var(--sidebar-muted);
+  pointer-events: none;
 }
-.sideTabs {
+.workspace > nav .quickBox button {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  min-height: 0;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  translate: 0 -50%;
+}
+/* A rail with a raised thumb: segments, sidebar tabs and the user view. */
+.sideTabs,
+.viewToggle,
+.segments > div,
+.fbViews {
   display: flex;
   gap: 2px;
-  background: var(--sidebar-hover);
   padding: 2px;
-  border-radius: 7px;
-  margin-bottom: 0;
-  flex: 1;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
-.workspace .sideTabs button {
+.workspace :is(.sideTabs, .viewToggle) button {
   /* A tab with more badges takes more of the row; the name never wraps. */
   flex: 1 1 auto;
   min-width: 0;
   gap: 4px;
-  font-weight: 600;
+  font-weight: 400;
   padding-inline: 4px;
   min-height: 23px;
   font-size: 12px;
+  border: 1px solid transparent;
 }
-.workspace .sideTabs button[aria-pressed="true"] {
-  background: var(--sidebar-active);
-  color: var(--sidebar-ink);
+.workspace .viewToggle button {
+  flex-basis: 0;
+  min-height: 21px;
+  font-size: 11.5px;
+}
+.workspace
+  :is(.sideTabs, .viewToggle, .segments, .fbViews)
+  button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--tab-on);
+  border-color: var(--line-strong);
+  box-shadow: var(--elev-1);
+  font-weight: 700;
 }
 .sideTabs span {
   overflow: hidden;
@@ -939,22 +1059,22 @@
 }
 
 /* Direction A: a light rail, told apart by one hairline and a selection bar. */
-.workspace nav {
+.workspace > nav {
   border-right: 1px solid var(--sidebar-line);
 }
-.workspace nav .channel.selected,
-.workspace nav .user.selected {
+.workspace > nav .channel.selected,
+.workspace > nav .user.selected {
   font-weight: 700;
   box-shadow: inset 2.5px 0 0 var(--sidebar-marker);
 }
 /* Quiet chrome: still there and clickable, stronger under the pointer. */
 @media (hover: hover) and (min-width: 731px) {
   .workspace .groupHead button,
-  .stage > header button svg {
+  .stage > header > button svg {
     opacity: 0.55;
   }
   .workspace .groupHead:is(:hover, :focus-within) button,
-  .stage > header button:is(:hover, :focus-visible, [aria-expanded="true"], [aria-pressed="true"]) svg {
+  .stage > header > button:is(:hover, :focus-visible, [aria-expanded="true"], [aria-pressed="true"]) svg {
     opacity: 1;
   }
 }

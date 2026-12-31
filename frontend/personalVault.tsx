@@ -121,10 +121,18 @@ function MemoEditor({
       label={memo ? "보관함 항목 수정" : kind === "checklist" ? "새 체크리스트" : kind === "vault" ? "파일 올리기" : "새 메모"}
       className="panel chatExtra"
       close={close}
+      title={memo ? "항목 수정" : kind === "checklist" ? "새 체크리스트" : kind === "vault" ? "파일 올리기" : "새 메모"}
+      foot={
+        <>
+          <button type="button" data-dismiss onClick={close}>
+            취소
+          </button>
+          <button className="solid" disabled={busy || att.loading} onClick={() => void save()}>
+            저장
+          </button>
+        </>
+      }
     >
-      <h3>
-        {memo ? "항목 수정" : kind === "checklist" ? "새 체크리스트" : kind === "vault" ? "파일 올리기" : "새 메모"}
-      </h3>
       <label>
         제목
         <input
@@ -223,14 +231,6 @@ function MemoEditor({
           {err}
         </p>
       )}
-      <div>
-        <button type="button" data-dismiss onClick={close}>
-          취소
-        </button>
-        <button className="solid" disabled={busy || att.loading} onClick={() => void save()}>
-          저장
-        </button>
-      </div>
     </Modal>
   );
 }
@@ -259,7 +259,7 @@ function MemoCard({
     <article className="memoCard" data-pinned={m.is_pinned || undefined}>
       <header>
         {m.kind === "checklist" ? <ListChecks aria-hidden="true" /> : m.kind === "vault" ? <Upload aria-hidden="true" /> : <FileText aria-hidden="true" />}
-        <strong>{m.title || (m.kind === "checklist" ? "체크리스트" : m.kind === "vault" ? "파일" : "메모")}</strong>
+        <strong title={m.title || undefined}>{m.title || (m.kind === "checklist" ? "체크리스트" : m.kind === "vault" ? "파일" : "메모")}</strong>
         <small>{stamp.format(m.updated_at)}</small>
         <button
           type="button"
@@ -447,43 +447,55 @@ export function PersonalVault({
     [marks.items, query],
   );
   return (
-    <Modal label="개인 보관함" className="panel chatExtra noticeBoard" close={close}>
-      <h3>개인 보관함</h3>
-      <small>나만 볼 수 있습니다. 다른 사용자와 관리자에게도 보이지 않습니다.</small>
-      <Segments
-        label="보관함 종류"
-        choices={{ memo: "메모 · 체크리스트", files: "파일 보관함", marks: "북마크" }}
-        value={tab}
-        onChange={setTab}
-      />
-      <div className="noticeBar">
-        <label className="vaultSearch">
-          <Search aria-hidden="true" />
-          <input
-            aria-label="보관함 검색"
-            placeholder="검색"
-            value={term}
-            onChange={(e) => setTerm(e.target.value)}
+    <Modal label="개인 보관함" className="panel chatExtra noticeBoard" close={close}
+      title="개인 보관함"
+      bar={
+        <>
+          <small>나만 볼 수 있습니다. 다른 사용자와 관리자에게도 보이지 않습니다.</small>
+          <Segments
+            label="보관함 종류"
+            choices={{ memo: "메모 · 체크리스트", files: "파일 보관함", marks: "북마크" }}
+            value={tab}
+            onChange={setTab}
           />
-        </label>
-        {tab === "memo" && (
-          <span>
-            <button type="button" onClick={() => setEditor({ kind: "note" })}>
-              <Plus />새 메모
-            </button>
-            <button type="button" onClick={() => setEditor({ kind: "checklist" })}>
-              <Plus />
-              체크리스트
-            </button>
-          </span>
-        )}
-        {tab === "files" && (
-          <button type="button" onClick={() => setEditor({ kind: "vault" })}>
-            <Upload />
-            파일 올리기
+          <div className="noticeBar">
+            <label className="vaultSearch">
+              <Search aria-hidden="true" />
+              <input
+                aria-label="보관함 검색"
+                placeholder="검색"
+                value={term}
+                onChange={(e) => setTerm(e.target.value)}
+              />
+            </label>
+            {tab === "memo" && (
+              <span>
+                <button type="button" onClick={() => setEditor({ kind: "note" })}>
+                  <Plus />새 메모
+                </button>
+                <button type="button" onClick={() => setEditor({ kind: "checklist" })}>
+                  <Plus />
+                  체크리스트
+                </button>
+              </span>
+            )}
+            {tab === "files" && (
+              <button type="button" onClick={() => setEditor({ kind: "vault" })}>
+                <Upload />
+                파일 올리기
+              </button>
+            )}
+          </div>
+        </>
+      }
+      foot={
+        <>
+          <button type="button" data-dismiss data-focus onClick={close}>
+            닫기
           </button>
-        )}
-      </div>
+        </>
+      }
+    >
       {(memos.err || marks.err) && (
         <p role="alert" className="warning">
           {tab === "marks" ? marks.err : memos.err}
@@ -533,11 +545,6 @@ export function PersonalVault({
           )}
         </>
       )}
-      <div>
-        <button type="button" data-dismiss data-focus onClick={close}>
-          닫기
-        </button>
-      </div>
       {editor && <MemoEditor draft={editor} close={() => setEditor(undefined)} />}
     </Modal>
   );

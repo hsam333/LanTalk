@@ -13,7 +13,7 @@ import {
 import { Attachments } from "./extras";
 import { CopyButton, MessageText } from "./phase4";
 import { Person, Photo } from "./profiles";
-import { PollSlot } from "./pollsNotices";
+import { PollSlot, PollText } from "./pollsNotices";
 import type { DraftState } from "./drafts";
 import type { Post } from "./transport";
 
@@ -63,6 +63,15 @@ function ReactionChips({
     </section>
   );
 }
+
+// The edit box shows the whole message, up to the height its style allows.
+const fit = (el: HTMLTextAreaElement | null) => {
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = el.scrollHeight + 2 + "px";
+};
+const isPoll = (p: Post) =>
+  p.post_type === "" && p.message.startsWith("[투표] ");
 
 export type PostActions = {
   write: (value: string) => void;
@@ -122,6 +131,15 @@ export const PostRow = memo(function PostRow({
   const bot = !!p.webhook_name;
   const mine = p.user_id === me && !bot;
   const key = p.id + inThread;
+  const words = (
+    <MessageText
+      text={
+        p.message || (!p.files.length ? "첨부파일이 삭제되었습니다." : "")
+      }
+    />
+  );
+  // Only a poll's row listens to the polls.
+  const text = isPoll(p) ? <PollText postId={p.id}>{words}</PollText> : words;
   const react = (value: string) => {
     act.current.pick("");
     act.current.decorate(p, value);
@@ -160,7 +178,9 @@ export const PostRow = memo(function PostRow({
             <textarea
               aria-label="메시지 수정"
               autoFocus
+              ref={fit}
               value={draft}
+              onInput={(e) => fit(e.currentTarget)}
               onChange={(e) => act.current.write(e.target.value)}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -174,7 +194,9 @@ export const PostRow = memo(function PostRow({
                 }
               }}
             />
-            <button onClick={() => act.current.cancel()}>취소</button>
+            <button className="outline" onClick={() => act.current.cancel()}>
+              취소
+            </button>
             <button
               disabled={busy || !draft.trim()}
               className="solid"
@@ -188,20 +210,13 @@ export const PostRow = memo(function PostRow({
             {p.delete_at ? (
               "삭제된 메시지입니다."
             ) : (
-              <MessageText
-                text={
-                  p.message ||
-                  (!p.files.length ? "첨부파일이 삭제되었습니다." : "")
-                }
-              />
+              text
             )}
           </div>
         )}
         {!p.delete_at && (
           <>
-            {p.post_type === "" && p.message.startsWith("[투표] ") && (
-              <PollSlot postId={p.id} />
-            )}
+            {isPoll(p) && <PollSlot postId={p.id} />}
             <Attachments files={p.files} />{" "}
             <section className="chips">
               {!!p.is_pinned && (

@@ -301,9 +301,10 @@ export function CanvasStage({
             style={{
               left: area.x * scale,
               top: area.y * scale,
-              width: area.type === "sticky" ? area.w * scale : Math.max(160, bounds(area).w * scale + 40),
-              height: area.type === "sticky" ? area.h * scale : Math.max(36, bounds(area).h * scale + 12),
-              fontSize: (area.type === "text" ? area.size : 20) * scale,
+              width: area.type === "sticky" ? Math.max(120, area.w * scale) : Math.max(160, bounds(area).w * scale + 40),
+              height: area.type === "sticky" ? Math.max(64, area.h * scale) : Math.max(36, bounds(area).h * scale + 12),
+              // Readable while typing; the picture keeps its own size.
+              fontSize: Math.max(13, (area.type === "text" ? area.size : 20) * scale),
               color: area.type === "text" ? area.color : "#1f2937",
             }}
             onBlur={(e) => finish(area.id, e.currentTarget.value)}

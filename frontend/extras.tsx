@@ -323,7 +323,7 @@ export function Attachment({
   const label = (
     <>
       <Download />
-      {compact ? "다운로드" : f.name + " · " + f.size.toLocaleString() + " B"}
+      {compact ? "다운로드" : f.name + " · " + bytes(f.size)}
     </>
   );
   const named = compact ? f.name + " 다운로드" : undefined;

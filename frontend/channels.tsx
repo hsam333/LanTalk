@@ -446,15 +446,21 @@ function ChannelActions({
                     설명
                     <input name="description" defaultValue={c.description} />
                   </label>
-                  <button disabled={busy} className="solid">
-                    저장
-                  </button>
+                  <div className="formActions">
+                    <button disabled={busy} className="solid">
+                      저장
+                    </button>
+                  </div>
                 </Form>
               ) : (
                 <p>{c.description || "등록된 설명이 없습니다."}</p>
               )}
               <div className="channelFooter">
-                <button disabled={busy} onClick={leave}>
+                <button
+                  className="outline"
+                  disabled={busy}
+                  onClick={leave}
+                >
                   채널 나가기
                 </button>
                 {canManage && (

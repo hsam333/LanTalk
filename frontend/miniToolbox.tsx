@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Download, Pause, Play, RotateCcw } from "lucide-react";
-import { Modal, Segments } from "./ui";
+import { Modal, Segments, walkChoices } from "./ui";
 import { CopyButton } from "./phase4";
 import { alertSound } from "./settings";
 import {
@@ -343,12 +343,16 @@ function Qr() {
           {qr.err}
         </p>
       )}
-      <canvas
-        ref={canvas}
-        className="qrCanvas"
-        aria-label="QR 코드"
-        data-ready={ready || undefined}
-      />
+      <div className="qrBox">
+        <canvas
+          ref={canvas}
+          className="qrCanvas"
+          aria-label="QR 코드"
+          data-ready={ready || undefined}
+        />
+        {!text && <p className="emptyState">내용을 입력하면 QR 코드가 여기에 표시됩니다.</p>}
+      </div>
+      <div className="toolButtons">
       <button
         type="button"
         disabled={!ready}
@@ -367,6 +371,7 @@ function Qr() {
         <Download />
         PNG 저장
       </button>
+      </div>
     </>
   );
 }
@@ -467,30 +472,42 @@ export function MiniToolbox({ close }: { close: () => void }) {
     timer: Timer,
   }[tool];
   return (
-    <Modal label="미니 툴박스" className="panel chatExtra toolbox" close={close}>
-      <h3>미니 툴박스</h3>
-      <div className="chipList" role="tablist" aria-label="도구">
-        {(Object.entries(tools) as [keyof typeof tools, string][]).map(
-          ([id, name]) => (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tool === id}
-              key={id}
-              onClick={() => setTool(id)}
-            >
-              {name}
-            </button>
-          ),
-        )}
-      </div>
-      <div className="toolBody" role="tabpanel" key={tool}>
-        <View />
-      </div>
-      <div>
+    <Modal
+      label="미니 툴박스"
+      className="panel chatExtra toolbox"
+      close={close}
+      title="미니 툴박스"
+      bar={
+        <div
+          className="chipList"
+          role="tablist"
+          aria-label="도구"
+          onKeyDown={walkChoices}
+        >
+          {(Object.entries(tools) as [keyof typeof tools, string][]).map(
+            ([id, name]) => (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tool === id}
+                tabIndex={tool === id ? 0 : -1}
+                key={id}
+                onClick={() => setTool(id)}
+              >
+                {name}
+              </button>
+            ),
+          )}
+        </div>
+      }
+      foot={
         <button type="button" data-dismiss data-focus onClick={close}>
           닫기
         </button>
+      }
+    >
+      <div className="toolBody" role="tabpanel" key={tool}>
+        <View />
       </div>
     </Modal>
   );

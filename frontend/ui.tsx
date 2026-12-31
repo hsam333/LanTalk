@@ -1,6 +1,7 @@
 import React, { useState, useLayoutEffect, useRef, useEffect } from "react";
 import { motionEnabled, trackModal, usePill } from "./motion";
 import { createPortal } from "react-dom";
+import { X } from "lucide-react";
 
 export function Form({
   onSubmit,
@@ -106,6 +107,73 @@ export function Segments({
   );
 }
 
+// Arrow keys, Home and End walk a group of role=radio or role=tab buttons, as
+// they do in a native group; only the chosen one is a Tab stop.
+export function walkChoices(e: React.KeyboardEvent<HTMLElement>, pick = true) {
+  const step = (
+    { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<
+      string,
+      number
+    >
+  )[e.key];
+  if (!step && e.key !== "Home" && e.key !== "End") return;
+  const all = [
+    ...e.currentTarget.querySelectorAll<HTMLElement>(
+      ":is([role=radio],[role=tab]):not(:disabled)",
+    ),
+  ];
+  const at = all.indexOf(document.activeElement as HTMLElement);
+  if (at < 0) return;
+  e.preventDefault();
+  const to =
+    e.key === "Home"
+      ? 0
+      : e.key === "End"
+        ? all.length - 1
+        : (at + step + all.length) % all.length;
+  all[to].focus();
+  if (pick) all[to].click();
+}
+
+// One choice out of a list too long or too changeable for Segments.
+export function RadioChips({
+  label,
+  options,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  options: [string, React.ReactNode][];
+  value: string;
+  onChange: (v: string) => void;
+  disabled?: boolean;
+}) {
+  const known = options.some(([id]) => id === value);
+  return (
+    <div
+      className="chipList"
+      role="radiogroup"
+      aria-label={label}
+      onKeyDown={walkChoices}
+    >
+      {options.map(([id, text], i) => (
+        <button
+          type="button"
+          role="radio"
+          key={id}
+          aria-checked={value === id}
+          tabIndex={(known ? value === id : !i) ? 0 : -1}
+          disabled={disabled}
+          onClick={() => onChange(id)}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export type Point = { x: number; y: number };
 // Where a context menu belongs. Opened from the keyboard it has no pointer
 // position, so it goes under what has the focus.
@@ -133,6 +201,9 @@ export function Modal({
   close,
   children,
   className = "panel",
+  title,
+  bar,
+  foot,
   at,
   guard,
 }: {
@@ -140,6 +211,12 @@ export function Modal({
   close: () => void;
   children: React.ReactNode;
   className?: string;
+  // With a title the panel gets the shared frame: a header with a close button,
+  // a body that is the only part to scroll, and the actions below it.
+  title?: React.ReactNode;
+  // Tabs and filters that stay put above the scrolling body.
+  bar?: React.ReactNode;
+  foot?: React.ReactNode;
   // The pointer position a menu opens at; it is then kept on screen.
   at?: Point;
   // Return false to keep the dialog open, for example with unsaved input.
@@ -211,7 +288,7 @@ export function Modal({
     <dialog
       ref={ref}
       role="dialog"
-      className={className}
+      className={className + (title !== undefined ? " framed" : "")}
       aria-label={label}
       onClickCapture={(e) => {
         const btn = (e.target as Element).closest("button[data-dismiss]");
@@ -271,7 +348,21 @@ export function Modal({
           dismiss();
       }}
     >
-      {className.includes("panel") && label !== "설정" ? (
+      {title !== undefined ? (
+        <>
+          <header className="modalHead">
+            <h3>{title}</h3>
+            <button type="button" data-dismiss aria-label="창 닫기">
+              <X />
+            </button>
+          </header>
+          {bar && <div className="modalBar">{bar}</div>}
+          <div className="modalBody">
+            <div className="stretchBody">{children}</div>
+          </div>
+          {foot && <div className="modalFoot">{foot}</div>}
+        </>
+      ) : className.includes("panel") && label !== "설정" ? (
         <div className="stretchBody">{children}</div>
       ) : (
         children
@@ -373,6 +464,12 @@ export function Toast({ text }: { text: string }) {
     if (gone) return;
     const el = ref.current;
     if (!el) return;
+    // Clear of the message box, whatever its height.
+    const box = document
+      .querySelector(".stage .composer")
+      ?.getBoundingClientRect();
+    el.style.marginBottom =
+      box && box.height ? Math.round(innerHeight - box.top + 6) + "px" : "";
     el.showPopover?.();
     let exitTimer = 0;
     const finish = () => {

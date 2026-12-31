@@ -1,5 +1,6 @@
 import React, {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -463,6 +464,31 @@ const useBars = () => {
     higher = useSyncExternalStore(watchTaller, () => taller.matches);
   return higher ? 4 : high ? 3 : 2;
 };
+// The same number, but never more than the cells have room for, with a line
+// kept for "+N". Below 611px "+N" sits beside the date and needs no line.
+const useFittingBars = (
+  grid: React.RefObject<HTMLDivElement | null>,
+  weeks: number,
+  shown: boolean,
+) => {
+  const most = useBars(),
+    [room, measure] = useState(most);
+  useLayoutEffect(() => {
+    const el = grid.current;
+    if (!shown || !el) return;
+    const fit = () => {
+      const line = matchMedia("(max-width:610px)").matches ? 0 : 16;
+      measure(
+        Math.max(1, Math.floor((el.clientHeight / weeks - 24 - line) / 17)),
+      );
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [weeks, shown]);
+  return Math.min(most, room);
+};
 
 function Planner({
   sources,
@@ -574,7 +600,6 @@ function Planner({
   const names = (at: number) => dayNames(date(at), custom, birthdays);
   const holiday = (at: number) => names(at).some((n) => n.off);
   const confirm = useConfirm();
-  const bars = useBars();
   const month = monthStart(selected),
     next = monthStart(selected, 1);
   const weekly = view === "week",
@@ -589,6 +614,26 @@ function Planner({
     { length: Math.round((to - from) / day) },
     (_, idx) => from + idx * day,
   );
+  const grid = useRef<HTMLDivElement>(null);
+  const bars = useFittingBars(grid, period.length / 7, view === "month");
+  // A narrow window shows part of the week: bring the chosen day into it.
+  useLayoutEffect(() => {
+    const board = grid.current?.parentElement;
+    if (!weekly || !board) return;
+    const reveal = () => {
+      const cell = board.querySelector<HTMLElement>(
+        ".calGrid [aria-pressed=true]",
+      );
+      if (cell && board.scrollWidth > board.clientWidth)
+        board.scrollLeft +=
+          cell.getBoundingClientRect().left -
+          board.getBoundingClientRect().left -
+          (board.clientWidth - cell.offsetWidth) / 2;
+    };
+    reveal();
+    window.addEventListener("resize", reveal);
+    return () => window.removeEventListener("resize", reveal);
+  }, [weekly, selected]);
   const visible = sources.filter((src) => !disabled.includes(src.id));
   const byId = new Map(visible.map((src) => [src.id, src]));
   const filtered = [...rows, ...tasks.map(taskItem)]
@@ -859,7 +904,11 @@ function Planner({
           value={view}
           onChange={setView}
         />
-        {admin && <button onClick={() => manage(true)}>공휴일 관리</button>}
+        {admin && (
+          <button className="outline" onClick={() => manage(true)}>
+            공휴일 관리
+          </button>
+        )}
         <button className="solid" onClick={() => edit({})}>
           <Plus />
           일정 추가
@@ -928,6 +977,7 @@ function Planner({
               ))}
             </div>
             <div
+              ref={grid}
               className="calGrid"
               style={{
                 gridTemplateRows:
@@ -994,7 +1044,9 @@ function Planner({
               <div className="calEmpty emptyState">
                 <CalendarDays />
                 {loading ? "불러오는 중" : "등록된 일정이 없습니다."}
-                <button onClick={() => edit({})}>+ 이 날에 추가</button>
+                <button className="outline" onClick={() => edit({})}>
+                  + 이 날에 추가
+                </button>
               </div>
             )}
           </div>
@@ -1397,7 +1449,7 @@ function ScheduleEditor({
           </p>
         )}
         <div className="calSubmit">
-          <button type="button" data-dismiss>
+          <button type="button" className="outline" data-dismiss>
             {saving ? "닫기" : "취소"}
           </button>
           <button className="solid" disabled={locked}>

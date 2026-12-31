@@ -527,7 +527,7 @@ export function FileBrowserModal({
           />
           <button
             aria-pressed={mine}
-            className="toggle"
+            className="toggle outline"
             onClick={() => setMine((v) => !v)}
           >
             내 파일만

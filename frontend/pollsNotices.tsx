@@ -3,7 +3,9 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -22,7 +24,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { Modal, Segments, useConfirm } from "./ui";
+import { Modal, Segments, useConfirm, RadioChips } from "./ui";
 import {
   request,
   type Channel,
@@ -75,14 +77,18 @@ export function PollsProvider({
   cid,
   me,
   admin,
+  onLayout,
   children,
 }: {
   cid: string;
   me: string;
   admin: boolean;
+  onLayout?: () => void;
   children: React.ReactNode;
 }) {
   const { items } = useList<Poll>(cid ? "channels/" + cid + "/polls" : null, "lm-polls");
+  const pin = useRef(onLayout);
+  pin.current = onLayout;
   const value = useMemo(
     () => ({
       byPost: new Map(
@@ -95,6 +101,9 @@ export function PollsProvider({
     }),
     [items, cid, me, admin],
   );
+  useLayoutEffect(() => {
+    if (value.byPost.size) pin.current?.();
+  }, [value.byPost]);
   return <Polls.Provider value={value}>{children}</Polls.Provider>;
 }
 
@@ -103,6 +112,23 @@ export function PollSlot({ postId }: { postId: string }) {
   const { byPost, me, admin } = useContext(Polls);
   const poll = byPost.get(postId);
   return poll ? <PollCard poll={poll} me={me} admin={admin} /> : null;
+}
+
+// The card repeats the message, so the text is only kept for screen readers
+// (and, unchanged on the server, for exports and older apps).
+export function PollText({
+  postId,
+  children,
+}: {
+  postId: string;
+  children: React.ReactNode;
+}) {
+  const { byPost } = useContext(Polls);
+  return byPost.has(postId) ? (
+    <div className="srOnly">{children}</div>
+  ) : (
+    children
+  );
 }
 
 function PollCard({
@@ -293,8 +319,19 @@ export function PollDialog({
     }
   }
   return (
-    <Modal label="투표 만들기" className="panel chatExtra" close={close}>
-      <h3>투표 만들기</h3>
+    <Modal label="투표 만들기" className="panel chatExtra" close={close}
+      title="투표 만들기"
+      foot={
+        <>
+          <button type="button" data-dismiss onClick={close}>
+            취소
+          </button>
+          <button className="solid" disabled={busy} onClick={() => void create()}>
+            만들기
+          </button>
+        </>
+      }
+    >
       <label>
         질문
         <input
@@ -360,14 +397,6 @@ export function PollDialog({
           {err}
         </p>
       )}
-      <div>
-        <button type="button" data-dismiss onClick={close}>
-          취소
-        </button>
-        <button className="solid" disabled={busy} onClick={() => void create()}>
-          만들기
-        </button>
-      </div>
     </Modal>
   );
 }
@@ -442,8 +471,18 @@ export function NoticeEditor({
       label={notice ? "공지 수정" : "공지 작성"}
       className="panel chatExtra"
       close={close}
+      title={notice ? "공지 수정" : "공지 작성"}
+      foot={
+        <>
+          <button type="button" data-dismiss onClick={close}>
+            취소
+          </button>
+          <button className="solid" disabled={busy} onClick={() => void save()}>
+            {notice ? "저장" : "등록"}
+          </button>
+        </>
+      }
     >
-      <h3>{notice ? "공지 수정" : "공지 작성"}</h3>
       {!notice && admin && (
         <Segments
           label="공지 범위"
@@ -453,19 +492,12 @@ export function NoticeEditor({
         />
       )}
       {!notice && scope === "channel" && (
-        <div className="chipList" role="radiogroup" aria-label="공지할 채널">
-          {rooms.map((c) => (
-            <button
-              type="button"
-              role="radio"
-              aria-checked={cid === c.id}
-              key={c.id}
-              onClick={() => setCid(c.id)}
-            >
-              {c.name}
-            </button>
-          ))}
-        </div>
+        <RadioChips
+          label="공지할 채널"
+          options={rooms.map((c) => [c.id, c.name])}
+          value={cid}
+          onChange={setCid}
+        />
       )}
       <label>
         제목
@@ -508,14 +540,6 @@ export function NoticeEditor({
           {err}
         </p>
       )}
-      <div>
-        <button type="button" data-dismiss onClick={close}>
-          취소
-        </button>
-        <button className="solid" disabled={busy} onClick={() => void save()}>
-          {notice ? "저장" : "등록"}
-        </button>
-      </div>
     </Modal>
   );
 }
@@ -568,7 +592,7 @@ function NoticeDetail({
   if (!notice)
     return (
       <div className="noticeDetail">
-        <button type="button" onClick={back}>
+        <button type="button" className="outline" onClick={back}>
           목록으로
         </button>
         {err && (
@@ -581,7 +605,7 @@ function NoticeDetail({
   const owner = notice.creator_id === me || admin;
   return (
     <div className="noticeDetail">
-      <button type="button" onClick={back}>
+      <button type="button" className="outline" onClick={back}>
         목록으로
       </button>
       <h3>
@@ -616,6 +640,7 @@ function NoticeDetail({
         </b>
         <button
           type="button"
+          className="outline"
           aria-expanded={names}
           onClick={() => showNames(!names)}
         >
@@ -734,8 +759,41 @@ export function NoticeBoard({
       (filter === "all" || n.scope === filter) && (!unread || !n.acked_by_me),
   );
   return (
-    <Modal label="공지사항" className="panel chatExtra noticeBoard" close={close}>
-      <h3>공지사항</h3>
+    <Modal label="공지사항" className="panel chatExtra noticeBoard" close={close}
+      title="공지사항"
+      bar={
+        !open && (
+          <>
+            <Segments
+              label="공지 종류"
+              choices={{ all: "전체", global: "전체 공지", channel: "채널 공지" }}
+              value={filter}
+              onChange={setFilter}
+            />
+            <div className="noticeBar">
+              <button
+                type="button"
+                aria-pressed={unread}
+                onClick={() => setUnread(!unread)}
+              >
+                미확인만
+              </button>
+              <button type="button" onClick={() => setEditor({})}>
+                <Plus />
+                공지 작성
+              </button>
+            </div>
+          </>
+        )
+      }
+      foot={
+        <>
+          <button type="button" data-dismiss data-focus onClick={close}>
+            닫기
+          </button>
+        </>
+      }
+    >
       {open ? (
         <NoticeDetail
           id={open}
@@ -750,25 +808,6 @@ export function NoticeBoard({
         />
       ) : (
         <>
-          <Segments
-            label="공지 종류"
-            choices={{ all: "전체", global: "전체 공지", channel: "채널 공지" }}
-            value={filter}
-            onChange={setFilter}
-          />
-          <div className="noticeBar">
-            <button
-              type="button"
-              aria-pressed={unread}
-              onClick={() => setUnread(!unread)}
-            >
-              미확인만
-            </button>
-            <button type="button" onClick={() => setEditor({})}>
-              <Plus />
-              공지 작성
-            </button>
-          </div>
           {err && (
             <p role="alert" className="warning">
               {err}
@@ -801,11 +840,6 @@ export function NoticeBoard({
           )}
         </>
       )}
-      <div>
-        <button type="button" data-dismiss data-focus onClick={close}>
-          닫기
-        </button>
-      </div>
       {editor && (
         <NoticeEditor
           channels={channels}
@@ -850,6 +884,7 @@ export function ToolsButton({
         onClick={() => setMenu(true)}
       >
         <LayoutGrid />
+        <span>협업 도구</span>
         {unread > 0 && <em className="unreadBadge">{unread}</em>}
       </button>
       {menu && (

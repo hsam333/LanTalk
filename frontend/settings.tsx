@@ -349,9 +349,11 @@ export function SettingsPanel({
                   birthday={self?.birthday}
                   group={self?.user_group}
                 />
-                <button className="solid" disabled={busy || !self}>
-                  저장
-                </button>
+                <div className="formActions">
+                  <button className="solid" disabled={busy || !self}>
+                    저장
+                  </button>
+                </div>
               </Form>
               <Form
                 onSubmit={(e) => {
@@ -362,9 +364,11 @@ export function SettingsPanel({
               >
                 <Password name="Current" label="현재 비밀번호" current />
                 <NewPassword />
-                <button className="solid" disabled={busy}>
-                  비밀번호 변경 후 다시 로그인
-                </button>
+                <div className="formActions">
+                  <button className="solid" disabled={busy}>
+                    비밀번호 변경 후 다시 로그인
+                  </button>
+                </div>
               </Form>
             </>
           )}
@@ -449,7 +453,10 @@ export function SettingsPanel({
                 pref("scope") !== "off" &&
                 "Notification" in window &&
                 Notification.permission !== "granted" && (
-                  <button onClick={() => void scope(pref("scope"), warn)}>
+                  <button
+                    className="outline"
+                    onClick={() => void scope(pref("scope"), warn)}
+                  >
                     브라우저 알림 허용
                   </button>
                 )}

@@ -220,8 +220,38 @@ export function ScreenCapture({
   }
 
   return (
-    <Modal label="화면 캡처" className="panel chatExtra captureEditor" close={close}>
-      <h3>화면 캡처</h3>
+    <Modal
+      label="화면 캡처"
+      className="panel chatExtra captureEditor"
+      close={close}
+      title="화면 캡처"
+      foot={
+        <>
+          {err ? (
+            <small role="alert" className="footNote refused">{err}</small>
+          ) : (
+            note && <small role="status" className="footNote">{note}</small>
+          )}
+          {present ? (
+            <>
+              <button type="button" disabled={busy} onClick={() => void copy()}>
+                <ClipboardCopy /> 클립보드 복사
+              </button>
+              <button type="button" disabled={busy} onClick={() => void save()}>
+                <Download /> PNG 저장
+              </button>
+              <button type="button" className="solid" disabled={busy} onClick={() => void attach()}>
+                <Paperclip /> 채팅에 첨부
+              </button>
+            </>
+          ) : (
+            <button type="button" data-dismiss onClick={close}>
+              닫기
+            </button>
+          )}
+        </>
+      }
+    >
       <div className="captureSource">
         {desktop?.CaptureScreen && (
           <>
@@ -256,8 +286,6 @@ export function ScreenCapture({
         />
         <small>Ctrl+V로 클립보드 이미지를 붙여넣을 수도 있습니다.</small>
       </div>
-      {err && <p role="alert" className="warning">{err}</p>}
-      {note && !err && <p role="status" className="muted">{note}</p>}
       {present ? (
         <>
           <div className="boardTools" role="toolbar" aria-label="편집 도구">
@@ -312,17 +340,6 @@ export function ScreenCapture({
             fontSize={Math.round(24 * scale)}
             block={Math.max(8, Math.round(12 * scale))}
           />
-          <div className="boardActions">
-            <button type="button" className="primary" disabled={busy} onClick={() => void attach()}>
-              <Paperclip /> 채팅에 첨부
-            </button>
-            <button type="button" disabled={busy} onClick={() => void copy()}>
-              <ClipboardCopy /> 클립보드 복사
-            </button>
-            <button type="button" disabled={busy} onClick={() => void save()}>
-              <Download /> PNG 저장
-            </button>
-          </div>
         </>
       ) : (
         <p className="emptyState">

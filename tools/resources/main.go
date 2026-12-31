@@ -10,7 +10,7 @@ import (
 
 // The one place the release version is written. build.ps1 and
 // scripts/verify.ps1 read it from here.
-const appVersion = "0.38.0.0"
+const appVersion = "0.39.0.0"
 
 func check(err error) {
 	if err != nil {

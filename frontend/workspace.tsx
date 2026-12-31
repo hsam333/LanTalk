@@ -290,7 +290,7 @@ function Composer({
             }
           }}
         />
-        <div>
+        <div className="composeRow">
           {files.picker}
           <button
             type="button"
@@ -307,13 +307,6 @@ function Composer({
               add={(f) => files.add(f)}
             />
           )}
-          <small>
-            {retry
-              ? "전송 실패 · 다시 시도하세요"
-              : pref("enter") === "ctrl"
-                ? "Ctrl + Enter 전송"
-                : "Shift + Enter 줄바꿈"}
-          </small>
           {schedule && (
             <ScheduleControls
               cid={cid}
@@ -325,6 +318,13 @@ function Composer({
               clear={() => draft.write("")}
             />
           )}
+          <small className={retry ? "composeHint refused" : "composeHint"}>
+            {retry
+              ? "전송 실패 · 다시 시도하세요"
+              : pref("enter") === "ctrl"
+                ? "Ctrl + Enter 전송"
+                : "Shift + Enter 줄바꿈"}
+          </small>
           <button
             className="solid sendButton"
             disabled={blocked}
@@ -415,7 +415,7 @@ export function UpdateCard({
           ? "새 버전을 시작하는 중…"
           : "패치 파일을 내려받아 검증하는 중…"}
       </p>
-      <button type="button" className="secondary" onClick={() => done("")}>
+      <button type="button" className="outline" onClick={() => done("")}>
         {skipLabel}
       </button>
     </div>
@@ -669,18 +669,13 @@ export function Workspace({
   const [collapsed, collapse] = useState(
     () => localStorage.getItem("sidebarCollapsed") === "yes",
   );
-  const [quick, filterList] = useState(""),
-    [finding, find] = useState(false);
-  // Where the finder's own focus was, it goes back to its button.
+  // The search box above the sidebar tabs.
+  const [quick, filterList] = useState("");
   const pickFirst = useRef<() => void>(() => {});
   function closeFinder() {
-    const inside = !!document.activeElement?.closest(".quickSlot");
-    find(false);
     filterList("");
-    if (inside)
-      frame(() =>
-        document.querySelector<HTMLElement>(".sideBar .finder")?.focus(),
-      );
+    if (document.activeElement === quickInput.current)
+      quickInput.current?.blur();
   }
   const quickInput = useRef<HTMLInputElement>(null);
   const { ask, dialog } = useConfirm();
@@ -697,7 +692,6 @@ export function Workspace({
     toggleFavorite,
   );
   function openFinder() {
-    find(true);
     frame(() => {
       quickInput.current?.focus({ preventScroll: true });
       quickInput.current?.select();
@@ -732,7 +726,7 @@ export function Workspace({
           emoji("");
           return;
         }
-        if (!modals.length && finding) {
+        if (!modals.length && quick) {
           e.preventDefault();
           closeFinder();
           return;
@@ -772,7 +766,7 @@ export function Workspace({
     }
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, [active, panel, picker, side, popout, finding]);
+  }, [active, panel, picker, side, popout, !!quick]);
   useEffect(() => {
     if (popout && active) document.title = active.name + " · 랜톡";
   }, [popout, active?.name]);
@@ -1617,7 +1611,15 @@ export function Workspace({
     void transition.ready.catch(() => {});
   }
   return (
-    <PollsProvider cid={id} me={user.Id} admin={user.Role === "admin"}>
+    <PollsProvider
+      cid={id}
+      me={user.Id}
+      admin={user.Role === "admin"}
+      onLayout={() => {
+        if (timeline.current && following.current && !cache.current?.has_newer)
+          timeline.current.scrollTop = timeline.current.scrollHeight;
+      }}
+    >
     <div className="workspace">
       {err &&
         !mode &&
@@ -1696,15 +1698,13 @@ export function Workspace({
               selected={id}
               online={online}
               quick={quick}
-              finding={finding}
-              toggleFinder={() => (finding ? closeFinder() : openFinder())}
+              clearQuick={() => filterList("")}
               finder={
                 <input
                   className="quick"
                   ref={quickInput}
                   aria-label="채널 및 대화 필터"
-                  placeholder="사용자 · 채널 찾기"
-                  tabIndex={finding ? 0 : -1}
+                  placeholder="사용자 · 채널 검색 (Ctrl+K)"
                   value={quick}
                   onChange={(e) => filterList(e.target.value)}
                   onKeyDown={(e) => {
@@ -1836,7 +1836,9 @@ export function Workspace({
             serverVersion !== APP_VERSION &&
             versionSeen !== serverVersion && (
               <div className="warning versionBanner" role="status">
-                <span>
+                <span
+                  title={`서버 버전(v${serverVersion})과 앱 버전(v${APP_VERSION})이 다릅니다. 최신 버전으로 업데이트하세요.`}
+                >
                   서버 버전(v{serverVersion})과 앱 버전(v{APP_VERSION})이
                   다릅니다. 최신 버전으로 업데이트하세요.
                 </span>
@@ -2131,11 +2133,18 @@ export function Workspace({
                   </div>
                 )}
                 {!searching && !matches.length && (
-                  <div className="day">
+                  <p className="emptyState panelEmpty">
+                    {panel === "고정 글" ? (
+                      <Pin aria-hidden="true" />
+                    ) : panel === "멘션" ? (
+                      <AtSign aria-hidden="true" />
+                    ) : (
+                      <Search aria-hidden="true" />
+                    )}
                     {panel === "검색" && !term.trim()
                       ? "검색어를 입력하세요"
                       : "표시할 메시지가 없습니다"}
-                  </div>
+                  </p>
                 )}
               </div>
             </div>
@@ -2409,9 +2418,11 @@ export function Workspace({
                   value={visibility}
                   onChange={scope}
                 />
-                <button className="solid" disabled={busy}>
-                  만들기
-                </button>
+                <div className="formActions">
+                  <button className="solid" disabled={busy}>
+                    만들기
+                  </button>
+                </div>
               </Form>
             ) : (
               <>

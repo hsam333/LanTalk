@@ -37,11 +37,8 @@
 .memberRow .person .avatar {
   flex: none;
 }
-.profile {
+.profile > .modalBody {
   text-align: center;
-}
-.workspace .profile button {
-  margin: 8px 3px 0;
 }
 .photoEditor,
 .summaryBar,
