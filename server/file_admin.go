@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const fileSource = `case when f.is_preserved=1 then 'archive' when f.wiki_id is not null then 'wiki' when f.schedule_id is not null then 'schedule' when f.post_id is null then 'pending' else c.type end`
+const fileSource = `case when f.memo_id is not null or f.pending_scope='memo' then 'memo' when f.is_preserved=1 then 'archive' when f.wiki_id is not null then 'wiki' when f.schedule_id is not null then 'schedule' when f.post_id is null then 'pending' else c.type end`
 const fileTables = " from file_infos f left join channels c on c.id=f.channel_id "
 
 func (a *app) fileAdmin(w http.ResponseWriter, r *http.Request, action, key string, i input) {
@@ -33,7 +33,7 @@ func (a *app) fileAdmin(w http.ResponseWriter, r *http.Request, action, key stri
 	wikiChanged := false
 	switch action {
 	case "GET admin/files":
-		out, e = o.rows("select f.id,lt_dec(f.original_name_nfc) name,f.size_bytes size,f.created_at,f.uploader_id,u.display_name uploader,lt_dec(coalesce(c.name,f.archived_origin_name)) channel,coalesce(c.type,f.archived_origin_type) origin," + fileSource + " source" + fileTables + "join users u on u.id=f.uploader_id where f.delete_at=0 order by f.created_at desc,f.id")
+		out, e = o.rows("select f.id,lt_dec(f.original_name_nfc) name,f.size_bytes size,f.created_at,f.uploader_id,u.display_name uploader,lt_dec(coalesce(c.name,f.archived_origin_name)) channel,coalesce(c.type,f.archived_origin_type) origin," + fileSource + " source" + fileTables + "join users u on u.id=f.uploader_id where f.delete_at=0 and f.memo_id is null and f.pending_scope!='memo' order by f.created_at desc,f.id")
 	case "GET admin/storage":
 		var total, free, available uint64
 		path, err := filepath.Abs(a.dir)
@@ -73,7 +73,7 @@ func (a *app) fileAdmin(w http.ResponseWriter, r *http.Request, action, key stri
 			var cid, pid, sid, wid string
 			err := tx.QueryRow(`select coalesce(f.channel_id,''),coalesce(p.id,''),coalesce(f.schedule_id,''),coalesce(f.wiki_id,'') from file_infos f
  left join posts p on p.id=f.post_id and p.channel_id=f.channel_id and p.delete_at=0 and f.is_preserved=0
- where f.id=? and f.delete_at=0`, id).Scan(&cid, &pid, &sid, &wid)
+ where f.id=? and f.delete_at=0 and f.memo_id is null and f.pending_scope!='memo'`, id).Scan(&cid, &pid, &sid, &wid)
 			if err != nil {
 				reject(w, 409, "목록을 새로고침하세요")
 				return

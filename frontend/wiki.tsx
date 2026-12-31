@@ -9,6 +9,7 @@ import React, {
 } from "react";
 import {
   ArrowLeft,
+  Bookmark,
   Clock3,
   Ellipsis,
   FilePenLine,
@@ -35,6 +36,7 @@ import {
 } from "lucide-react";
 import { Failure, request, type Channel, type FileMeta } from "./transport";
 import { bytes } from "./fileManager";
+import { saveBookmark } from "./bookmarks";
 import { DocSkeleton, motionEnabled, useDelayedFlag } from "./motion";
 import { ThemeToggle } from "./settings";
 import { Modal, Segments, Toast, useConfirm } from "./ui";
@@ -1032,6 +1034,7 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
               history={() => popup("history")}
               share={() => popup("share")}
               more={(x, y) => aim({ page, x, y, reading: true })}
+              say={say}
             />
           ) : (
             <div className="wikiMain">
@@ -1515,6 +1518,7 @@ function Reader({
   history,
   share,
   more,
+  say,
 }: {
   page: WikiPage;
   trail: WikiSummary[];
@@ -1538,6 +1542,7 @@ function Reader({
   history: () => void;
   share: () => void;
   more: (x: number, y: number) => void;
+  say: (text: string) => void;
 }) {
   const [toc, outline] = useState<{ text: string; level: number }[]>([]),
     [manage, handle] = useState(false),
@@ -1661,6 +1666,13 @@ function Reader({
                 <button onClick={history}>
                   <History />
                   버전 이력
+                </button>
+                <button
+                  aria-label="북마크 저장"
+                  title="개인 보관함에 북마크 저장"
+                  onClick={() => void saveBookmark("wiki", p.id).then(say)}
+                >
+                  <Bookmark />
                 </button>
                 <button onClick={share}>
                   <MessageSquare aria-hidden="true" />채팅 공유

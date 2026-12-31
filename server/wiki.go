@@ -339,7 +339,7 @@ func (o *operation) wikiFiles(id string, add, remove []string) error {
 	}
 	for _, fid := range add {
 		res, err := o.tx.Exec(`update file_infos set wiki_id=?,pending_scope='' where id=? and uploader_id=? and channel_id is null and post_id is null
-   and schedule_id is null and wiki_id is null and is_preserved=0 and delete_at=0 and pending_scope in ('','wiki')`, id, fid, o.user.Id)
+   and schedule_id is null and wiki_id is null and memo_id is null and is_preserved=0 and delete_at=0 and pending_scope in ('','wiki')`, id, fid, o.user.Id)
 		if err != nil {
 			return err
 		}

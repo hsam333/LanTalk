@@ -69,6 +69,9 @@ import {
   ToolsButton,
 } from "./pollsNotices";
 import { TaskBoard, TaskEditor, type TaskDraft } from "./taskBoard";
+import { PersonalVault } from "./personalVault";
+import { MiniToolbox } from "./miniToolbox";
+import { saveBookmark } from "./bookmarks";
 import {
   ChatMore,
   DueBanner,
@@ -423,7 +426,7 @@ export function Workspace({
   const [filesOpen, showFiles] = useState(false);
   const [reminding, remindAt] = useState<Post>();
   // 협업 도구: the notice board, the task board and their editors.
-  const [tool, setTool] = useState<"" | "notices" | "tasks">("");
+  const [tool, setTool] = useState<"" | "notices" | "tasks" | "vault" | "toolbox">("");
   const [pollOpen, setPollOpen] = useState(false);
   const [noticeNew, setNoticeNew] = useState(false);
   const [todo, setTodo] = useState<TaskDraft>();
@@ -1514,6 +1517,10 @@ export function Workspace({
     pick: emoji,
     openThread: showThread,
     remind: remindAt,
+    bookmark: (p) =>
+      void saveBookmark("post", p.id).then((text) =>
+        say({ text, key: Date.now() }),
+      ),
     todo: (p) =>
       setTodo({
         title: (p.message || "(첨부파일)").slice(0, 200),
@@ -1558,6 +1565,7 @@ export function Workspace({
         picking={picker === key}
         reacting={patched ? patch.emoji || "pin" : ""}
         unsent={(!inThread && root !== p.id && marks.get(room + p.id)) || ""}
+        admin={user.Role === "admin"}
         act={act}
       />
     );
@@ -2233,6 +2241,22 @@ export function Workspace({
             }
           />
         )}
+        {tool === "vault" && (
+          <PersonalVault
+            close={() => setTool("")}
+            goto={(r) => void gotoRef(r)}
+            openWiki={(id) => {
+              try {
+                localStorage.setItem(
+                  "lm:nav:wiki",
+                  JSON.stringify({ id, ts: Date.now() }),
+                );
+              } catch {}
+              openTool("wiki");
+            }}
+          />
+        )}
+        {tool === "toolbox" && <MiniToolbox close={() => setTool("")} />}
         {tool === "tasks" && (
           <TaskBoard
             me={user.Id}

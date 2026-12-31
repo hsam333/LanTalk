@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import {
   BarChart3,
+  Bookmark,
   Check,
   ChevronDown,
   LayoutGrid,
@@ -17,6 +18,7 @@ import {
   Pin,
   Plus,
   Trash2,
+  Wrench,
   X,
 } from "lucide-react";
 import { Modal, Segments, useConfirm } from "./ui";
@@ -825,7 +827,7 @@ export function NoticeBoard({
 export function ToolsButton({
   open,
 }: {
-  open: (what: "notices" | "tasks") => void;
+  open: (what: "notices" | "tasks" | "vault" | "toolbox") => void;
 }) {
   const [menu, setMenu] = useState(false);
   const { items } = useNotices();
@@ -875,6 +877,24 @@ export function ToolsButton({
           >
             <ListTodo />
             업무 보드
+          </button>
+          <button
+            onClick={() => {
+              setMenu(false);
+              open("vault");
+            }}
+          >
+            <Bookmark />
+            개인 보관함
+          </button>
+          <button
+            onClick={() => {
+              setMenu(false);
+              open("toolbox");
+            }}
+          >
+            <Wrench />
+            미니 툴박스
           </button>
         </Modal>
       )}

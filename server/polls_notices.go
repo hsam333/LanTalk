@@ -67,6 +67,27 @@ type noticeCreate struct {
 // Select a narrow payload before the shared strict JSON decoder runs.
 func teamPayload(method string, p []string) any {
 	switch p[0] {
+	case "memos":
+		if method == "POST" && len(p) == 1 {
+			return &memoCreate{}
+		}
+		if method == "PATCH" && len(p) == 2 {
+			return &memoPatch{}
+		}
+	case "bookmarks":
+		if method == "POST" && len(p) == 1 {
+			return &bookmarkInput{}
+		}
+	case "admin":
+		if len(p) < 2 || p[1] != "webhooks" {
+			return nil
+		}
+		if method == "POST" && len(p) == 2 {
+			return &webhookCreate{}
+		}
+		if method == "PATCH" && len(p) == 3 {
+			return &webhookPatch{}
+		}
 	case "channels":
 		if len(p) != 3 || p[2] != "polls" {
 			return nil
@@ -105,13 +126,19 @@ type teamOp struct {
 	pollSeq          int64
 }
 
+func validTeamID(raw string) bool {
+	id, err := uuid.Parse(raw)
+	return err == nil && id.Version() == 4 && id.Variant() == uuid.RFC4122 && id.String() == raw
+}
+
 func (a *app) teamAPI(w http.ResponseWriter, r *http.Request, p []string, user account, key string, body any) {
-	if p[0] != "channels" && len(p) > 1 {
-		id, err := uuid.Parse(p[1])
-		if err != nil || id.Version() != 4 || id.String() != p[1] {
-			extrasError(w, missing)
-			return
-		}
+	idIndex := 1
+	if p[0] == "admin" {
+		idIndex = 2
+	}
+	if p[0] != "channels" && len(p) > idIndex && !validTeamID(p[idIndex]) {
+		extrasError(w, missing)
+		return
 	}
 	tx, err := a.db.BeginTx(r.Context(), nil)
 	if err != nil {
@@ -129,6 +156,11 @@ func (a *app) teamAPI(w http.ResponseWriter, r *http.Request, p []string, user a
 	op := teamOp{operation: &operation{tx: tx, user: user, key: key, storage: a.storage}, now: time.Now().UnixMilli()}
 	var result any
 	switch p[0] {
+	case "memos", "bookmarks":
+		op.kind, op.scope = "memo_change", "personal"
+		result, err = op.vaultRequest(r, p, body)
+	case "admin":
+		result, err = op.webhookAdmin(r.Method, p[1:], body)
 	case "channels", "polls":
 		result, err = op.pollRequest(r.Method, p, body)
 	case "notices":
@@ -143,10 +175,13 @@ func (a *app) teamAPI(w http.ResponseWriter, r *http.Request, p []string, user a
 		extrasError(w, err)
 		return
 	}
+	for _, id := range op.eraseIDs {
+		_ = a.erase(id)
+	}
 	if op.channel != "" {
 		a.notifyChannel(op.channel)
 	}
-	if r.Method != "GET" {
+	if r.Method != "GET" && op.kind != "" {
 		event := M{"type": op.kind, "channel_id": op.cid}
 		if op.kind == "poll_change" {
 			event["_poll_seq"] = op.pollSeq

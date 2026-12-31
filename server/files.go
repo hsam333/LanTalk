@@ -140,7 +140,7 @@ func (a *app) upload(w http.ResponseWriter, r *http.Request, cid, uid, key, scop
 		return
 	}
 	var joined int64
-	withoutChannel := scope == "personal" || scope == "wiki"
+	withoutChannel := scope == "personal" || scope == "wiki" || scope == "memo"
 	if !withoutChannel && a.db.QueryRow("select joined_seq from channel_members m join channels c on c.id=m.channel_id where m.channel_id=? and m.user_id=? and (?='' or c.type!='D')", cid, uid, scope).Scan(&joined) != nil {
 		reject(w, 403, forbidden.text)
 		return
@@ -322,7 +322,7 @@ const visibleFilesSQL = `with viewer(id) as (values (?)), visible as (
  left join wiki_pages w on w.id=f.wiki_id and f.post_id is null and f.schedule_id is null
  left join posts p on p.id=f.post_id and p.channel_id=f.channel_id
  left join posts root on root.id=p.root_id and root.channel_id=p.channel_id
- where f.delete_at=0 and f.is_preserved=0 and (
+ where f.delete_at=0 and f.is_preserved=0 and f.memo_id is null and f.pending_scope!='memo' and (
    (s.scope='personal' and f.channel_id is null and s.owner_id=viewer.id)
    or (s.scope='channel' and s.channel_id=m.channel_id)
    or (w.deleted_at=0 and f.channel_id is null)
@@ -568,6 +568,22 @@ func (a *app) deleteOwnFiles(w http.ResponseWriter, r *http.Request, uid, key st
 	reply(w, 200, M{"deleted": len(ids)})
 }
 
+// Downloads and bookmarks must apply the same live membership and ownership checks.
+// ?1 is the viewer and ?2 is the file ID. Memo scope wins over every other grant.
+const downloadableFileSQL = `select lt_dec(f.original_name_nfc),f.preview_path,f.size_bytes from file_infos f
+ left join channel_members m on m.channel_id=f.channel_id and m.user_id=?1 left join channels c on c.id=m.channel_id
+ left join schedules s on s.id=f.schedule_id
+ left join wiki_pages w on w.id=f.wiki_id
+ left join posts p on p.id=f.post_id and f.channel_id=p.channel_id left join posts root on root.id=p.root_id
+ where f.id=?2 and f.delete_at=0 and case
+ when f.memo_id is not null then exists(select 1 from personal_memos where id=f.memo_id and user_id=?1)
+ when f.pending_scope='memo' then f.uploader_id=?1
+ else (f.is_preserved=1 and exists(select 1 from users where id=?1 and role='admin' and is_active=1))
+ or (s.scope='personal' and s.owner_id=?1) or (s.scope='channel' and m.channel_id=s.channel_id)
+ or (w.deleted_at=0 or w.created_by=?1 or (w.id is not null and exists(select 1 from users where id=?1 and role='admin' and is_active=1)))
+ or (f.wiki_id is null and f.schedule_id is null and f.is_preserved=0 and ((f.post_id is null and (f.channel_id is null or m.user_id is not null) and f.uploader_id=?1) or (m.user_id is not null and p.delete_at=0 and (c.type!='P' or coalesce(root.created_seq,p.created_seq)>=m.joined_seq))))
+ end`
+
 func (a *app) download(w http.ResponseWriter, r *http.Request, parts []string, uid string) {
 	if len(parts) != 2 && !(len(parts) == 3 && parts[2] == "preview") {
 		reject(w, 404, missing.text)
@@ -580,15 +596,7 @@ func (a *app) download(w http.ResponseWriter, r *http.Request, parts []string, u
 	}
 	var name, thumb string
 	var plainSize int64
-	e := a.db.QueryRow(`select lt_dec(f.original_name_nfc),f.preview_path,f.size_bytes from file_infos f
- left join channel_members m on m.channel_id=f.channel_id and m.user_id=? left join channels c on c.id=m.channel_id
- left join schedules s on s.id=f.schedule_id
- left join wiki_pages w on w.id=f.wiki_id
- left join posts p on p.id=f.post_id and f.channel_id=p.channel_id left join posts root on root.id=p.root_id
- where f.id=? and f.delete_at=0 and ((f.is_preserved=1 and exists(select 1 from users where id=? and role='admin' and is_active=1))
- or (s.scope='personal' and s.owner_id=?) or (s.scope='channel' and m.channel_id=s.channel_id)
- or (w.deleted_at=0 or w.created_by=? or (w.id is not null and exists(select 1 from users where id=? and role='admin' and is_active=1)))
- or (f.wiki_id is null and f.schedule_id is null and f.is_preserved=0 and ((f.post_id is null and (f.channel_id is null or m.user_id is not null) and f.uploader_id=?) or (m.user_id is not null and p.delete_at=0 and (c.type!='P' or coalesce(root.created_seq,p.created_seq)>=m.joined_seq)))))`, uid, id, uid, uid, uid, uid, uid).Scan(&name, &thumb, &plainSize)
+	e := a.db.QueryRow(downloadableFileSQL, uid, id).Scan(&name, &thumb, &plainSize)
 	if e != nil {
 		reject(w, 403, forbidden.text)
 		return

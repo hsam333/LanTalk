@@ -1,6 +1,8 @@
 import React, { memo, useEffect, useRef } from "react";
 import {
   Bell,
+  Bookmark,
+  Bot,
   ListTodo,
   MessageCircle,
   Pencil,
@@ -74,6 +76,7 @@ export type PostActions = {
   readMention: (p: Post) => void;
   remind: (p: Post) => void;
   todo: (p: Post) => void;
+  bookmark: (p: Post) => void;
 };
 
 // Everything a row shows comes in as a plain value, and everything it does goes
@@ -89,6 +92,7 @@ export const PostRow = memo(function PostRow({
   picking,
   reacting,
   unsent,
+  admin = false,
   act,
 }: {
   p: Post;
@@ -104,6 +108,8 @@ export const PostRow = memo(function PostRow({
   // What is on its way to the server: an emoji, or "pin".
   reacting: string;
   unsent: DraftState;
+  // An admin may delete a webhook's post.
+  admin?: boolean;
   act: React.RefObject<PostActions>;
 }) {
   if (p.post_type === "system")
@@ -113,7 +119,8 @@ export const PostRow = memo(function PostRow({
       </div>
     );
   const count = inThread ? 0 : p.reply_count;
-  const mine = p.user_id === me;
+  const bot = !!p.webhook_name;
+  const mine = p.user_id === me && !bot;
   const key = p.id + inThread;
   const react = (value: string) => {
     act.current.pick("");
@@ -125,13 +132,25 @@ export const PostRow = memo(function PostRow({
       data-post={p.id}
       className={"post" + (highlighted ? " highlighted" : "")}
     >
-      <Person id={p.user_id}>
-        <Photo id={p.user_id} name={p.display_name} />
-      </Person>
-      <div className="body">
+      {bot ? (
+        <span className="botAvatar" aria-hidden="true">
+          <Bot />
+        </span>
+      ) : (
         <Person id={p.user_id}>
-          <b>{p.display_name}</b>
-        </Person>{" "}
+          <Photo id={p.user_id} name={p.display_name} />
+        </Person>
+      )}
+      <div className="body">
+        {bot ? (
+          <>
+            <b>{p.webhook_name}</b> <em className="botBadge">봇</em>
+          </>
+        ) : (
+          <Person id={p.user_id}>
+            <b>{p.display_name}</b>
+          </Person>
+        )}{" "}
         <time>
           {(half ? clock12 : clock24).format(p.created_at)}
           {p.edit_at && !p.delete_at ? " · 수정됨" : ""}
@@ -247,6 +266,9 @@ export const PostRow = memo(function PostRow({
           <button aria-label="리마인더" onClick={() => act.current.remind(p)}>
             <Bell />
           </button>
+          <button aria-label="북마크" onClick={() => act.current.bookmark(p)}>
+            <Bookmark />
+          </button>
           <button
             aria-label="할 일로 등록"
             onClick={() => act.current.todo(p)}
@@ -259,6 +281,11 @@ export const PostRow = memo(function PostRow({
               onClick={() => act.current.openThread(p.id)}
             >
               <MessageCircle />
+            </button>
+          )}
+          {bot && admin && (
+            <button aria-label="삭제" onClick={() => act.current.remove(p)}>
+              <Trash2 />
             </button>
           )}
           {mine && (

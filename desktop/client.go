@@ -385,7 +385,7 @@ func (c *Client) Watch() error {
 				if msg.Type == "profile_change" {
 					c.generation++ // DM titles may also have changed.
 				}
-				if msg.Type == "poll_change" || msg.Type == "notice_change" || msg.Type == "task_change" || msg.Type == "reminder_due" || msg.Type == "scheduled_change" || msg.Type == "wiki_change" || msg.Type == "schedule_change" || msg.Type == "profile_change" || msg.Type == "typing" || msg.Type == "status_change" {
+				if msg.Type == "memo_change" || msg.Type == "poll_change" || msg.Type == "notice_change" || msg.Type == "task_change" || msg.Type == "reminder_due" || msg.Type == "scheduled_change" || msg.Type == "wiki_change" || msg.Type == "schedule_change" || msg.Type == "profile_change" || msg.Type == "typing" || msg.Type == "status_change" {
 					if len(c.activity) < 128 {
 						c.activity = append(c.activity, msg)
 					}
@@ -452,14 +452,16 @@ func (c *Client) Generation() int {
 	return c.generation
 }
 
-var route = regexp.MustCompile("^(polls/[0-9a-f-]{36}(/(vote|close))?|notices(/[0-9a-f-]{36}(/ack)?)?|tasks(/[0-9a-f-]{36})?|reminders(/[0-9a-f-]{36})?|scheduled-posts(/[0-9a-f-]{36}(/send-now)?)?|holidays(/[0-9a-f-]{36})?|wiki/templates(/[0-9a-f-]{36})?|wiki/pages/reorder|wiki/pages(/[0-9a-f-]{36}(/(move|copy|lock|star|restore|share|icon|subtree|revisions(/[0-9]+/restore)?|files(/[0-9a-f-]{36})?))?)?|schedules(/[0-9a-f-]{36}(/(share|copy|files(/[0-9a-f-]{36})?))?)?|files(/[0-9a-f-]{36}|/delete)?|users|users/me/avatar|users/me/status|admin/files(/delete)?|admin/storage|admin/users(/[A-Z2-7]+/(role|status|reset-password|profile))?|search|mentions/read|auth/profile|channels(/dm|/favorites/reorder|/[A-Z2-7]+(/(polls|scheduled-posts|mentions|favorite|pin|mute|join|posts|typing|pins|events|snapshot|read|members(/[A-Z2-7]+)?))?)?|posts/[A-Z2-7]+(/(thread|reactions|pin))?)$")
+var route = regexp.MustCompile("^((memos|bookmarks)(/[0-9a-f-]{36})?|admin/webhooks(/[0-9a-f-]{36}(/rotate)?)?|polls/[0-9a-f-]{36}(/(vote|close))?|notices(/[0-9a-f-]{36}(/ack)?)?|tasks(/[0-9a-f-]{36})?|reminders(/[0-9a-f-]{36})?|scheduled-posts(/[0-9a-f-]{36}(/send-now)?)?|holidays(/[0-9a-f-]{36})?|wiki/templates(/[0-9a-f-]{36})?|wiki/pages/reorder|wiki/pages(/[0-9a-f-]{36}(/(move|copy|lock|star|restore|share|icon|subtree|revisions(/[0-9]+/restore)?|files(/[0-9a-f-]{36})?))?)?|schedules(/[0-9a-f-]{36}(/(share|copy|files(/[0-9a-f-]{36})?))?)?|files(/[0-9a-f-]{36}|/delete)?|users|users/me/avatar|users/me/status|admin/files(/delete)?|admin/storage|admin/users(/[A-Z2-7]+/(role|status|reset-password|profile))?|search|mentions/read|auth/profile|channels(/dm|/favorites/reorder|/[A-Z2-7]+(/(polls|scheduled-posts|mentions|favorite|pin|mute|join|posts|typing|pins|events|snapshot|read|members(/[A-Z2-7]+)?))?)?|posts/[A-Z2-7]+(/(thread|reactions|pin))?)$")
 
 func (c *Client) Chat(method, path, body string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	u, err := url.Parse(path)
 	limit := 65536
-	if strings.HasPrefix(path, "wiki/") {
+	if strings.HasPrefix(path, "memos/") || path == "memos" {
+		limit = 512 << 10
+	} else if strings.HasPrefix(path, "wiki/") {
 		limit = 262144
 	}
 	if err != nil || u.String() != path || u.IsAbs() || u.Host != "" || u.RawPath != "" || !route.MatchString(u.Path) || len(body) > limit || len(path) > 2048 {
@@ -495,6 +497,10 @@ func (c *Client) Chat(method, path, body string) (string, error) {
 	var data []byte
 	if err == nil {
 		responseLimit := int64(32 << 20)
+		if u.Path == "memos" {
+			// Up to 500 memos, including checklist text and JSON escapes.
+			responseLimit = 256 << 20
+		}
 		if strings.HasPrefix(u.Path, "wiki/pages/") && strings.HasSuffix(u.Path, "/revisions") {
 			// 100 snapshots of 200 KB each, with up to six bytes per JSON escape.
 			responseLimit = 128 << 20

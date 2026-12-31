@@ -434,7 +434,7 @@ type conversation struct {
 
 // Every read including replay uses the root creation position, never edit/reply time.
 const visible = "p.channel_id=? and coalesce(root.created_seq,p.created_seq)>=?"
-const fields = `p.id,p.channel_id,root.created_seq root_seq,(select count(*) from posts replies where replies.channel_id=p.channel_id and replies.root_id=p.id and replies.delete_at=0) reply_count,p.post_type,p.user_id,u.display_name,p.root_id,lt_dec(p.message) as message,p.created_seq,p.created_at,p.edit_at,p.delete_at,p.is_pinned,p.pinned_at,
+const fields = `p.id,p.channel_id,root.created_seq root_seq,(select count(*) from posts replies where replies.channel_id=p.channel_id and replies.root_id=p.id and replies.delete_at=0) reply_count,p.post_type,p.user_id,u.display_name,p.root_id,lt_dec(p.message) as message,lt_dec(p.webhook_name) as webhook_name,p.created_seq,p.created_at,p.edit_at,p.delete_at,p.is_pinned,p.pinned_at,
  (select json_group_array(json_object('id',id,'name',case when f.delete_at=0 then lt_dec(original_name_nfc) else '' end,
  'size',case when f.delete_at=0 then size_bytes else 0 end,
  'preview',json(case when f.delete_at=0 and preview_path!='' then 'true' else 'false' end),
@@ -545,7 +545,7 @@ func (ch conversation) send() (any, error) {
 		return nil, e
 	}
 	for _, fid := range i.Files {
-		res, err := ch.tx.Exec("update file_infos set post_id=? where id=? and uploader_id=? and channel_id=? and post_id is null and schedule_id is null and delete_at=0", id, fid, ch.user.Id, ch.id)
+		res, err := ch.tx.Exec("update file_infos set post_id=? where id=? and uploader_id=? and channel_id=? and post_id is null and schedule_id is null and memo_id is null and pending_scope!='memo' and delete_at=0", id, fid, ch.user.Id, ch.id)
 		if err != nil {
 			return nil, err
 		}
@@ -573,7 +573,9 @@ func (ch conversation) modify(method string, parts []string) (any, error) {
 	if len(parts) == 3 && (parts[2] == "pin" || parts[2] == "reactions") {
 		return ch.decorate(pid, method, parts[2], row)
 	}
-	if len(parts) != 2 || row["user_id"] != ch.user.Id {
+	bot := row["webhook_name"] != ""
+	adminDelete := bot && method == "DELETE" && ch.user.Role == "admin"
+	if len(parts) != 2 || bot && method == "PATCH" || row["user_id"] != ch.user.Id && !adminDelete {
 		return nil, forbidden
 	}
 	if row["delete_at"] != int64(0) {

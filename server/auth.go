@@ -139,6 +139,7 @@ func normalizeDisplayName(raw string) (string, bool) {
 }
 
 type app struct {
+	webhookLimit  webhookLimiter
 	avatarMu      sync.Mutex
 	statuses      map[string]string
 	cleanup       sync.Map
@@ -380,6 +381,12 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1/")
 	action := r.Method + " " + path
+	parts0 := strings.Split(path, "/")
+	// Token authentication is isolated to this POST under the endpoint IP/TLS guard.
+	if r.Method == "POST" && len(parts0) == 3 && parts0[0] == "webhooks" {
+		a.incomingWebhook(w, r, parts0[1], parts0[2])
+		return
+	}
 	ws := action == "GET ws"
 	mut := r.Method != "GET"
 	if (ws || mut) && r.Header.Get("Origin") != "https://"+r.Host {
@@ -387,7 +394,7 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The enclosing endpoint has already applied LAN/external and TLS policy.
-	// Only these exact read-only patch routes are accessible before login.
+	// These exact read-only patch routes are accessible before login.
 	if action == "GET client-update" || action == "GET client-update/binary" {
 		a.clientUpdate(w, r, path == "client-update/binary")
 		return
@@ -396,7 +403,6 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	var profileBody profileInput
 	var scheduleBody scheduleInput
 	var holidayBody holidayInput
-	parts0 := strings.Split(path, "/")
 	teamBody := teamPayload(r.Method, parts0)
 	var extrasBody any
 	extras := extrasRoute(parts0)
@@ -407,7 +413,7 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	if parts0[0] == "wiki" {
 		wikiBody = wikiPayload(parts0)
 	}
-	upload := r.Method == "POST" && (path == "wiki/files" || path == "schedules/files" || path == "users/me/avatar" || len(parts0) == 3 && parts0[0] == "channels" && parts0[2] == "files")
+	upload := r.Method == "POST" && (path == "memos/files" || path == "wiki/files" || path == "schedules/files" || path == "users/me/avatar" || len(parts0) == 3 && parts0[0] == "channels" && parts0[2] == "files")
 	if mut && !upload && (r.Method != "DELETE" || r.ContentLength != 0) {
 		if r.Header.Get("Content-Type") != "application/json" {
 			reject(w, 415, "JSON 요청이 필요합니다")
@@ -432,6 +438,9 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 		profilePatch := action == "PATCH auth/profile" || r.Method == "PATCH" && len(parts0) == 4 && parts0[0] == "admin" && parts0[1] == "users" && parts0[3] == "profile"
 		if teamBody != nil {
 			target = &teamJSON{teamBody}
+			if parts0[0] == "memos" {
+				limit = 512 << 10 // Multibyte memo, checklist and JSON escapes.
+			}
 		} else if extras {
 			target = extrasBody
 		} else if profilePatch {
@@ -563,6 +572,10 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(parts0) == 3 && parts0[0] == "users" && parts0[2] == "avatar" {
 		a.avatar(w, r, parts0[1], user.Id, key)
+		return
+	}
+	if upload && path == "memos/files" {
+		a.upload(w, r, "", user.Id, key, "memo")
 		return
 	}
 	if teamBody != nil {

@@ -10,7 +10,7 @@ export type FileMeta = {
 export type Selection = { Key: string; Name: string };
 export type NativePrefs = { Close: string; Startup: boolean; Warning: string };
 // The one version of this build; versions.test.mjs holds the other three to it.
-export const APP_VERSION = "0.35.0.0";
+export const APP_VERSION = "0.36.0.0";
 let serverVersion = "";
 export const serverVersionSeen = () => serverVersion;
 export function noteServerVersion(v: unknown) {
@@ -55,6 +55,7 @@ type Native = {
   OpenWikiWindow: () => Promise<void>;
   OpenCalendarWindow: () => Promise<void>;
   UploadWikiFile: (key: string) => Promise<string>;
+  UploadMemoFile: (key: string) => Promise<string>;
   NotifySchedule: () => Promise<void>;
   UploadScheduleFile: (
     scope: string,
@@ -295,6 +296,8 @@ export type Post = {
   reactions: { emoji: string; user: string }[];
   is_pinned: number;
   mentioned: number;
+  // Set for posts delivered by an inbound webhook (the bot's name).
+  webhook_name?: string;
 };
 export type PollOption = {
   id: string;
@@ -366,6 +369,55 @@ export type Task = {
   sort_order: number;
   created_at: number;
   updated_at: number;
+};
+export type MemoFile = {
+  id: string;
+  name: string;
+  size: number;
+  preview?: boolean;
+  deleted?: boolean;
+};
+export type Memo = {
+  id: string;
+  kind: "note" | "checklist" | "vault";
+  title: string;
+  content: string;
+  items: { text: string; done: boolean }[];
+  is_pinned: boolean;
+  files: MemoFile[];
+  created_at: number;
+  updated_at: number;
+};
+export type Bookmark = {
+  id: string;
+  target_type: "post" | "file" | "wiki";
+  target_id: string;
+  note: string;
+  created_at: number;
+  unavailable: boolean;
+  channel_id?: string;
+  channel_name?: string;
+  root_id?: string | null;
+  author_name?: string;
+  snippet?: string;
+  file_name?: string;
+  file_size?: number;
+  preview?: boolean;
+  wiki_title?: string;
+};
+export type Webhook = {
+  id: string;
+  channel_id: string;
+  channel_name: string;
+  name: string;
+  token_prefix: string;
+  is_active: boolean;
+  last_used_at: number;
+  created_at: number;
+  updated_at: number;
+  // Only in the answer to create and rotate.
+  token?: string;
+  url_path?: string;
 };
 export type Profile = {
   avatar_version?: number;
@@ -471,6 +523,8 @@ function event(f: any) {
     window.dispatchEvent(new Event("lm-notices"));
   if (kind === "task_change" || kind === "hello")
     window.dispatchEvent(new Event("lm-tasks"));
+  if (kind === "memo_change" || kind === "hello")
+    window.dispatchEvent(new Event("lm-memos"));
   if (kind === "reminder_due")
     window.dispatchEvent(new CustomEvent("lm-reminders", { detail: f }));
   if (kind === "hello")
@@ -529,7 +583,9 @@ export async function upload(
       await monitor(file.Key, signal, show, () =>
         scope === "wiki"
           ? desktop!.UploadWikiFile(file.Key)
-          : scope
+          : scope === "memo"
+            ? desktop!.UploadMemoFile(file.Key)
+            : scope
             ? desktop!.UploadScheduleFile(scope, cid, file.Key)
             : desktop!.UploadFile(cid, file.Key),
       ),
@@ -543,8 +599,8 @@ export async function upload(
       );
     // A pasted wiki image stays in the wiki scope from the first byte.
     const id =
-      scope === "wiki"
-        ? await desktop.BeginScopedFile("wiki", "", file.name)
+      scope === "wiki" || scope === "memo"
+        ? await desktop.BeginScopedFile(scope, "", file.name)
         : await desktop.BeginFile(cid, file.name);
     try {
       for (let offset = 0; offset < file.size; offset += 196608) {
@@ -577,7 +633,9 @@ export async function upload(
       "POST",
       (scope === "wiki"
         ? "/api/v1/wiki/files?name="
-        : scope
+        : scope === "memo"
+          ? "/api/v1/memos/files?name="
+          : scope
           ? "/api/v1/schedules/files?scope=" +
             scope +
             "&channel_id=" +

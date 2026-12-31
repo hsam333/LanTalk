@@ -383,3 +383,49 @@ CREATE INDEX idx_tasks_assignee ON tasks(assignee_id, status, due_date);
 CREATE INDEX idx_tasks_due ON tasks(due_date) WHERE due_date != '';
 
 PRAGMA user_version=15;
+
+-- Migration v16
+CREATE TABLE personal_memos (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'note' CHECK (kind IN ('note','checklist','vault')),
+  title TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL DEFAULT '',
+  items_json TEXT NOT NULL DEFAULT '[]',
+  is_pinned INTEGER NOT NULL DEFAULT 0 CHECK (is_pinned IN (0,1)),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX idx_personal_memos_user ON personal_memos(user_id, is_pinned DESC, updated_at DESC, id);
+
+ALTER TABLE file_infos ADD COLUMN memo_id TEXT NULL REFERENCES personal_memos(id) ON DELETE SET NULL;
+CREATE INDEX idx_file_infos_memo ON file_infos(memo_id) WHERE memo_id IS NOT NULL;
+
+CREATE TABLE personal_bookmarks (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  target_type TEXT NOT NULL CHECK (target_type IN ('post','file','wiki')),
+  target_id TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  UNIQUE(user_id, target_type, target_id)
+);
+CREATE INDEX idx_personal_bookmarks_user ON personal_bookmarks(user_id, created_at DESC, id);
+
+CREATE TABLE inbound_webhooks (
+  id TEXT PRIMARY KEY,
+  channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  creator_id TEXT NOT NULL REFERENCES users(id),
+  name TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  token_prefix TEXT NOT NULL,
+  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+  last_used_at INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX idx_inbound_webhooks_channel ON inbound_webhooks(channel_id, created_at DESC, id);
+
+ALTER TABLE posts ADD COLUMN webhook_name TEXT NOT NULL DEFAULT '';
+
+PRAGMA user_version=16;

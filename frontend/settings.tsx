@@ -12,12 +12,14 @@ import {
   UserRound,
   Monitor,
   SlidersHorizontal,
+  Webhook,
 } from "lucide-react";
 import { APP_VERSION, desktop, request, type NativePrefs } from "./transport";
 import { Password, NewPassword, fields } from "./password";
 import "./settings.css";
 import { Accounts } from "./phase4";
 import { FileManager } from "./fileManager";
+import { WebhooksAdmin } from "./webhooksAdmin";
 import { PhotoEditor, ProfileFields, useProfiles } from "./profiles";
 
 const system = matchMedia("(prefers-color-scheme: dark)");
@@ -296,6 +298,16 @@ export function SettingsPanel({
               <FolderOpen />
               파일 관리자
             </button>
+            <button
+              aria-pressed={tab === 6}
+              onClick={() => {
+                select(6);
+                warn("");
+              }}
+            >
+              <Webhook />
+              인바운드 웹훅
+            </button>
           </>
         )}
       </div>
@@ -304,6 +316,7 @@ export function SettingsPanel({
           {tab < 4 && <h3>{categories[tab]}</h3>}
           {admin && tab === 4 && <Accounts me={me} />}
           {admin && tab === 5 && <FileManager />}
+          {admin && tab === 6 && <WebhooksAdmin />}
           {tab === 0 && (
             <>
               <PhotoEditor />

@@ -20,8 +20,10 @@ import {
   MessageSquare,
   Calendar,
   BookOpen,
+  Bookmark,
 } from "lucide-react";
 import { desktop, request, type Channel, type Post } from "./transport";
+import { saveBookmark } from "./bookmarks";
 import { Segments, Modal, Toast, menuPoint, useConfirm } from "./ui";
 import { Combo, type Option } from "./combo";
 import { bytes } from "./fileManager";
@@ -879,6 +881,15 @@ export function FileBrowserModal({
             }}
           >
             <Copy /> 파일명 복사
+          </button>
+          <button
+            onClick={() => {
+              const id = menu.item.id;
+              setMenu(undefined);
+              void saveBookmark("file", id).then(say);
+            }}
+          >
+            <Bookmark /> 북마크 저장
           </button>
           {menu.item.can_delete && (
             <button

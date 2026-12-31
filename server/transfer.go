@@ -46,7 +46,7 @@ func (a *app) erase(id string) error {
 	return nil
 }
 func (a *app) discard(w http.ResponseWriter, id, uid string) {
-	res, err := a.db.Exec("delete from file_infos where id=? and uploader_id=? and post_id is null and schedule_id is null and wiki_id is null and is_preserved=0 and delete_at=0", id, uid)
+	res, err := a.db.Exec("delete from file_infos where id=? and uploader_id=? and post_id is null and schedule_id is null and wiki_id is null and memo_id is null and is_preserved=0 and delete_at=0", id, uid)
 	if err != nil {
 		reject(w, 500, "첨부 삭제 실패")
 		return
@@ -69,7 +69,7 @@ func (a *app) sweep() error {
 		return true
 	})
 	// Claim only expired, unlinked rows atomically. Never scan active uploads.
-	rows, e := a.db.Query("delete from file_infos where post_id is null and schedule_id is null and wiki_id is null and is_preserved=0 and delete_at=0 and created_at<? returning id", time.Now().Add(-24*time.Hour).UnixMilli())
+	rows, e := a.db.Query("delete from file_infos where post_id is null and schedule_id is null and wiki_id is null and memo_id is null and is_preserved=0 and delete_at=0 and created_at<? returning id", time.Now().Add(-24*time.Hour).UnixMilli())
 	if e != nil {
 		return e
 	}

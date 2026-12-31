@@ -187,7 +187,7 @@ func (c *Client) BeginFile(cid, name string) (string, error) {
 	return c.BeginScopedFile("", cid, name)
 }
 func validUploadScope(scope, cid string) bool {
-	return (scope == "" || scope == "channel") && chanID.MatchString(cid) || (scope == "wiki" || scope == "personal") && cid == ""
+	return (scope == "" || scope == "channel") && chanID.MatchString(cid) || (scope == "wiki" || scope == "memo" || scope == "personal") && cid == ""
 }
 func (c *Client) BeginScopedFile(scope, cid, name string) (string, error) {
 	if !validUploadScope(scope, cid) || len(name) > 1024 {
