@@ -154,15 +154,27 @@ export function Viewer({
   return (
     <Modal className="lightbox" label="사진 보기" close={close}>
       <header>
-        <button onClick={() => step(-1)} aria-label="이전 사진">
+        <button
+          onClick={() => step(-1)}
+          aria-label="이전 사진"
+          title="이전 사진 (←)"
+          disabled={files.length <= 1}
+        >
           ‹
         </button>
         {i + 1}/{files.length}
-        <button onClick={() => step(1)} aria-label="다음 사진">
+        <button
+          onClick={() => step(1)}
+          aria-label="다음 사진"
+          title="다음 사진 (→)"
+          disabled={files.length <= 1}
+        >
           ›
         </button>
         <button
           aria-label="축소"
+          title="축소"
+          disabled={zoom <= 0.5}
           onClick={() => scale(Math.max(0.5, zoom - 0.5))}
         >
           <ZoomOut />
@@ -170,6 +182,8 @@ export function Viewer({
         {zoom}×
         <button
           aria-label="확대"
+          title="확대"
+          disabled={zoom >= 4}
           onClick={() => scale(Math.min(4, zoom + 0.5))}
         >
           <ZoomIn />

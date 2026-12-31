@@ -36,6 +36,18 @@ export function useMotion() {
       if (box) scrollWheel(e, box);
     }
 
+    // Transitions that react to a breakpoint (drawer) must not play while the
+    // window is being resized.
+    let resizing = 0;
+    function resize() {
+      root.setAttribute("data-resizing", "");
+      clearTimeout(resizing);
+      resizing = window.setTimeout(
+        () => root.removeAttribute("data-resizing"),
+        160,
+      );
+    }
+    window.addEventListener("resize", resize);
     document.addEventListener("wheel", wheel, { passive: false });
     const observer = new MutationObserver(sync);
     observer.observe(root, {
@@ -49,12 +61,120 @@ export function useMotion() {
     sync();
     return () => {
       observer.disconnect();
+      clearTimeout(resizing);
+      root.removeAttribute("data-resizing");
+      window.removeEventListener("resize", resize);
       document.removeEventListener("wheel", wheel);
       clearStretch();
       document.removeEventListener("visibilitychange", sync);
       window.removeEventListener("focus", sync);
       window.removeEventListener("blur", sync);
       reduced.removeEventListener("change", sync);
+    };
+  }, []);
+}
+
+const PILL_VARS = [
+  "x",
+  "y",
+  "w",
+  "h",
+  "dx",
+  "sx",
+  "bg",
+  "bd",
+  "bw",
+  "r",
+  "sh",
+].map((n) => "--pill-" + n);
+function clearPill(box: HTMLElement) {
+  delete box.dataset.pill;
+  for (const name of PILL_VARS) box.style.removeProperty(name);
+}
+// A thumb that slides between the buttons of a short, single-row group. One
+// shot: the CSS animation (never el.animate) runs from the previous button's
+// box to the next one's and is dropped on animationend. The resting
+// background stays on the button itself, so there is nothing to observe, and
+// a resize, reduced motion or data-still simply cancels it.
+export function usePill(ref: React.RefObject<HTMLElement | null>) {
+  const last = useRef(-1);
+  const timer = useRef(0);
+  const frame = useRef(0);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const buttons = [
+      ...box.querySelectorAll<HTMLElement>("button[aria-pressed]"),
+    ];
+    const next = buttons.findIndex(
+      (b) => b.getAttribute("aria-pressed") === "true",
+    );
+    const prev = last.current;
+    last.current = next;
+    if (prev === next) return;
+    clearTimeout(timer.current);
+    cancelAnimationFrame(frame.current);
+    clearPill(box);
+    const a = buttons[prev],
+      b = buttons[next];
+    if (
+      !a ||
+      !b ||
+      !motionEnabled() ||
+      document.documentElement.hasAttribute("data-still") ||
+      box.closest(".scheduleEditor,.fbRow,.fileOps") ||
+      buttons.some((x) => x.offsetTop !== b.offsetTop || !x.offsetWidth)
+    )
+      return;
+    // The resting look of the new button, without its own colour transition.
+    b.style.transition = "none";
+    const cs = getComputedStyle(b);
+    const look = {
+      bg: cs.backgroundColor,
+      bd: cs.borderTopColor,
+      bw: cs.borderTopWidth,
+      r: cs.borderTopLeftRadius,
+      sh: cs.boxShadow,
+    };
+    b.style.removeProperty("transition");
+    const set = (name: string, v: number | string) =>
+      box.style.setProperty(
+        "--pill-" + name,
+        typeof v === "number" ? v + "px" : v,
+      );
+    // Offsets, unlike client rects, ignore a dialog's opening animation.
+    set("x", b.offsetLeft);
+    set("y", b.offsetTop);
+    set("w", b.offsetWidth);
+    set("h", b.offsetHeight);
+    set("dx", a.offsetLeft - b.offsetLeft);
+    set("sx", String(a.offsetWidth / b.offsetWidth));
+    for (const [k, v] of Object.entries(look)) set(k, v);
+    box.dataset.pill = "go";
+    timer.current = window.setTimeout(() => clearPill(box), 600);
+  });
+  useEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const stop = () => {
+      clearTimeout(timer.current);
+      cancelAnimationFrame(frame.current);
+      clearPill(box);
+    };
+    // The button takes its own background back before the thumb is dropped.
+    const end = (e: AnimationEvent) => {
+      if (e.animationName !== "pillSlide" || box.dataset.pill !== "go") return;
+      box.dataset.pill = "end";
+      frame.current = requestAnimationFrame(stop);
+    };
+    window.addEventListener("resize", stop);
+    box.addEventListener("animationend", end);
+    box.addEventListener("animationcancel", end);
+    return () => {
+      stop();
+      window.removeEventListener("resize", stop);
+      box.removeEventListener("animationend", end);
+      box.removeEventListener("animationcancel", end);
     };
   }, []);
 }

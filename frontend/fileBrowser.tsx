@@ -159,6 +159,11 @@ export function FileBrowserModal({
       y = Math.max(8, Math.min(menu.y, innerHeight - r.height - 8));
     el.style.left = menu.x + x - r.left + "px";
     el.style.top = menu.y + y - r.top + "px";
+    // Bloom from the pointer, even where the box was clamped away from it.
+    const near = (v: number, size: number) =>
+      Math.round(Math.min(Math.max(v, 0), size));
+    el.style.transformOrigin =
+      near(menu.x - x, r.width) + "px " + near(menu.y - y, r.height) + "px";
   }, [menu]);
   const gen = useRef(0),
     timer = useRef(0),
@@ -594,7 +599,7 @@ export function FileBrowserModal({
                   <small className="fbWho" title={f.uploader_name}>
                     {f.uploader_name}
                   </small>
-                  <small>
+                  <small className="fbDate">
                     {new Date(f.created_at).toLocaleDateString("ko-KR", {
                       year: "2-digit",
                       month: "2-digit",

@@ -78,13 +78,32 @@ export function NotifySetting({
     el.style.left =
       Math.max(5, right + el.offsetWidth + 5 > innerWidth ? left : right) +
       "px";
-    el.style.top =
-      Math.max(5, Math.min(top, innerHeight - el.offsetHeight - 5)) + "px";
+    const at = Math.max(5, Math.min(top, innerHeight - el.offsetHeight - 5));
+    el.style.top = at + "px";
+    // Open from the entry that revealed it: its near edge, its own height.
+    const side = parseFloat(el.style.left) < menu.offsetLeft ? "100% " : "0 ";
+    el.style.transformOrigin =
+      side +
+      Math.round(
+        Math.min(
+          Math.max(top - at + trigger.current!.offsetHeight / 2 + 4, 0),
+          el.offsetHeight,
+        ),
+      ) +
+      "px";
     if (enter.current) focusChoice();
   }, [open]);
 
   return (
     <div
+      onBlur={(e) => {
+        // Keyboard focus leaving the entry and its choices closes them.
+        const to = e.relatedTarget;
+        if (open && !(to instanceof Node && e.currentTarget.contains(to))) {
+          clearTimeout(timer.current);
+          show(false);
+        }
+      }}
       onMouseEnter={() => reveal(false)}
       onMouseLeave={() => {
         // Time to cross a neighbouring entry on the way to the choices.

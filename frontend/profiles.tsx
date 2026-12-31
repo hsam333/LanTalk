@@ -8,7 +8,7 @@ import React, {
 } from "react";
 import { request, desktop, uploadPhoto, type Profile } from "./transport";
 import { Modal, Toast, useConfirm } from "./ui";
-import { Cake, Mail } from "lucide-react";
+import { Cake, Mail, X } from "lucide-react";
 import { useCopy } from "./copy";
 import {
   PresetAvatar,
@@ -78,6 +78,12 @@ export function Profiles({
           className="panel profile"
           close={() => show("")}
         >
+          <header>
+            <strong>사용자 정보</strong>
+            <button data-dismiss aria-label="창 닫기" onClick={() => show("")}>
+              <X />
+            </button>
+          </header>
           <Photo id={id} large />
           <h2>{p.display_name}</h2>
           <p>
@@ -425,7 +431,12 @@ function PresetPicker({
       );
   return (
     <Modal label="캐릭터 선택" className="panel presetPicker" close={close}>
-      <h3>캐릭터 선택</h3>
+      <header>
+        <h3>캐릭터 선택</h3>
+        <button type="button" data-dismiss aria-label="창 닫기" onClick={close}>
+          <X />
+        </button>
+      </header>
       <input
         aria-label="캐릭터·아이콘 검색"
         placeholder="캐릭터·아이콘 검색 (전체 화풍 208종)"

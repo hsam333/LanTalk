@@ -8,7 +8,7 @@
   font-size: var(--ui);
   color: #193333;
   --line: #e3ebe9;
-  --muted: #647976;
+  --muted: #566c69;
   --green: #087363;
 }
 .workspace button {
@@ -21,7 +21,7 @@
   padding: 2px 7px;
   transition: background 0.14s;
 }
-.workspace button:hover {
+.workspace button:where(:not(:disabled)):hover {
   background: #eaf4f1;
 }
 .workspace button:focus-visible,
@@ -94,7 +94,7 @@
   background: #ffffff16;
   border: 1px solid #ffffff20;
 }
-.workspace nav button:hover {
+.workspace nav button:where(:not(:disabled)):hover {
   background: #23534e;
   color: #fff;
 }
@@ -338,7 +338,7 @@
   background: #087363;
   color: white;
 }
-.workspace .solid:hover {
+.workspace .solid:where(:not(:disabled)):hover {
   background: #075c50;
 }
 .outline:not(:focus-visible) {
@@ -800,7 +800,7 @@
   height: 14px;
   min-width: 14px;
   padding: 0 3.5px;
-  font-size: 9px;
+  font-size: 10.5px;
 }
 .workspace .groups .channelGroup {
   margin-top: 5px;

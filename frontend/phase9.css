@@ -299,7 +299,7 @@ dialog::backdrop {
   color: white;
 }
 .confirmDialog .destructive:hover,
-.workspace .confirmDialog .destructive:hover {
+.workspace .confirmDialog .destructive:where(:not(:disabled)):hover {
   background: #952e20;
 }
 [data-theme="dark"] :is(.contextMenu, .subMenu) {
@@ -315,9 +315,11 @@ dialog::backdrop {
 [data-theme="dark"] .confirmDialog {
   color: #e1eeec;
 }
-.toast {
+.toast,
+.toastGhost {
   position: fixed;
   margin: auto auto 22px;
+  max-width: calc(100vw - 24px);
   padding: 5px 14px;
   color: white;
   background: #103f39;
@@ -379,7 +381,7 @@ dialog[open]:not([data-top]) > .pan {
 .subMenu {
   color: #193333;
 }
-.workspace nav :is(.contextMenu, .subMenu) button:hover {
+.workspace nav :is(.contextMenu, .subMenu) button:where(:not(:disabled)):hover {
   background: #eaf4f1;
   color: #193333;
 }
@@ -387,7 +389,7 @@ dialog[open]:not([data-top]) > .pan {
   background: #1b2f35;
   color: #e1eeec;
 }
-[data-theme="dark"] .workspace nav :is(.contextMenu, .subMenu) button:hover {
+[data-theme="dark"] .workspace nav :is(.contextMenu, .subMenu) button:where(:not(:disabled)):hover {
   background: #244047;
   color: #a2ead9;
 }

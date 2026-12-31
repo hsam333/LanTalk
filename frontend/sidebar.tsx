@@ -1,8 +1,7 @@
-import React, { useMemo, useState, useSyncExternalStore } from "react";
+import React, { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowUpRight,
   ChevronDown,
-  ChevronRight,
   CircleAlert,
   Hash,
   LockKeyhole,
@@ -16,6 +15,7 @@ import {
 import { Photo, useProfiles } from "./profiles";
 import { Dot } from "./settings";
 import { Modal, menuPoint } from "./ui";
+import { usePill } from "./motion";
 import { draftMarks, readMarks, watchDrafts } from "./drafts";
 import { NotifyIcon, NotifySetting } from "./notifyMenu";
 import { Favorites, type RowDrag } from "./favorites";
@@ -71,7 +71,10 @@ export function Sidebar({
   const { users, me, show } = useProfiles();
   const marks = useSyncExternalStore(watchDrafts, draftMarks);
   const drafts = useMemo(() => readMarks(marks).byRoom, [marks]);
+  const tabs = useRef<HTMLDivElement>(null);
+  usePill(tabs);
   const [tab, select] = useState("사용자"),
+    [reveal, setReveal] = useState(""),
     [fold, collapse] = useState<Record<string, boolean>>({}),
     [target, setTarget] = useState<{ uid: string; x: number; y: number }>();
   const { people, rooms, dms } = useMemo(() => {
@@ -207,13 +210,20 @@ export function Sidebar({
       (p) => ((online[p.id] || "offline") !== "offline") === active,
     );
     return (
-      <div className="channelGroup">
+      <div
+        className="channelGroup"
+        data-reveal={reveal === label || undefined}
+        onAnimationEnd={() => setReveal("")}
+      >
         <button
           className="groupHead"
           aria-expanded={!fold[label]}
-          onClick={() => collapse({ ...fold, [label]: !fold[label] })}
+          onClick={() => {
+            setReveal(fold[label] ? label : "");
+            collapse({ ...fold, [label]: !fold[label] });
+          }}
         >
-          {fold[label] ? <ChevronRight /> : <ChevronDown />}
+          <ChevronDown />
           {label} ({items.length})
         </button>
         {!fold[label] && items.map((p) => row(dms.get(p.id), p))}
@@ -270,7 +280,7 @@ export function Sidebar({
         >
           <Search />
         </button>
-        <div className="sideTabs">
+        <div className="sideTabs" ref={tabs}>
           {tabButton(
             "사용자",
             people.map((p) => dms.get(p.id)),

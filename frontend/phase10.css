@@ -103,7 +103,7 @@
   color: #fff;
   background: #29474c;
 }
-.workspace .codeBlock > button:hover {
+.workspace .codeBlock > button:where(:not(:disabled)):hover {
   color: #fff;
   background: #365c62;
 }

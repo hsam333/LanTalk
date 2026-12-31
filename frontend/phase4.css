@@ -184,7 +184,7 @@
 [data-theme="dark"] .workspace .post:is(:hover, :focus-within) {
   background: #1d343a;
 }
-[data-theme="dark"] .workspace button.destructive:hover {
+[data-theme="dark"] .workspace button.destructive:where(:not(:disabled)):hover {
   color: #fff;
   background: #952e20;
 }

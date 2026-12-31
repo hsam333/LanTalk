@@ -106,7 +106,11 @@ export function FileManager() {
           choices={{ files: "파일 목록", storage: "저장 용량" }}
         />
       </div>
-      {err && <p role="alert">{err}</p>}
+      {err && (
+        <p role="alert" className="warning">
+          {err}
+        </p>
+      )}
       {tab === "files" ? (
         <>
           <div className="adminLine">
@@ -139,7 +143,8 @@ export function FileManager() {
             />
             <div className="fileOps">
               <button
-                disabled={busy}
+                disabled={busy || !visible.length}
+                aria-pressed={allSelected}
                 onClick={() =>
                   choose(
                     selected.size === visible.length
@@ -191,7 +196,7 @@ export function FileManager() {
                           ? " · " + sources[r.origin]
                           : ""}{" "}
                       · {r.uploader} ·{" "}
-                      {new Date(r.created_at).toLocaleDateString()}
+                      {new Date(r.created_at).toLocaleDateString("ko-KR")}
                     </small>
                   </span>
                   {bytes(r.size)}

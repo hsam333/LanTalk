@@ -78,7 +78,6 @@ export function IconPicker({
             {name}
           </button>
         ))}
-        <button onClick={() => pick("")}>기본값</button>
       </div>
       <div className="iconGrid">
         {found.map(({ id, ko, Icon }) => (
@@ -94,6 +93,9 @@ export function IconPicker({
           </button>
         ))}
         {!found.length && <p>찾는 아이콘이 없습니다.</p>}
+      </div>
+      <div className="iconFoot">
+        <button onClick={() => pick("")}>기본값</button>
       </div>
     </Modal>
   );

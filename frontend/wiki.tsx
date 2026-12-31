@@ -2033,6 +2033,9 @@ function Share({
   }, []);
   const key = normal(query).toLowerCase();
   const target = rows.find((c) => c.id === chosen);
+  const matching = rows.filter((c) =>
+    c.name.normalize().toLowerCase().includes(key),
+  );
   async function send() {
     if (!target || busy) return;
     work(true);
@@ -2063,19 +2066,21 @@ function Share({
         onChange={(e) => search(e.target.value)}
       />
       <div className="wikiTargets">
-        {rows
-          .filter((c) => c.name.normalize().toLowerCase().includes(key))
-          .map((c) => (
-            <button
-              key={c.id}
-              className="choice"
-              aria-pressed={chosen === c.id}
-              onClick={() => pick(c.id)}
-            >
-              {c.type === "D" ? "👤" : c.type === "P" ? "🔒" : "#"} {c.name}
-            </button>
-          ))}
-        {!rows.length && <p>참여 중인 대화가 없습니다.</p>}
+        {matching.map((c) => (
+          <button
+            key={c.id}
+            className="choice"
+            aria-pressed={chosen === c.id}
+            onClick={() => pick(c.id)}
+          >
+            {c.type === "D" ? "👤" : c.type === "P" ? "🔒" : "#"} {c.name}
+          </button>
+        ))}
+        {!rows.length ? (
+          <p>참여 중인 대화가 없습니다.</p>
+        ) : (
+          !matching.length && <p>찾는 대화가 없습니다.</p>
+        )}
       </div>
       {err && (
         <p role="alert" className="warning">

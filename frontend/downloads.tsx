@@ -319,6 +319,9 @@ export function DownloadPanel() {
               <small className="downloadState" title={j.error}>
                 {text(j)}
               </small>
+              {j.state === "failed" && j.error && (
+                <small className="downloadError downloadWhy">{j.error}</small>
+              )}
               {active(j) && (
                 <button
                   aria-label={j.name + " 취소"}

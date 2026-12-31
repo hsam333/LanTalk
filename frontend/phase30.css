@@ -1,0 +1,380 @@
+/* Phase 30: fluid motion (M1-M5), remaining dark surfaces, keyboard focus and
+   approved polish. Loaded last. Motion tokens live in phase11.css. Nothing here
+   uses backdrop-filter or will-change; reduced motion and data-still cancel
+   every animation below through the rules at the end of phase11.css. */
+
+/* ---- M2: sliding thumb under the selected tab or segment ---------------- */
+.sideTabs,
+.segments > div {
+  position: relative;
+  isolation: isolate;
+}
+@keyframes pillSlide {
+  from {
+    transform: translateX(var(--pill-dx, 0px)) scaleX(var(--pill-sx, 1));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-still], [data-reduce="yes"]) [data-pill]::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    box-sizing: border-box;
+    left: var(--pill-x);
+    top: var(--pill-y);
+    width: var(--pill-w);
+    height: var(--pill-h);
+    background: var(--pill-bg);
+    border: var(--pill-bw) solid var(--pill-bd);
+    border-radius: var(--pill-r);
+    box-shadow: var(--pill-sh);
+    transform-origin: 0 50%;
+    pointer-events: none;
+  }
+  html:not([data-still], [data-reduce="yes"]) [data-pill="go"]::before {
+    animation: pillSlide var(--dur-snappy) var(--spring-snappy) both;
+  }
+  html:not([data-still], [data-reduce="yes"]) [data-pill="end"]::before {
+    display: none;
+  }
+  /* The thumb draws the highlight while it travels. */
+  html:not([data-still], [data-reduce="yes"])
+    [data-pill="go"]
+    button[aria-pressed="true"] {
+    background-color: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    transition: none !important;
+  }
+  html:not([data-still], [data-reduce="yes"])
+    [data-pill="end"]
+    button[aria-pressed="true"] {
+    transition: none !important;
+  }
+}
+
+/* ---- M3: popups that were never animated -------------------------------- */
+@keyframes popRise {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+    scale: 0.97;
+  }
+}
+@keyframes popDrop {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+    scale: 0.97;
+  }
+}
+.ctxMenu,
+.subMenu {
+  animation: menuIn var(--dur-snappy) var(--spring-sheet);
+}
+.workspace .myStatus > div,
+.suggest,
+.workspace .suggest,
+.jump,
+.workspace .jump {
+  transform-origin: bottom center;
+  animation: popRise var(--dur-snappy) var(--spring-sheet);
+}
+.comboList,
+.rtMenu,
+.rtBubble {
+  animation: popDrop var(--dur-snappy) var(--spring-sheet);
+}
+.rtMenu.rtSub {
+  animation: fadeIn var(--dur-snappy) ease-out;
+}
+.downloadPanel {
+  transform-origin: top right;
+  animation: popDrop var(--dur-sheet-in) var(--spring-sheet);
+}
+.fileBrowserModal .downloadPanel {
+  transform-origin: bottom right;
+  animation-name: popRise;
+}
+.dropOverlay,
+.calUploads.dropping {
+  animation: fadeIn var(--dur-snappy) ease-out;
+}
+/* Hover tools lift a few pixels as they appear. */
+.tools {
+  translate: 0 3px;
+  transition:
+    opacity var(--dur-snappy) ease-out,
+    translate var(--dur-snappy) var(--spring-sheet);
+}
+.post:hover .tools,
+.tools:focus-within {
+  translate: 0;
+}
+
+/* ---- M4: drawer, scrim, toast exit, chevrons ---------------------------- */
+.sideBackdrop {
+  display: none;
+}
+@media (max-width: 730px) {
+  .workspace nav {
+    visibility: hidden;
+    transition:
+      transform var(--dur-sheet-out) var(--spring-sheet),
+      visibility 0s linear var(--dur-sheet-out);
+  }
+  .workspace nav.open {
+    visibility: visible;
+    transition:
+      transform var(--dur-sheet-in) var(--spring-sheet),
+      visibility 0s;
+  }
+  .sideBackdrop {
+    display: block;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity var(--dur-sheet-out) ease-out,
+      visibility 0s linear var(--dur-sheet-out);
+  }
+  .sideBackdrop[data-open] {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity var(--dur-sheet-in) ease-out,
+      visibility 0s;
+  }
+}
+/* Crossing a breakpoint must not slide the drawer. */
+html[data-resizing] .workspace nav,
+html[data-resizing] .sideBackdrop {
+  transition: none !important;
+}
+@keyframes toastOut {
+  to {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+.toast[data-leaving],
+.toastGhost[data-leaving] {
+  animation: toastOut var(--dur-sheet-out) var(--spring-sheet) forwards;
+}
+.workspace .groups button.groupHead > svg:first-child,
+.wiki .wikiNode .wikiFold svg {
+  transition:
+    rotate var(--dur-gentle) var(--spring-gentle),
+    scale var(--dur-snappy) var(--spring-snappy);
+}
+.workspace .groups button.groupHead[aria-expanded="false"] > svg:first-child,
+.wiki .wikiNode .wikiFold[aria-expanded="false"] svg {
+  rotate: -90deg;
+}
+.channelGroup[data-reveal] > :not(.groupHead) {
+  animation: fadeIn var(--dur-gentle) var(--spring-gentle);
+}
+.wikiGroup > .wikiLevel {
+  animation: fadeIn var(--dur-gentle) var(--spring-gentle);
+}
+
+/* ---- M5: lightbox picture, update progress ------------------------------ */
+.lightbox .pan img {
+  animation: fadeIn var(--dur-gentle) ease-out;
+}
+.updateBar > div {
+  width: 100%;
+  transform-origin: 0 50%;
+  transition: transform var(--dur-gentle) linear;
+}
+
+/* ---- A09: remaining dark surfaces --------------------------------------- */
+[data-theme="dark"] .dropOverlay {
+  background: rgba(16, 40, 44, 0.92);
+  color: #7be0c6;
+  border-color: #57bea5;
+}
+[data-theme="dark"] .composeBox.dropping:after {
+  background: rgba(21, 63, 62, 0.85);
+  color: #b9fae6;
+  border-color: #57bea5;
+}
+[data-theme="dark"] .calUploads.dropping {
+  background: rgba(21, 63, 62, 0.85);
+  border-color: #57bea5;
+}
+[data-theme="dark"] :is(input, textarea):focus {
+  outline-color: #266c5f;
+  border-color: #57bea5;
+}
+/* phase4.css stripped every shadow with (0,2,1) specificity; match and override. */
+html[data-theme="dark"] :is(.panel, .conversationModal, .suggest, .jump) {
+  border: 1px solid #33484f;
+  box-shadow: 0 12px 36px #00000059;
+}
+html[data-theme="dark"]
+  :is(.contextMenu, .subMenu, .ctxMenu, .comboList, .downloadPanel) {
+  box-shadow: 0 12px 36px #00000059;
+}
+[data-theme="dark"] .day.new {
+  color: #ff9e82;
+  --line: #7d3d30;
+}
+[data-theme="dark"] .outline {
+  border-color: var(--line);
+}
+[data-theme="dark"] :is(.thumb img, .gallery .thumb img) {
+  background: #1a2d33;
+}
+[data-theme="dark"] :is(.intro > svg, .welcomeIcon, .mark) {
+  background: #1a3d3b;
+  color: #7be0c6;
+}
+[data-theme="dark"] :is(.post .text, .wikiText) :not(pre) > code {
+  background: #7be0c622;
+}
+html[data-theme="dark"] main {
+  background: #1a2d33;
+  box-shadow: 0 14px 70px #0006;
+}
+[data-theme="dark"]
+  .downloadPanel
+  :is(li[data-state="failed"] .downloadState, .downloadError) {
+  color: #ffb4a3;
+}
+[data-theme="dark"] .wikiStatus [data-over] {
+  color: #ffb4a3;
+}
+/* Wiki rich editor */
+.rtMenu {
+  background: var(--paper, #fff);
+  border-color: var(--line, #8886);
+}
+[data-theme="dark"]
+  .rtMenu
+  button:is(:hover, :focus-visible, [aria-selected="true"]):not(:disabled) {
+  background: #244047;
+}
+[data-theme="dark"] .rtEditor .rtBar button[aria-pressed="true"] {
+  background: #165849;
+  color: #b9fae6;
+}
+.rtBody .selectedCell::after {
+  background: color-mix(in srgb, var(--green, #08705f) 19%, transparent);
+}
+.rtBody .column-resize-handle,
+.rtRowGuide {
+  background: var(--green, #08705f);
+}
+.rtBody .ProseMirror-selectednode {
+  outline-color: var(--green, #08705f);
+}
+
+/* ---- A14 / A21: keyboard and disabled states ---------------------------- */
+:is(input, textarea):disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.workspace .combo input:disabled {
+  cursor: default;
+}
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid #53bca5;
+  outline-offset: 2px;
+}
+.workspace a:focus-visible {
+  outline: 2px solid #53bca5;
+  outline-offset: 1px;
+}
+
+/* ---- A22: full screen and resize ---------------------------------------- */
+.panel[aria-label="설정"][open] {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 96vw);
+  height: min(560px, 88dvh);
+  max-height: 88dvh;
+}
+.panel[aria-label="설정"] > header {
+  flex: none;
+}
+.panel[aria-label="설정"] .settingsBody {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+@media (min-width: 731px) {
+  .panel[aria-label="설정"] .settingsBody {
+    grid-template-columns: 136px minmax(0, 1fr);
+  }
+}
+@media (min-width: 801px) {
+  .calBody {
+    grid-template-columns: minmax(0, 1fr) clamp(238px, 24vw, 340px);
+  }
+}
+@media (max-width: 640px) {
+  .fbCompactRow .fbWho,
+  .fbCompactRow .fbDate {
+    display: none;
+  }
+}
+.downloadPanel > header:first-child {
+  flex-wrap: wrap;
+}
+.downloadPanel .downloadWhy {
+  padding: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.wiki .wikiFind input,
+.wikiFind input {
+  width: auto;
+  flex: 1 1 130px;
+  min-width: 90px;
+  max-width: 170px;
+}
+.wikiFind button:disabled {
+  cursor: default;
+}
+@media (max-width: 730px) {
+  .stage header button {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
+/* ---- A23: tools that open as panels ------------------------------------- */
+.panel header > :is(h3, strong) {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+}
+.workspace .panel form > button + button,
+.workspace .inlineEdit button + button {
+  margin-left: 6px;
+}
+.workspace .panel form .birthdayInput {
+  align-items: center;
+}
+.workspace .panel form .birthdayInput button {
+  margin: 0;
+  flex: none;
+}
+.confirmDialog {
+  scrollbar-gutter: auto;
+}
+.iconFoot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.workspace .brandTools svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* ---- C08: keep bare <small> legible (>=11px) without overriding explicit sizes */
+:where(.workspace small) {
+  font-size: 11px;
+}

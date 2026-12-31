@@ -1,6 +1,66 @@
 /* Keep motion on small surfaces. No filters or persistent compositor hints. */
 :root {
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Three mass tiers. Baseline curves first; the linear() springs replace
+     them only where supported, never through an invalid var() fallback. */
+  --spring-snappy: cubic-bezier(0.16, 1, 0.3, 1);
+  --spring-sheet: cubic-bezier(0.16, 1, 0.3, 1);
+  --spring-gentle: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-snappy: 160ms;
+  --dur-sheet-in: 230ms;
+  --dur-sheet-out: 130ms;
+  --dur-gentle: 250ms;
+}
+@supports (animation-timing-function: linear(0, 1)) {
+  :root {
+    /* Overshoots about 8%: small controls, badges, thumbs only. */
+    --spring-snappy: linear(
+      0,
+      0.148,
+      0.44,
+      0.721,
+      0.924,
+      1.038,
+      1.08,
+      1.079,
+      1.058,
+      1.033,
+      1.013,
+      1,
+      1
+    );
+    /* Critically damped: zero overshoot for sheets, menus and drawers. */
+    --spring-sheet: linear(
+      0,
+      0.106,
+      0.301,
+      0.491,
+      0.645,
+      0.76,
+      0.841,
+      0.897,
+      0.934,
+      0.958,
+      0.973,
+      0.983,
+      1
+    );
+    --spring-gentle: linear(
+      0,
+      0.094,
+      0.274,
+      0.455,
+      0.608,
+      0.726,
+      0.812,
+      0.874,
+      0.916,
+      0.945,
+      0.964,
+      0.977,
+      1
+    );
+  }
 }
 button,
 .remember input,
@@ -8,14 +68,14 @@ button,
 .chips button,
 .attachment a {
   transition:
-    scale 110ms var(--ease-out),
+    scale var(--dur-snappy) var(--spring-snappy),
     background-color 135ms ease,
     color 135ms ease,
     border-color 135ms ease;
 }
 .workspace button {
   transition:
-    scale 110ms var(--ease-out),
+    scale var(--dur-snappy) var(--spring-snappy),
     background-color 135ms ease,
     color 135ms ease,
     border-color 135ms ease;
@@ -26,7 +86,7 @@ button:not(:disabled):active,
   scale: 0.97;
 }
 button svg {
-  transition: scale 130ms var(--ease-out);
+  transition: scale var(--dur-snappy) var(--spring-snappy);
 }
 button:not(:disabled):hover svg {
   scale: 1.06;
@@ -35,9 +95,6 @@ button:not(:disabled):hover svg {
   from {
     opacity: 0.5;
     scale: 0.85;
-  }
-  65% {
-    scale: 1.08;
   }
   to {
     opacity: 1;
@@ -71,13 +128,26 @@ button:not(:disabled):hover svg {
 @keyframes dialogIn {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.985);
+    transform: translateY(8px) scale(0.985);
   }
 }
 @keyframes dialogOut {
   to {
     opacity: 0;
     transform: translateY(4px) scale(0.985);
+  }
+}
+/* Menus bloom from the pointer; transform-origin is set in px by Modal. */
+@keyframes menuIn {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@keyframes menuOut {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
   }
 }
 @keyframes pulseMark {
@@ -114,30 +184,36 @@ button:not(:disabled):hover svg {
   }
 }
 dialog[open] {
-  animation: dialogIn 170ms var(--ease-out);
+  animation: dialogIn var(--dur-sheet-in) var(--spring-sheet);
 }
 dialog[open]::backdrop {
-  animation: fadeIn 160ms ease-out;
+  animation: fadeIn var(--dur-sheet-in) ease-out;
 }
 dialog.contextMenu {
   transform-origin: top left;
 }
+dialog.contextMenu[open] {
+  animation: menuIn var(--dur-snappy) var(--spring-sheet);
+}
 dialog[open][data-leaving] {
-  animation: dialogOut 110ms var(--ease-out) forwards;
+  animation: dialogOut var(--dur-sheet-out) var(--spring-sheet) forwards;
   pointer-events: none;
 }
+dialog.contextMenu[open][data-leaving] {
+  animation: menuOut var(--dur-sheet-out) var(--spring-sheet) forwards;
+}
 dialog[open][data-leaving]::backdrop {
-  animation: fadeOut 110ms ease-out forwards;
+  animation: fadeOut var(--dur-sheet-out) ease-out forwards;
 }
 .toast:popover-open {
-  animation: arrive 160ms var(--ease-out);
+  animation: arrive var(--dur-snappy) var(--spring-sheet);
 }
 .copied,
 .remember input:checked:after,
 .workspace .channel svg[aria-label],
 .workspace .channel em,
 .post button[data-reacting] > svg {
-  animation: popIn 180ms var(--ease-out);
+  animation: popIn var(--dur-snappy) var(--spring-snappy);
 }
 .fieldError,
 .warning[role="alert"] {
@@ -188,7 +264,7 @@ dialog[open][data-leaving]::backdrop {
   animation: pulseMark 220ms ease-out;
 }
 .post .chips button[data-reacting] {
-  animation: popIn 200ms var(--ease-out);
+  animation: popIn var(--dur-snappy) var(--spring-snappy);
 }
 .outgoing {
   margin: 0 0 5px auto;

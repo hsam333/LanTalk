@@ -109,7 +109,7 @@ footer {
   border-radius: var(--radius);
   margin-top: 14px;
 }
-.primary:hover {
+.primary:where(:not(:disabled)):hover {
   background: #065d50;
 }
 .secondary {

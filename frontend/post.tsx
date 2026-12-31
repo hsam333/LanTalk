@@ -1,4 +1,4 @@
-import React, { memo } from "react";
+import React, { memo, useEffect, useRef } from "react";
 import { MessageCircle, Pencil, Pin, SmilePlus, Trash2 } from "lucide-react";
 import { Attachments } from "./extras";
 import { CopyButton, MessageText } from "./phase4";
@@ -16,6 +16,42 @@ const clock12 = new Intl.DateTimeFormat("ko-KR", {
     hour: "numeric",
     minute: "2-digit",
   });
+
+// The emoji row of one post. It takes the focus when it opens and closes on a
+// press anywhere else (the post's own reaction button toggles it itself).
+function ReactionChips({
+  close,
+  react,
+}: {
+  close: () => void;
+  react: (value: string) => void;
+}) {
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    box.current?.querySelector("button")?.focus({ preventScroll: true });
+    const down = (e: PointerEvent) => {
+      const t = e.target;
+      if (
+        !(t instanceof Element) ||
+        box.current?.contains(t) ||
+        t.closest('button[aria-label="반응"]')
+      )
+        return;
+      close();
+    };
+    document.addEventListener("pointerdown", down, true);
+    return () => document.removeEventListener("pointerdown", down, true);
+  }, []);
+  return (
+    <section className="chips" ref={box}>
+      {["👍", "❤️", "✅", "👏", "😂", "👀"].map((v) => (
+        <button key={v} onClick={() => react(v)}>
+          {v}
+        </button>
+      ))}
+    </section>
+  );
+}
 
 export type PostActions = {
   write: (value: string) => void;
@@ -159,13 +195,7 @@ export const PostRow = memo(function PostRow({
               ))}
             </section>
             {picking && (
-              <section className="chips">
-                {["👍", "❤️", "✅", "👏", "😂", "👀"].map((v) => (
-                  <button key={v} onClick={() => react(v)}>
-                    {v}
-                  </button>
-                ))}
-              </section>
+              <ReactionChips close={() => act.current.pick("")} react={react} />
             )}
           </>
         )}

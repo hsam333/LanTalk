@@ -141,10 +141,22 @@ export function FindBar({
         <small aria-live="polite">
           {count ? at + 1 : 0} / {count}
         </small>
-        <button type="button" aria-label="이전 찾기" onClick={() => step(-1)}>
+        <button
+          type="button"
+          aria-label="이전 찾기"
+          title="이전 찾기"
+          disabled={!count}
+          onClick={() => step(-1)}
+        >
           <ChevronUp />
         </button>
-        <button type="button" aria-label="다음 찾기" onClick={() => step(1)}>
+        <button
+          type="button"
+          aria-label="다음 찾기"
+          title="다음 찾기"
+          disabled={!count}
+          onClick={() => step(1)}
+        >
           <ChevronDown />
         </button>
         <button type="button" aria-label="찾기 닫기" onClick={leave}>

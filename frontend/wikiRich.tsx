@@ -154,7 +154,10 @@ function Menu({
   }, [x, y]);
   useEffect(() => {
     const away = (e: Event) => {
-      if (!box.current?.contains(e.target as Node)) close();
+      const t = e.target as Element;
+      // The button that opened it toggles it from its own click.
+      if (t.closest?.('[aria-haspopup="menu"]')) return;
+      if (!box.current?.contains(t)) close();
     };
     addEventListener("pointerdown", away, true);
     addEventListener("resize", close);
@@ -528,7 +531,12 @@ const Rich = React.forwardRef<RichHandle, Props>(function Rich(props, ref) {
   live.current = props;
   const [editor, setEditor] = useState<Editor>();
   const [, redraw] = useState(0);
-  const [menu, setMenu] = useState<{ x: number; y: number; items: Item[] }>();
+  const [menu, setMenu] = useState<{
+    x: number;
+    y: number;
+    items: Item[];
+    owner?: string;
+  }>();
   const [suggest, setSuggest] = useState<Suggest>();
   const [prompt, setPrompt] = useState<{
     label: string;
@@ -1573,7 +1581,12 @@ const Rich = React.forwardRef<RichHandle, Props>(function Rich(props, ref) {
       onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => {
         const r = e.currentTarget.getBoundingClientRect();
-        setMenu({ x: r.left, y: r.bottom + 2, items });
+        // A second press on the same button closes its menu.
+        setMenu((now) =>
+          now?.owner === label
+            ? undefined
+            : { x: r.left, y: r.bottom + 2, items, owner: label },
+        );
       }}
     >
       {icon}
@@ -1673,7 +1686,16 @@ const Rich = React.forwardRef<RichHandle, Props>(function Rich(props, ref) {
           onMouseDown={(ev) => ev.preventDefault()}
           onClick={(ev) => {
             const r = ev.currentTarget.getBoundingClientRect();
-            setMenu({ x: r.left, y: r.bottom + 2, items: a.block() });
+            setMenu((now) =>
+              now?.owner === "블록 종류"
+                ? undefined
+                : {
+                    x: r.left,
+                    y: r.bottom + 2,
+                    items: a.block(),
+                    owner: "블록 종류",
+                  },
+            );
           }}
         >
           {current ? "H" + current : "본문"}
@@ -1865,7 +1887,9 @@ const Rich = React.forwardRef<RichHandle, Props>(function Rich(props, ref) {
               }}
             />
           </label>
-          <button type="submit">확인</button>
+          <button type="submit" className="solid">
+            확인
+          </button>
           <button type="button" onClick={() => setPrompt(undefined)}>
             취소
           </button>
@@ -1878,7 +1902,9 @@ const Rich = React.forwardRef<RichHandle, Props>(function Rich(props, ref) {
       )}
       {menu && (
         <Menu
-          {...menu}
+          x={menu.x}
+          y={menu.y}
+          items={menu.items}
           close={() => {
             setMenu(undefined);
             editor?.view.focus();

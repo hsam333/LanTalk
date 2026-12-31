@@ -26,6 +26,9 @@ import {
   ArrowRight,
   RefreshCw,
   Search,
+  Calendar,
+  BookOpen,
+  FolderOpen,
 } from "lucide-react";
 import {
   request,
@@ -342,7 +345,7 @@ export function UpdateCard({
         aria-valuemax={100}
         aria-valuenow={pct}
       >
-        <div style={{ width: pct + "%" }} />
+        <div style={{ transform: "scaleX(" + pct / 100 + ")" }} />
       </div>
       <b>{pct}%</b>
       <p role="status">
@@ -1389,10 +1392,12 @@ export function Workspace({
                   className="calendarEntry"
                   onClick={() => openTool("calendar")}
                 >
-                  📅 일정
+                  <Calendar />
+                  일정
                 </button>
                 <button className="wikiEntry" onClick={() => openTool("wiki")}>
-                  📘 위키
+                  <BookOpen />
+                  위키
                 </button>
                 <button
                   className="filesEntry"
@@ -1400,7 +1405,8 @@ export function Workspace({
                   aria-label="파일 탐색기"
                   onClick={() => showFiles(true)}
                 >
-                  📁 파일
+                  <FolderOpen />
+                  파일
                 </button>
               </div>
             </div>
@@ -1471,8 +1477,13 @@ export function Workspace({
             </div>
           </nav>
         )}
-        {!popout && side && (
-          <div className="sideBackdrop" onClick={() => menu(false)} />
+        {!popout && (
+          <div
+            className="sideBackdrop"
+            data-open={side || undefined}
+            aria-hidden="true"
+            onClick={() => menu(false)}
+          />
         )}
         <div className="stage">
           <header>

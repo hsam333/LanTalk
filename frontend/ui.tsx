@@ -1,5 +1,5 @@
 import React, { useState, useLayoutEffect, useRef, useEffect } from "react";
-import { motionEnabled, trackModal } from "./motion";
+import { motionEnabled, trackModal, usePill } from "./motion";
 import { createPortal } from "react-dom";
 
 export function Form({
@@ -84,11 +84,13 @@ export function Segments({
   disabled?: boolean;
   name?: string;
 }) {
+  const row = useRef<HTMLDivElement>(null);
+  usePill(row);
   return (
     <fieldset className="segments" disabled={disabled}>
       <legend>{label}</legend>
       {name && <input type="hidden" name={name} value={value} />}
-      <div>
+      <div ref={row}>
         {Object.entries(choices).map(([v, text]) => (
           <button
             type="button"
@@ -163,7 +165,8 @@ export function Modal({
     const exit = el
       .getAnimations()
       .find(
-        (a) => a instanceof CSSAnimation && a.animationName === "dialogOut",
+        (a) =>
+          a instanceof CSSAnimation && /^(dialog|menu)Out$/.test(a.animationName),
       );
     if (exit) void exit.finished.then(finish, finish);
     else finish();
@@ -187,9 +190,18 @@ export function Modal({
     // Offsets, unlike client rects, ignore the opening animation.
     const place = () => {
       const fit = (v: number, size: number, room: number) =>
-        Math.max(5, Math.min(v, room - size - 5)) + "px";
-      el.style.left = fit(at.x, el.offsetWidth, innerWidth);
-      el.style.top = fit(at.y, el.offsetHeight, innerHeight);
+        Math.max(5, Math.min(v, room - size - 5));
+      const w = el.offsetWidth,
+        h = el.offsetHeight,
+        x = fit(at.x, w, innerWidth),
+        y = fit(at.y, h, innerHeight);
+      el.style.left = x + "px";
+      el.style.top = y + "px";
+      // Bloom from the pointer, even where the box was clamped away from it.
+      const near = (v: number, size: number) =>
+        Math.round(Math.min(Math.max(v, 0), size));
+      el.style.transformOrigin =
+        near(at.x - x, w) + "px " + near(at.y - y, h) + "px";
     };
     place();
     window.addEventListener("resize", place);
@@ -208,6 +220,31 @@ export function Modal({
           e.stopPropagation();
           dismiss();
         }
+      }}
+      onKeyDown={(e) => {
+        // A menu is walked with the arrow keys, wrapping at both ends.
+        if (
+          e.defaultPrevented ||
+          !className.includes("contextMenu") ||
+          !/^(ArrowDown|ArrowUp|Home|End)$/.test(e.key)
+        )
+          return;
+        const items = [
+          ...e.currentTarget.querySelectorAll<HTMLElement>(
+            "button:not(:disabled)",
+          ),
+        ].filter((b) => !b.closest(".subMenu"));
+        if (!items.length) return;
+        e.preventDefault();
+        const at = items.indexOf(document.activeElement as HTMLElement);
+        const to =
+          e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? items.length - 1
+              : (at + (e.key === "ArrowDown" ? 1 : -1) + items.length) %
+                items.length;
+        items[at < 0 && e.key === "ArrowUp" ? items.length - 1 : to].focus();
       }}
       onCancel={(e) => {
         if (e.target === e.currentTarget) {
@@ -300,23 +337,66 @@ export function useConfirm() {
     ),
   };
 }
+// A toast that goes away leaves a ghost behind for its exit animation, so
+// every owner may drop it at once without a presence wrapper.
+function ghost(el: HTMLElement) {
+  if (
+    !motionEnabled() ||
+    el.dataset.leaving ||
+    !el.isConnected ||
+    !el.matches(":popover-open")
+  )
+    return;
+  const g = el.cloneNode(true) as HTMLElement;
+  g.className = "toastGhost";
+  g.removeAttribute("role");
+  g.setAttribute("aria-hidden", "true");
+  g.dataset.leaving = "yes";
+  const done = () => g.remove();
+  g.addEventListener("animationend", done);
+  g.addEventListener("animationcancel", done);
+  document.body.append(g);
+  try {
+    g.showPopover();
+  } catch {
+    return done();
+  }
+  setTimeout(done, 400);
+}
 export function Toast({ text }: { text: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current!;
     el.showPopover?.();
     const hide = () => {
-      el.hidePopover?.();
       clearTimeout(timer);
+      if (!motionEnabled() || !el.matches(":popover-open")) {
+        el.hidePopover?.();
+        return;
+      }
+      el.dataset.leaving = "yes";
+      const done = () => el.hidePopover?.();
+      el.addEventListener("animationend", done, { once: true });
+      el.addEventListener("animationcancel", done, { once: true });
+      setTimeout(done, 400);
     };
     const timer = setTimeout(hide, 2600);
-    document.addEventListener("visibilitychange", hide);
+    const hideNow = () => {
+      clearTimeout(timer);
+      el.hidePopover?.();
+    };
+    document.addEventListener("visibilitychange", hideNow);
     return () => {
-      document.removeEventListener("visibilitychange", hide);
+      document.removeEventListener("visibilitychange", hideNow);
       clearTimeout(timer);
       el.hidePopover?.();
     };
   }, [text]);
+  // A layout cleanup still sees the toast in the page; a passive one would not.
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    return () => ghost(el);
+  }, []);
   return (
     <div ref={ref} popover="manual" role="status" className="toast">
       {text}

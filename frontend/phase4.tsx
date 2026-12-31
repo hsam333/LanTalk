@@ -1,4 +1,4 @@
-import { Copy, Check } from "lucide-react";
+import { Copy, Check, X } from "lucide-react";
 import { Photo, ProfileFields } from "./profiles";
 import { Form, Modal, Segments, useConfirm, Toast } from "./ui";
 import React, { memo, useEffect, useState } from "react";
@@ -388,7 +388,12 @@ export function Accounts({ me }: { me: string }) {
       </div>
       {form && (
         <Modal label={title} close={() => pick(undefined)}>
-          <h3>{title}</h3>
+          <header>
+            <h3>{title}</h3>
+            <button type="button" data-dismiss aria-label="창 닫기">
+              <X />
+            </button>
+          </header>
           {form.member && <p>@{form.member.username}</p>}
           <Form onSubmit={(e) => void submit(new FormData(e.currentTarget))}>
             {form.kind === "create" && (
@@ -425,7 +430,11 @@ export function Accounts({ me }: { me: string }) {
                 }
               />
             )}
-            {err && <p role="alert">{err}</p>}
+            {err && (
+              <p role="alert" className="warning">
+                {err}
+              </p>
+            )}
             <button type="button" data-dismiss>
               취소
             </button>

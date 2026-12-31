@@ -30,6 +30,7 @@ import { initDrop } from "./drop";
 import "./phase9.css";
 import "./phase10.css";
 import "./phase11.css";
+import "./phase30.css";
 import { useMotion } from "./motion";
 type Nearby = { Name: string; Address: string };
 type Bridge = {

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { Modal, menuPoint } from "./ui";
 import { request, type Channel, type Profile } from "./transport";
 
@@ -47,6 +47,7 @@ export function Favorites({
 }) {
   const [shown, choose] = useState(stored);
   const [menu, open] = useState<{ x: number; y: number }>();
+  const [fresh, reveal] = useState(false);
   // The order just dropped, until the server's list says the same.
   const [moved, move] = useState<string[]>();
   const [drag, set] = useState<{ id: string; over: string; after: boolean }>();
@@ -165,19 +166,27 @@ export function Favorites({
   });
 
   return (
-    <div className="channelGroup favorites" ref={list}>
+    <div
+      className="channelGroup favorites"
+      ref={list}
+      data-reveal={fresh || undefined}
+      onAnimationEnd={() => reveal(false)}
+    >
       <button
         className="groupHead"
         aria-expanded={!fold}
         title="오른쪽 클릭: 표시할 항목"
-        onClick={toggle}
+        onClick={() => {
+          reveal(fold);
+          toggle();
+        }}
         onContextMenu={(e) => {
           e.preventDefault();
           e.currentTarget.focus();
           open(menuPoint(e));
         }}
       >
-        {fold ? <ChevronRight /> : <ChevronDown />}
+        <ChevronDown />
         즐겨찾기 ({visible.length})
       </button>
       {!fold &&

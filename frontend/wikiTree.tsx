@@ -322,7 +322,7 @@ export function Tree({
                 put(next);
               }}
             >
-              {shut ? <ChevronRight /> : <ChevronDown />}
+              <ChevronDown />
             </button>
           ) : (
             <i />

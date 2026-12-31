@@ -398,15 +398,22 @@ function Names({ names }: { names: DayName[] }) {
     </span>
   ) : null;
 }
-const tall = matchMedia("(min-height: 640px)");
-const useTall = () =>
-  useSyncExternalStore(
-    (fn) => {
-      tall.addEventListener("change", fn);
-      return () => tall.removeEventListener("change", fn);
-    },
-    () => tall.matches,
-  );
+const tall = matchMedia("(min-height: 640px)"),
+  taller = matchMedia("(min-height: 880px)");
+const watchTall = (fn: () => void) => {
+  tall.addEventListener("change", fn);
+  return () => tall.removeEventListener("change", fn);
+};
+const watchTaller = (fn: () => void) => {
+  taller.addEventListener("change", fn);
+  return () => taller.removeEventListener("change", fn);
+};
+// How many bars a month cell shows before it counts the rest.
+const useBars = () => {
+  const high = useSyncExternalStore(watchTall, () => tall.matches),
+    higher = useSyncExternalStore(watchTaller, () => taller.matches);
+  return higher ? 4 : high ? 3 : 2;
+};
 
 function Planner({
   sources,
@@ -517,7 +524,7 @@ function Planner({
   const names = (at: number) => dayNames(date(at), custom, birthdays);
   const holiday = (at: number) => names(at).some((n) => n.off);
   const confirm = useConfirm();
-  const roomy = useTall();
+  const bars = useBars();
   const month = monthStart(selected),
     next = monthStart(selected, 1);
   const weekly = view === "week",
@@ -840,7 +847,7 @@ function Planner({
             >
               {period.map((d) => {
                 const events = onDay(d),
-                  limit = weekly ? events.length : roomy ? 3 : 2;
+                  limit = weekly ? events.length : bars;
                 return (
                   <button
                     key={d}
