@@ -429,3 +429,19 @@ CREATE INDEX idx_inbound_webhooks_channel ON inbound_webhooks(channel_id, create
 ALTER TABLE posts ADD COLUMN webhook_name TEXT NOT NULL DEFAULT '';
 
 PRAGMA user_version=16;
+
+-- Migration v17
+CREATE TABLE whiteboards (
+  id TEXT PRIMARY KEY,
+  scope TEXT NOT NULL CHECK (scope IN ('personal','channel')),
+  channel_id TEXT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  creator_id TEXT NOT NULL REFERENCES users(id),
+  updated_by TEXT NOT NULL REFERENCES users(id),
+  title TEXT NOT NULL,
+  data_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX idx_whiteboards_scope ON whiteboards(scope, channel_id, updated_at DESC, id);
+
+PRAGMA user_version=17;

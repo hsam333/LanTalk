@@ -29,6 +29,7 @@ import {
   Calendar,
   BookOpen,
   FolderOpen,
+  Camera,
 } from "lucide-react";
 import {
   request,
@@ -71,6 +72,8 @@ import {
 import { TaskBoard, TaskEditor, type TaskDraft } from "./taskBoard";
 import { PersonalVault } from "./personalVault";
 import { MiniToolbox } from "./miniToolbox";
+import { WhiteboardDialog } from "./whiteboard";
+import { ScreenCapture } from "./screenCapture";
 import { saveBookmark } from "./bookmarks";
 import {
   ChatMore,
@@ -161,6 +164,7 @@ function Composer({
   // useAttachments subscribes to the draft, so this redraws with it.
   const { text, busy, retry } = draft;
   const area = useRef<HTMLTextAreaElement>(null);
+  const [capture, setCapture] = useState(false);
   const frame = useFrame();
   const lastSignal = useRef(0);
   const sizing = useRef({ y: 0, height: 0 });
@@ -288,6 +292,21 @@ function Composer({
         />
         <div>
           {files.picker}
+          <button
+            type="button"
+            aria-label="화면 캡처"
+            title="화면 캡처 및 편집"
+            disabled={busy || disabled}
+            onClick={() => setCapture(true)}
+          >
+            <Camera />
+          </button>
+          {capture && (
+            <ScreenCapture
+              close={() => setCapture(false)}
+              add={(f) => files.add(f)}
+            />
+          )}
           <small>
             {retry
               ? "전송 실패 · 다시 시도하세요"
@@ -426,7 +445,7 @@ export function Workspace({
   const [filesOpen, showFiles] = useState(false);
   const [reminding, remindAt] = useState<Post>();
   // 협업 도구: the notice board, the task board and their editors.
-  const [tool, setTool] = useState<"" | "notices" | "tasks" | "vault" | "toolbox">("");
+  const [tool, setTool] = useState<"" | "notices" | "tasks" | "vault" | "toolbox" | "whiteboard">("");
   const [pollOpen, setPollOpen] = useState(false);
   const [noticeNew, setNoticeNew] = useState(false);
   const [todo, setTodo] = useState<TaskDraft>();
@@ -2257,6 +2276,24 @@ export function Workspace({
           />
         )}
         {tool === "toolbox" && <MiniToolbox close={() => setTool("")} />}
+        {tool === "whiteboard" && (
+          <WhiteboardDialog
+            me={user.Id}
+            channels={channels}
+            active={active}
+            close={() => setTool("")}
+            attach={
+              active && active.joined_seq !== null
+                ? async (f) => {
+                    await draftOf(
+                      roomKey(active.id, active.joined_seq),
+                      active.id,
+                    ).add([f]);
+                  }
+                : undefined
+            }
+          />
+        )}
         {tool === "tasks" && (
           <TaskBoard
             me={user.Id}

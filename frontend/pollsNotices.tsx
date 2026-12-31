@@ -18,6 +18,7 @@ import {
   Pin,
   Plus,
   Trash2,
+  PenTool,
   Wrench,
   X,
 } from "lucide-react";
@@ -827,7 +828,7 @@ export function NoticeBoard({
 export function ToolsButton({
   open,
 }: {
-  open: (what: "notices" | "tasks" | "vault" | "toolbox") => void;
+  open: (what: "notices" | "tasks" | "vault" | "toolbox" | "whiteboard") => void;
 }) {
   const [menu, setMenu] = useState(false);
   const { items } = useNotices();
@@ -895,6 +896,15 @@ export function ToolsButton({
           >
             <Wrench />
             미니 툴박스
+          </button>
+          <button
+            onClick={() => {
+              setMenu(false);
+              open("whiteboard");
+            }}
+          >
+            <PenTool />
+            화이트보드
           </button>
         </Modal>
       )}

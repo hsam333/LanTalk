@@ -811,3 +811,22 @@ html[data-reduce="yes"] img[data-fade] {
 .botAvatar svg { width: 18px; height: 18px; }
 .botBadge { font-style: normal; font-size: 10.5px; padding: 0 5px; border-radius: 8px; background: var(--accent-soft); color: var(--muted); }
 @media (max-width: 700px) { .toolPair { grid-template-columns: 1fr; } }
+
+/* Phase 37: whiteboard and screen capture editor */
+.whiteboard, .captureEditor { width: min(1040px, 96vw); }
+.boardKeys { display: grid; gap: 8px; outline: none; }
+.boardMeta { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.boardMeta label { display: grid; gap: 2px; flex: 1 1 220px; }
+.boardTools, .captureSource, .boardActions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.boardTools button[aria-pressed="true"], .stageStroke button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--brand); color: var(--brand); }
+.stageStroke { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 6px; }
+.stageStroke .swatch { width: 22px; height: 22px; min-width: 22px; padding: 0; border-radius: 50%; border: 2px solid var(--line); }
+.stageStroke .swatch[aria-pressed="true"] { border-color: var(--ink); outline: 2px solid var(--brand); outline-offset: 1px; }
+.stageScroll { max-height: 56vh; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
+.canvasStage { position: relative; line-height: 0; }
+.canvasStage canvas { width: 100%; height: auto; display: block; touch-action: none; cursor: crosshair; }
+.canvasStage canvas[data-tool="select"] { cursor: default; }
+.cropBox { position: absolute; border: 2px dashed var(--brand); background: var(--accent-soft); opacity: 0.55; pointer-events: none; }
+.stageEdit { position: absolute; z-index: 2; line-height: 1.3; padding: 4px 6px; border: 1px solid var(--brand); border-radius: 4px; background: #fffdf0; font-family: inherit; resize: none; overflow: hidden; overscroll-behavior: contain; }
+.captureEditor .emptyState { display: flex; align-items: center; gap: 8px; justify-content: center; padding: 28px 12px; color: var(--muted); }
+@media (max-width: 640px) { .boardMeta { display: grid; } }

@@ -35,6 +35,7 @@ type Client struct {
 	transferClosing    bool // protected by mu; no new transfers after shutdown begins
 	quitPrompt         func(context.Context, int)
 	selected           map[string]selectedFile
+	captureMu          sync.Mutex
 	downloadMu         sync.Mutex
 	downloadDirs       map[string]*downloadDirectory
 	prepared           map[string]*preparedJob
@@ -385,7 +386,7 @@ func (c *Client) Watch() error {
 				if msg.Type == "profile_change" {
 					c.generation++ // DM titles may also have changed.
 				}
-				if msg.Type == "memo_change" || msg.Type == "poll_change" || msg.Type == "notice_change" || msg.Type == "task_change" || msg.Type == "reminder_due" || msg.Type == "scheduled_change" || msg.Type == "wiki_change" || msg.Type == "schedule_change" || msg.Type == "profile_change" || msg.Type == "typing" || msg.Type == "status_change" {
+				if msg.Type == "whiteboard_change" || msg.Type == "memo_change" || msg.Type == "poll_change" || msg.Type == "notice_change" || msg.Type == "task_change" || msg.Type == "reminder_due" || msg.Type == "scheduled_change" || msg.Type == "wiki_change" || msg.Type == "schedule_change" || msg.Type == "profile_change" || msg.Type == "typing" || msg.Type == "status_change" {
 					if len(c.activity) < 128 {
 						c.activity = append(c.activity, msg)
 					}
@@ -452,14 +453,16 @@ func (c *Client) Generation() int {
 	return c.generation
 }
 
-var route = regexp.MustCompile("^((memos|bookmarks)(/[0-9a-f-]{36})?|admin/webhooks(/[0-9a-f-]{36}(/rotate)?)?|polls/[0-9a-f-]{36}(/(vote|close))?|notices(/[0-9a-f-]{36}(/ack)?)?|tasks(/[0-9a-f-]{36})?|reminders(/[0-9a-f-]{36})?|scheduled-posts(/[0-9a-f-]{36}(/send-now)?)?|holidays(/[0-9a-f-]{36})?|wiki/templates(/[0-9a-f-]{36})?|wiki/pages/reorder|wiki/pages(/[0-9a-f-]{36}(/(move|copy|lock|star|restore|share|icon|subtree|revisions(/[0-9]+/restore)?|files(/[0-9a-f-]{36})?))?)?|schedules(/[0-9a-f-]{36}(/(share|copy|files(/[0-9a-f-]{36})?))?)?|files(/[0-9a-f-]{36}|/delete)?|users|users/me/avatar|users/me/status|admin/files(/delete)?|admin/storage|admin/users(/[A-Z2-7]+/(role|status|reset-password|profile))?|search|mentions/read|auth/profile|channels(/dm|/favorites/reorder|/[A-Z2-7]+(/(polls|scheduled-posts|mentions|favorite|pin|mute|join|posts|typing|pins|events|snapshot|read|members(/[A-Z2-7]+)?))?)?|posts/[A-Z2-7]+(/(thread|reactions|pin))?)$")
+var route = regexp.MustCompile("^((whiteboards|memos|bookmarks)(/[0-9a-f-]{36})?|admin/webhooks(/[0-9a-f-]{36}(/rotate)?)?|polls/[0-9a-f-]{36}(/(vote|close))?|notices(/[0-9a-f-]{36}(/ack)?)?|tasks(/[0-9a-f-]{36})?|reminders(/[0-9a-f-]{36})?|scheduled-posts(/[0-9a-f-]{36}(/send-now)?)?|holidays(/[0-9a-f-]{36})?|wiki/templates(/[0-9a-f-]{36})?|wiki/pages/reorder|wiki/pages(/[0-9a-f-]{36}(/(move|copy|lock|star|restore|share|icon|subtree|revisions(/[0-9]+/restore)?|files(/[0-9a-f-]{36})?))?)?|schedules(/[0-9a-f-]{36}(/(share|copy|files(/[0-9a-f-]{36})?))?)?|files(/[0-9a-f-]{36}|/delete)?|users|users/me/avatar|users/me/status|admin/files(/delete)?|admin/storage|admin/users(/[A-Z2-7]+/(role|status|reset-password|profile))?|search|mentions/read|auth/profile|channels(/dm|/favorites/reorder|/[A-Z2-7]+(/(polls|scheduled-posts|mentions|favorite|pin|mute|join|posts|typing|pins|events|snapshot|read|members(/[A-Z2-7]+)?))?)?|posts/[A-Z2-7]+(/(thread|reactions|pin))?)$")
 
 func (c *Client) Chat(method, path, body string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	u, err := url.Parse(path)
 	limit := 65536
-	if strings.HasPrefix(path, "memos/") || path == "memos" {
+	if strings.HasPrefix(path, "whiteboards") {
+		limit = (1 << 20) + 8192
+	} else if strings.HasPrefix(path, "memos/") || path == "memos" {
 		limit = 512 << 10
 	} else if strings.HasPrefix(path, "wiki/") {
 		limit = 262144

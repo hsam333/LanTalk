@@ -67,6 +67,13 @@ type noticeCreate struct {
 // Select a narrow payload before the shared strict JSON decoder runs.
 func teamPayload(method string, p []string) any {
 	switch p[0] {
+	case "whiteboards":
+		if method == "POST" && len(p) == 1 {
+			return &boardCreate{}
+		}
+		if method == "PATCH" && len(p) == 2 {
+			return &boardFields{}
+		}
 	case "memos":
 		if method == "POST" && len(p) == 1 {
 			return &memoCreate{}
@@ -156,6 +163,9 @@ func (a *app) teamAPI(w http.ResponseWriter, r *http.Request, p []string, user a
 	op := teamOp{operation: &operation{tx: tx, user: user, key: key, storage: a.storage}, now: time.Now().UnixMilli()}
 	var result any
 	switch p[0] {
+	case "whiteboards":
+		op.kind = "whiteboard_change"
+		result, err = op.boardRequest(r, p, body)
 	case "memos", "bookmarks":
 		op.kind, op.scope = "memo_change", "personal"
 		result, err = op.vaultRequest(r, p, body)
