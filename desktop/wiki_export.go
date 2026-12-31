@@ -68,21 +68,25 @@ func (c *Client) exportWikiToPath(t transfer, pageID, format string, includeTree
 	if !validWikiExport(pageID, format, key) || path == "" {
 		return errors.New("내보내기 요청 오류")
 	}
+	tree := "0"
+	if includeTree {
+		tree = "1"
+	}
+	return c.exportToPath(t, "wiki/pages/"+pageID+"/export?format="+format+"&tree="+tree, path, key, ".lm-export-*", wikiTransferLimit)
+}
+
+func (c *Client) exportToPath(t transfer, endpoint, path, key, pattern string, limit int64) error {
 	finish, e := c.start(&t, key, 0)
 	if e != nil {
 		return e
 	}
 	defer finish()
-	tree := "0"
-	if includeTree {
-		tree = "1"
-	}
-	resp, e := c.transferRequest(t, "GET", "wiki/pages/"+pageID+"/export?format="+format+"&tree="+tree, nil)
+	resp, e := c.transferRequest(t, "GET", endpoint, nil)
 	if e != nil {
 		return e
 	}
 	defer resp.Body.Close()
-	if resp.ContentLength > wikiTransferLimit {
+	if resp.ContentLength > limit {
 		return errors.New("내보내기 크기 한도 초과")
 	}
 	c.mu.Lock()
@@ -90,17 +94,17 @@ func (c *Client) exportWikiToPath(t transfer, pageID, format string, includeTree
 		t.job.total = resp.ContentLength
 	}
 	c.mu.Unlock()
-	f, e := os.CreateTemp(filepath.Dir(path), ".lm-export-*")
+	f, e := os.CreateTemp(filepath.Dir(path), pattern)
 	if e != nil {
 		return e
 	}
 	defer os.Remove(f.Name())
-	n, e := io.Copy(f, meter{io.LimitReader(resp.Body, wikiTransferLimit+1), t.job})
-	if e == nil && n <= wikiTransferLimit {
+	n, e := io.Copy(f, meter{io.LimitReader(resp.Body, limit+1), t.job})
+	if e == nil && n <= limit {
 		e = f.Sync()
 	}
 	ce := f.Close()
-	if e != nil || ce != nil || n > wikiTransferLimit || resp.ContentLength >= 0 && n != resp.ContentLength {
+	if e != nil || ce != nil || n > limit || resp.ContentLength >= 0 && n != resp.ContentLength {
 		return errors.New("내보내기 저장 실패")
 	}
 	c.mu.Lock()

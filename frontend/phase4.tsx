@@ -421,6 +421,7 @@ export function Accounts({ me }: { me: string }) {
               <ProfileFields
                 email={form.member?.email}
                 birthday={form.member?.birthday}
+                group={form.member?.user_group}
               />
             )}
             {form.kind !== "rename" && (

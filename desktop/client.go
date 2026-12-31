@@ -385,7 +385,7 @@ func (c *Client) Watch() error {
 				if msg.Type == "profile_change" {
 					c.generation++ // DM titles may also have changed.
 				}
-				if msg.Type == "wiki_change" || msg.Type == "schedule_change" || msg.Type == "profile_change" || msg.Type == "typing" || msg.Type == "status_change" {
+				if msg.Type == "reminder_due" || msg.Type == "scheduled_change" || msg.Type == "wiki_change" || msg.Type == "schedule_change" || msg.Type == "profile_change" || msg.Type == "typing" || msg.Type == "status_change" {
 					if len(c.activity) < 128 {
 						c.activity = append(c.activity, msg)
 					}
@@ -423,6 +423,8 @@ func (c *Client) Activity() []frame {
 func (c *Client) Online() bool { c.mu.Lock(); defer c.mu.Unlock(); return c.socket != nil }
 
 type frame struct {
+	ID            string            `json:"id,omitempty"`
+	PostID        string            `json:"post_id,omitempty"`
 	ServerVersion string            `json:"server_version"`
 	Status        string            `json:"status"`
 	Statuses      map[string]string `json:"statuses"`
@@ -449,7 +451,7 @@ func (c *Client) Generation() int {
 	return c.generation
 }
 
-var route = regexp.MustCompile("^(holidays(/[0-9a-f-]{36})?|wiki/templates(/[0-9a-f-]{36})?|wiki/pages/reorder|wiki/pages(/[0-9a-f-]{36}(/(move|copy|lock|star|restore|share|icon|subtree|revisions(/[0-9]+/restore)?|files(/[0-9a-f-]{36})?))?)?|schedules(/[0-9a-f-]{36}(/(share|copy|files(/[0-9a-f-]{36})?))?)?|files(/[0-9a-f-]{36}|/delete)?|users|users/me/avatar|users/me/status|admin/files(/delete)?|admin/storage|admin/users(/[A-Z2-7]+/(role|status|reset-password|profile))?|search|mentions/read|auth/profile|channels(/dm|/favorites/reorder|/[A-Z2-7]+(/(mentions|favorite|pin|mute|join|posts|typing|pins|events|snapshot|read|members(/[A-Z2-7]+)?))?)?|posts/[A-Z2-7]+(/(thread|reactions|pin))?)$")
+var route = regexp.MustCompile("^(reminders(/[0-9a-f-]{36})?|scheduled-posts(/[0-9a-f-]{36}(/send-now)?)?|holidays(/[0-9a-f-]{36})?|wiki/templates(/[0-9a-f-]{36})?|wiki/pages/reorder|wiki/pages(/[0-9a-f-]{36}(/(move|copy|lock|star|restore|share|icon|subtree|revisions(/[0-9]+/restore)?|files(/[0-9a-f-]{36})?))?)?|schedules(/[0-9a-f-]{36}(/(share|copy|files(/[0-9a-f-]{36})?))?)?|files(/[0-9a-f-]{36}|/delete)?|users|users/me/avatar|users/me/status|admin/files(/delete)?|admin/storage|admin/users(/[A-Z2-7]+/(role|status|reset-password|profile))?|search|mentions/read|auth/profile|channels(/dm|/favorites/reorder|/[A-Z2-7]+(/(scheduled-posts|mentions|favorite|pin|mute|join|posts|typing|pins|events|snapshot|read|members(/[A-Z2-7]+)?))?)?|posts/[A-Z2-7]+(/(thread|reactions|pin))?)$")
 
 func (c *Client) Chat(method, path, body string) (string, error) {
 	c.mu.Lock()

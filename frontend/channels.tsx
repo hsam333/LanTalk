@@ -8,7 +8,9 @@ import {
   Star,
   Trash2,
   Pencil,
+  Download,
 } from "lucide-react";
+import { ExportDialog } from "./chatExtras";
 import { NotifySetting } from "./notifyMenu";
 import {
   request,
@@ -45,6 +47,7 @@ export function useChannelActions(
 ) {
   const [target, set] = useState<Target>();
   const [note, say] = useState({ text: "", id: 0 });
+  const [exporting, exportChat] = useState<Channel>();
   const channel = channels.find(
     (c) =>
       c.id === target?.id &&
@@ -85,6 +88,16 @@ export function useChannelActions(
               toggleFavorite,
             }}
             toast={(text) => say({ text, id: Date.now() })}
+            exportChat={exportChat}
+          />
+        )}
+        {exporting && (
+          <ExportDialog
+            channel={exporting}
+            close={() => exportChat(undefined)}
+            done={(name) =>
+              say({ text: "'" + name + "' 저장했습니다.", id: Date.now() })
+            }
           />
         )}
         {note.text && <Toast key={note.id} text={note.text} />}
@@ -102,10 +115,12 @@ function ChannelActions({
   refresh,
   report,
   toast,
+  exportChat,
   togglePin,
   setNotify,
   toggleFavorite,
 }: {
+  exportChat: (c: Channel) => void;
   toggleFavorite: (c: Channel) => Promise<void>;
   togglePin: (c: Channel) => Promise<void>;
   setNotify: (c: Channel, level: NotifyLevel) => Promise<void>;
@@ -338,6 +353,15 @@ function ChannelActions({
               if (level !== roomLevel(c)) void setNotify(c, level);
             }}
           />
+          <button
+            onClick={() => {
+              close();
+              exportChat(c);
+            }}
+          >
+            <Download />
+            대화 기록 내보내기
+          </button>
           {c.type !== "D" && (
             <>
               <hr />

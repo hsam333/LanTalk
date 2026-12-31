@@ -112,7 +112,7 @@ func (o *operation) rows(query string, args ...any) ([]M, error) {
 // preset); only the authenticated active-user directory exposes email/birthday.
 const profileColumns = "u.id,u.username,u.display_name,u.is_active,u.avatar_version,u.avatar_preset,u.role"
 const profiles = "select " + profileColumns + " from users u "
-const directoryProfiles = "select " + profileColumns + ",lt_dec(u.email) as email,lt_dec(u.birthday) as birthday from users u "
+const directoryProfiles = "select " + profileColumns + ",lt_dec(u.email) as email,lt_dec(u.birthday) as birthday,lt_dec(u.user_group) as user_group from users u "
 
 func (o *operation) dispatch(r *http.Request, path string) (any, error) {
 	if !live(o.tx, o.key) {

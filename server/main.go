@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.33.0.0"
+const appVersion = "0.34.0.0"
 
 func main() {
 	if e := run(); e != nil {
@@ -195,5 +195,6 @@ func run() error {
 	if !interactive() {
 		draw("")
 	}
+	a.startScheduler()
 	return a.serve(&srv, listener, cfg, certDir, info, draw)
 }

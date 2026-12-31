@@ -61,6 +61,14 @@ import {
   watchModals,
 } from "./motion";
 import { Profiles, Photo } from "./profiles";
+import {
+  ChatMore,
+  DueBanner,
+  ExportDialog,
+  ReminderDialog,
+  ScheduleControls,
+  type PostRef,
+} from "./chatExtras";
 import { Sidebar } from "./sidebar";
 import { PostRow, type PostActions } from "./post";
 import {
@@ -124,6 +132,7 @@ function Composer({
   disabled,
   wideArea,
   outgoing = true,
+  schedule,
 }: {
   me: string;
   editLast: () => void;
@@ -135,6 +144,8 @@ function Composer({
   wideArea?: React.RefObject<HTMLElement | null>;
   // The main input shows what it is sending at the end of the timeline.
   outgoing?: boolean;
+  // Shows the clock; the pill lists the main room's pending messages.
+  schedule?: { root?: string; pill: boolean };
 }) {
   // useAttachments subscribes to the draft, so this redraws with it.
   const { text, busy, retry } = draft;
@@ -273,6 +284,17 @@ function Composer({
                 ? "Ctrl + Enter 전송"
                 : "Shift + Enter 줄바꿈"}
           </small>
+          {schedule && (
+            <ScheduleControls
+              cid={cid}
+              root={schedule.root}
+              pill={schedule.pill}
+              text={text}
+              attachments={files.files.length}
+              disabled={disabled || busy}
+              clear={() => draft.write("")}
+            />
+          )}
           <button
             className="solid sendButton"
             disabled={blocked}
@@ -391,6 +413,8 @@ export function Workspace({
   usePrefs();
   const [note, say] = useState({ text: "", key: 0 });
   const [filesOpen, showFiles] = useState(false);
+  const [reminding, remindAt] = useState<Post>();
+  const [exporting, exportOf] = useState<Channel>();
   function openTool(mode: "wiki" | "calendar") {
     if (desktop)
       void (
@@ -871,6 +895,18 @@ export function Workspace({
       report(e);
     } finally {
       pageLock.current = false;
+    }
+  }
+  // A reminder or a banner knows only ids, so the row comes from its thread.
+  async function gotoRef(r: PostRef) {
+    try {
+      const rows: Post[] = await request(
+        "posts/" + (r.root_id || r.post_id) + "/thread",
+      );
+      const p = rows.find((row) => row.id === r.post_id);
+      if (p) await locate(p);
+    } catch (e) {
+      report(e);
     }
   }
   async function locate(p: Post) {
@@ -1464,6 +1500,7 @@ export function Workspace({
     decorate: (p, value) => void decorate(p, value),
     pick: emoji,
     openThread: showThread,
+    remind: remindAt,
     readMention: (p) =>
       void task(async () => {
         await request("mentions/read", "POST", { post_ids: [p.id] });
@@ -1722,6 +1759,11 @@ export function Workspace({
                     {i === 2 && active.mentions > 0 && active.mentions}
                   </button>
                 ))}
+                <ChatMore
+                  channel={active}
+                  goto={(r) => void gotoRef(r)}
+                  exportChat={exportOf}
+                />
                 {active.type !== "D" && (
                   <button
                     title="채널 관리"
@@ -1736,6 +1778,7 @@ export function Workspace({
               <strong>대화</strong>
             )}
           </header>
+          <DueBanner goto={(r) => void gotoRef(r)} />
           {!popout &&
             serverVersion &&
             serverVersion !== APP_VERSION &&
@@ -1948,6 +1991,7 @@ export function Workspace({
                 disabled={offline || !hist}
                 wideArea={chatBody}
                 outgoing={false}
+                schedule={{ pill: true }}
               />
               <div className="dropOverlay" aria-hidden="true">
                 여기에 파일을 놓아 첨부하기
@@ -2099,6 +2143,7 @@ export function Workspace({
                   label="답글 쓰기"
                   disabled={offline}
                   wideArea={threadBody}
+                  schedule={{ root, pill: false }}
                 />
               )}
               <div className="dropOverlay" aria-hidden="true">
@@ -2144,6 +2189,18 @@ export function Workspace({
               }}
             />
           </Modal>
+        )}
+        {reminding && (
+          <ReminderDialog post={reminding} close={() => remindAt(undefined)} />
+        )}
+        {exporting && (
+          <ExportDialog
+            channel={exporting}
+            close={() => exportOf(undefined)}
+            done={(name) =>
+              say({ text: "'" + name + "' 저장했습니다.", key: Date.now() })
+            }
+          />
         )}
         {note.text && <Toast key={note.key} text={note.text} />}
         {mode && (

@@ -334,6 +334,7 @@ export function SettingsPanel({
                   key={self ? "ready" : "loading"}
                   email={self?.email}
                   birthday={self?.birthday}
+                  group={self?.user_group}
                 />
                 <button className="solid" disabled={busy || !self}>
                   저장

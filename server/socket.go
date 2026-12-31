@@ -191,6 +191,13 @@ func (a *app) servePeer(c *websocket.Conn, key, uid string, exp int64) {
 				return
 			}
 		case m := <-p.transient:
+			if m["type"] == "reminder_due" {
+				// Membership may change while the frame waits in the queue.
+				var ok int
+				if a.db.QueryRow(`select 1 from message_reminders r`+reminderVisibility+` and r.id=? and r.user_id=? and r.fired_at>0 and r.dismissed_at=0`, m["id"], uid).Scan(&ok) != nil {
+					continue
+				}
+			}
 			if m["type"] == "typing" {
 				var n int
 				if a.db.QueryRow("select count(*) from channel_members where channel_id=? and user_id in (?,?)", m["channel_id"], uid, m["user_id"]).Scan(&n) != nil || n != 2 {

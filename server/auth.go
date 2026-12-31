@@ -35,6 +35,7 @@ type input struct {
 	Username, DisplayName, Password, Code, Current string
 	Email                                          optionalProfileText `json:"email"`
 	Birthday                                       optionalProfileText `json:"birthday"`
+	UserGroup                                      optionalProfileText `json:"user_group"`
 	Name, Type, Description, Message               string
 	UserID                                         string `json:"user_id"`
 	Root                                           string `json:"root_id"`
@@ -70,12 +71,14 @@ type profileInput struct {
 	DisplayName  optionalProfileText `json:"DisplayName"`
 	Email        optionalProfileText `json:"email"`
 	Birthday     optionalProfileText `json:"birthday"`
+	UserGroup    optionalProfileText `json:"user_group"`
 	AvatarPreset optionalProfileText `json:"avatar_preset"`
 }
 
 type profileDetails struct {
 	Email         string `json:"email"`
 	Birthday      string `json:"birthday"`
+	UserGroup     string `json:"user_group"`
 	AvatarPreset  string `json:"avatar_preset"`
 	AvatarVersion int64  `json:"avatar_version"`
 }
@@ -118,30 +121,43 @@ func normalizeOptionalProfile(o optionalProfileText, normalize func(string) (str
 	return &s, ok
 }
 
+func normalizeUserGroup(raw string) (string, bool) {
+	for _, r := range raw {
+		if r < 0x20 || r == 0x7f {
+			return "", false
+		}
+	}
+	s := norm.NFC.String(strings.TrimSpace(raw))
+	if s == "미소속" {
+		s = ""
+	}
+	return s, len([]rune(s)) <= 40
+}
 func normalizeDisplayName(raw string) (string, bool) {
 	s := norm.NFC.String(strings.TrimSpace(raw))
 	return s, s != "" && len(s) <= 192
 }
 
 type app struct {
-	avatarMu  sync.Mutex
-	statuses  map[string]string
-	cleanup   sync.Map
-	limit     int64
-	dir       string
-	db        *sql.DB
-	storage   *storageCrypto
-	mu        sync.Mutex
-	setup     string
-	deadline  time.Time
-	tries     int
-	sockets   map[*peer]bool
-	shutdown  chan struct{}
-	peers     sync.WaitGroup
-	typed     map[[2]string]time.Time
-	lastSweep time.Time
-	attempts  map[string]int
-	reset     time.Time
+	avatarMu      sync.Mutex
+	statuses      map[string]string
+	cleanup       sync.Map
+	limit         int64
+	dir           string
+	db            *sql.DB
+	storage       *storageCrypto
+	mu            sync.Mutex
+	setup         string
+	deadline      time.Time
+	tries         int
+	sockets       map[*peer]bool
+	shutdown      chan struct{}
+	schedulerWake chan struct{}
+	peers         sync.WaitGroup
+	typed         map[[2]string]time.Time
+	lastSweep     time.Time
+	attempts      map[string]int
+	reset         time.Time
 
 	preservedAttachments int // Counted once at startup for the console warning.
 	updateMu             sync.Mutex
@@ -169,7 +185,8 @@ var nameRE = regexp.MustCompile("^[a-zA-Z0-9_.-]{1,48}$")
 func valid(i input) bool {
 	_, emailOK := normalizeOptionalProfile(i.Email, normalizeEmail)
 	_, birthdayOK := normalizeOptionalProfile(i.Birthday, normalizeBirthday)
-	return nameRE.MatchString(i.Username) && strings.TrimSpace(i.DisplayName) != "" && len(i.DisplayName) <= 192 && goodPass(i.Password) && emailOK && birthdayOK
+	_, groupOK := normalizeOptionalProfile(i.UserGroup, normalizeUserGroup)
+	return groupOK && nameRE.MatchString(i.Username) && strings.TrimSpace(i.DisplayName) != "" && len(i.DisplayName) <= 192 && goodPass(i.Password) && emailOK && birthdayOK
 }
 func goodPass(s string) bool { return len([]rune(s)) >= 4 && len(s) <= 512 }
 func newApp(db *sql.DB) (*app, error) {
@@ -188,7 +205,7 @@ func newApp(db *sql.DB) (*app, error) {
 	if plain, e := storage.decText(check); e != nil || !strings.HasPrefix(check, textEnvelope) || plain != "lantalk-storage-key-v1" {
 		return nil, storageKeyError
 	}
-	a := &app{db: db, storage: storage, sockets: map[*peer]bool{}, shutdown: make(chan struct{}), attempts: map[string]int{}}
+	a := &app{db: db, storage: storage, sockets: map[*peer]bool{}, shutdown: make(chan struct{}), schedulerWake: make(chan struct{}, 1), attempts: map[string]int{}}
 	var n int
 	if err := db.QueryRow("select exists(select 1 from app_meta where key='setup_completed') or exists(select 1 from users)").Scan(&n); err != nil {
 		return nil, err
@@ -206,10 +223,11 @@ func newApp(db *sql.DB) (*app, error) {
 func addUser(tx *sql.Tx, i input, role, hashed string) error {
 	email, emailOK := normalizeOptionalProfile(i.Email, normalizeEmail)
 	birthday, birthdayOK := normalizeOptionalProfile(i.Birthday, normalizeBirthday)
-	if !emailOK || !birthdayOK {
+	group, groupOK := normalizeOptionalProfile(i.UserGroup, normalizeUserGroup)
+	if !emailOK || !birthdayOK || !groupOK {
 		return invalid
 	}
-	_, err := tx.Exec("insert into users(id,username,display_name,password_hash,role,must_change_password,created_at,updated_at,email,birthday) values(?,?,?,?,?,?,unixepoch(),unixepoch(),lt_enc(coalesce(?,'')),lt_enc(coalesce(?,'')))", rand.Text(), i.Username, i.DisplayName, hashed, role, role == "member", email, birthday)
+	_, err := tx.Exec("insert into users(id,username,display_name,password_hash,role,must_change_password,created_at,updated_at,email,birthday,user_group) values(?,?,?,?,?,?,unixepoch(),unixepoch(),lt_enc(coalesce(?,'')),lt_enc(coalesce(?,'')),lt_enc(coalesce(?,'')))", rand.Text(), i.Username, i.DisplayName, hashed, role, role == "member", email, birthday, group)
 	return err
 }
 
@@ -220,10 +238,11 @@ func (a *app) patchProfile(w http.ResponseWriter, r *http.Request, key, id strin
 	name, nameOK := normalizeOptionalProfile(p.DisplayName, normalizeDisplayName)
 	email, emailOK := normalizeOptionalProfile(p.Email, normalizeEmail)
 	birthday, birthdayOK := normalizeOptionalProfile(p.Birthday, normalizeBirthday)
+	group, groupOK := normalizeOptionalProfile(p.UserGroup, normalizeUserGroup)
 	preset, presetOK := normalizeOptionalProfile(p.AvatarPreset, normalizeAvatarPreset)
-	if !nameOK || !emailOK || !birthdayOK || !presetOK ||
-		(name == nil && email == nil && birthday == nil && preset == nil) ||
-		(admin && (name == nil || preset != nil)) {
+	if !nameOK || !emailOK || !birthdayOK || !groupOK || !presetOK ||
+		(name == nil && email == nil && birthday == nil && group == nil && preset == nil) ||
+		(admin && (preset != nil || name == nil && group == nil)) {
 		reject(w, 400, invalid.text)
 		return
 	}
@@ -258,10 +277,10 @@ func (a *app) patchProfile(w http.ResponseWriter, r *http.Request, key, id strin
 	var display string
 	var details profileDetails
 	err = tx.QueryRow(`update users set display_name=coalesce(?,display_name),
- email=coalesce(lt_enc(?),email),birthday=coalesce(lt_enc(?),birthday),
+ email=coalesce(lt_enc(?),email),birthday=coalesce(lt_enc(?),birthday),user_group=coalesce(lt_enc(?),user_group),
  avatar_preset=coalesce(?,avatar_preset),avatar_version=case when ? then 0 else avatar_version end,
- updated_at=unixepoch() where id=? returning display_name,lt_dec(email),lt_dec(birthday),avatar_preset,avatar_version`,
-		name, email, birthday, preset, removePhoto, id).Scan(&display, &details.Email, &details.Birthday, &details.AvatarPreset, &details.AvatarVersion)
+ updated_at=unixepoch() where id=? returning display_name,lt_dec(email),lt_dec(birthday),lt_dec(user_group),avatar_preset,avatar_version`,
+		name, email, birthday, group, preset, removePhoto, id).Scan(&display, &details.Email, &details.Birthday, &details.UserGroup, &details.AvatarPreset, &details.AvatarVersion)
 	if errors.Is(err, sql.ErrNoRows) {
 		reject(w, 404, missing.text)
 		return
@@ -292,7 +311,7 @@ func (a *app) patchProfile(w http.ResponseWriter, r *http.Request, key, id strin
 	if !admin {
 		a.notifyUser(id)
 	}
-	result := M{"display_name": display, "email": details.Email, "birthday": details.Birthday}
+	result := M{"display_name": display, "email": details.Email, "birthday": details.Birthday, "user_group": details.UserGroup}
 	if !admin {
 		result["avatar_preset"], result["avatar_version"] = details.AvatarPreset, details.AvatarVersion
 	}
@@ -378,6 +397,11 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	var scheduleBody scheduleInput
 	var holidayBody holidayInput
 	parts0 := strings.Split(path, "/")
+	var extrasBody any
+	extras := extrasRoute(parts0)
+	if extras {
+		extrasBody = extrasPayload(r.Method, parts0)
+	}
 	var wikiBody any
 	if parts0[0] == "wiki" {
 		wikiBody = wikiPayload(parts0)
@@ -405,7 +429,9 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 		favorite := r.Method == "PATCH" && len(parts0) == 3 && parts0[0] == "channels" && parts0[2] == "favorite"
 		reorder := action == "POST channels/favorites/reorder"
 		profilePatch := action == "PATCH auth/profile" || r.Method == "PATCH" && len(parts0) == 4 && parts0[0] == "admin" && parts0[1] == "users" && parts0[3] == "profile"
-		if profilePatch {
+		if extras {
+			target = extrasBody
+		} else if profilePatch {
 			target = &profileBody
 		} else if favorite {
 			target = &favoriteBody
@@ -536,6 +562,14 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 		a.avatar(w, r, parts0[1], user.Id, key)
 		return
 	}
+	if extras {
+		a.chatExtras(w, r, parts0, user, key, extrasBody)
+		return
+	}
+	if r.Method == "GET" && len(parts0) == 3 && parts0[0] == "channels" && parts0[2] == "export" {
+		a.chatExport(w, r, parts0[1], user, key)
+		return
+	}
 	if parts0[0] == "wiki" {
 		if upload {
 			if _, wrapped := r.Body.(*idleStream); !wrapped {
@@ -611,7 +645,7 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 		}
 	case "GET auth/me":
 		var details profileDetails
-		if err = a.db.QueryRow("select lt_dec(email),lt_dec(birthday),avatar_preset,avatar_version from users where id=?", user.Id).Scan(&details.Email, &details.Birthday, &details.AvatarPreset, &details.AvatarVersion); err != nil {
+		if err = a.db.QueryRow("select lt_dec(email),lt_dec(birthday),lt_dec(user_group),avatar_preset,avatar_version from users where id=?", user.Id).Scan(&details.Email, &details.Birthday, &details.UserGroup, &details.AvatarPreset, &details.AvatarVersion); err != nil {
 			fail()
 			return
 		}
@@ -673,7 +707,7 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 		case action == "POST admin/users":
 			reject(w, 400, invalid.text)
 		case action == "GET admin/users":
-			rows, e := a.db.Query("select id,username,display_name,role,is_active,created_at,avatar_version,exists(select 1 from app_meta where key='root_admin_id' and value=users.id),lt_dec(email),lt_dec(birthday),avatar_preset from users order by username")
+			rows, e := a.db.Query("select id,username,display_name,role,is_active,created_at,avatar_version,exists(select 1 from app_meta where key='root_admin_id' and value=users.id),lt_dec(email),lt_dec(birthday),lt_dec(user_group),avatar_preset from users order by username")
 			if e != nil {
 				fail()
 				return
@@ -681,14 +715,14 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 			defer rows.Close()
 			list := []M{}
 			for rows.Next() {
-				var id, name, display, role, email, birthday, preset string
+				var id, name, display, role, email, birthday, group, preset string
 				var active, root bool
 				var created, avatar int64
-				if rows.Scan(&id, &name, &display, &role, &active, &created, &avatar, &root, &email, &birthday, &preset) != nil {
+				if rows.Scan(&id, &name, &display, &role, &active, &created, &avatar, &root, &email, &birthday, &group, &preset) != nil {
 					fail()
 					return
 				}
-				list = append(list, M{"id": id, "username": name, "display_name": display, "role": role, "is_active": active, "created_at": created, "avatar_version": avatar, "is_root": root, "email": email, "birthday": birthday, "avatar_preset": preset})
+				list = append(list, M{"id": id, "username": name, "display_name": display, "role": role, "is_active": active, "created_at": created, "avatar_version": avatar, "is_root": root, "email": email, "birthday": birthday, "user_group": group, "avatar_preset": preset})
 			}
 			if rows.Err() != nil {
 				fail()

@@ -27,7 +27,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const clientVersion = "0.33.0.0"
+const clientVersion = "0.34.0.0"
 
 type UpdateInfo struct {
 	Available, Needed, CanApply                            bool

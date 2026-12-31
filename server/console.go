@@ -367,6 +367,7 @@ func (a *app) serve(srv *http.Server, l net.Listener, cfg settings, certDir, inf
 	for {
 		select {
 		case err := <-done:
+			_ = a.shutdownServer(srv)
 			return err
 		case <-ticker.C:
 			if err := a.sweep(); err != nil {

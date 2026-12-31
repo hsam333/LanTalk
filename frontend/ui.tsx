@@ -365,38 +365,53 @@ function ghost(el: HTMLElement) {
 }
 export function Toast({ text }: { text: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [gone, setGone] = useState(false);
   useEffect(() => {
-    const el = ref.current!;
+    setGone(false);
+  }, [text]);
+  useEffect(() => {
+    if (gone) return;
+    const el = ref.current;
+    if (!el) return;
     el.showPopover?.();
+    let exitTimer = 0;
+    const finish = () => {
+      clearTimeout(exitTimer);
+      el.hidePopover?.();
+      setGone(true);
+    };
     const hide = () => {
       clearTimeout(timer);
       if (!motionEnabled() || !el.matches(":popover-open")) {
-        el.hidePopover?.();
+        finish();
         return;
       }
       el.dataset.leaving = "yes";
-      const done = () => el.hidePopover?.();
-      el.addEventListener("animationend", done, { once: true });
-      el.addEventListener("animationcancel", done, { once: true });
-      setTimeout(done, 400);
+      el.addEventListener("animationend", finish, { once: true });
+      el.addEventListener("animationcancel", finish, { once: true });
+      exitTimer = window.setTimeout(finish, 400);
     };
-    const timer = setTimeout(hide, 2600);
+    const timer = window.setTimeout(hide, 2600);
     const hideNow = () => {
       clearTimeout(timer);
-      el.hidePopover?.();
+      finish();
     };
     document.addEventListener("visibilitychange", hideNow);
     return () => {
       document.removeEventListener("visibilitychange", hideNow);
       clearTimeout(timer);
+      clearTimeout(exitTimer);
       el.hidePopover?.();
     };
-  }, [text]);
+  }, [text, gone]);
   // A layout cleanup still sees the toast in the page; a passive one would not.
   useLayoutEffect(() => {
-    const el = ref.current!;
-    return () => ghost(el);
+    const el = ref.current;
+    return () => {
+      if (el) ghost(el);
+    };
   }, []);
+  if (gone) return null;
   return (
     <div ref={ref} popover="manual" role="status" className="toast">
       {text}

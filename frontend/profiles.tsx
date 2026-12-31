@@ -8,7 +8,7 @@ import React, {
 } from "react";
 import { request, desktop, uploadPhoto, type Profile } from "./transport";
 import { Modal, Toast, useConfirm } from "./ui";
-import { Cake, Mail, X } from "lucide-react";
+import { Cake, Mail, UsersRound, X } from "lucide-react";
 import { useCopy } from "./copy";
 import {
   PresetAvatar,
@@ -120,9 +120,14 @@ export function Profiles({
 function Details({ profile }: { profile: Profile }) {
   const { note, copy } = useCopy("이메일을 복사했습니다.");
   const { email, birthday } = profile;
-  if (!email && !birthday) return null;
   return (
     <dl className="profileDetails">
+      <div>
+        <dt title="소속 그룹">
+          <UsersRound aria-label="소속 그룹" />
+        </dt>
+        <dd>{profile.user_group || "미소속"}</dd>
+      </div>
       {email && (
         <div>
           <dt title="이메일">
@@ -234,14 +239,37 @@ async function convert(f: File) {
 export function ProfileFields({
   email = "",
   birthday = "",
+  group = "",
 }: {
   email?: string;
   birthday?: string;
+  group?: string;
 }) {
   const date = useRef<HTMLInputElement>(null),
     [filled, fill] = useState(!!birthday);
+  const { users } = useContext(Context);
+  const names = [
+    ...new Set(
+      [...users.values()].map((u) => u.user_group || "").filter(Boolean),
+    ),
+  ].sort((a, b) => a.localeCompare(b, "ko"));
   return (
     <>
+      <label>
+        소속 그룹
+        <input
+          name="user_group"
+          list="userGroupNames"
+          maxLength={40}
+          placeholder="예: 개발팀 (비워두면 미소속)"
+          defaultValue={group}
+        />
+        <datalist id="userGroupNames">
+          {names.map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
+      </label>
       <label>
         이메일
         <input

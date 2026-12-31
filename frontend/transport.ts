@@ -10,7 +10,7 @@ export type FileMeta = {
 export type Selection = { Key: string; Name: string };
 export type NativePrefs = { Close: string; Startup: boolean; Warning: string };
 // The one version of this build; versions.test.mjs holds the other three to it.
-export const APP_VERSION = "0.33.0.0";
+export const APP_VERSION = "0.34.0.0";
 let serverVersion = "";
 export const serverVersionSeen = () => serverVersion;
 export function noteServerVersion(v: unknown) {
@@ -73,6 +73,14 @@ type Native = {
     page: string,
     format: string,
     tree: boolean,
+    name: string,
+    key: string,
+  ) => Promise<string>;
+  ExportChat: (
+    cid: string,
+    format: string,
+    fromMs: number,
+    toMs: number,
     name: string,
     key: string,
   ) => Promise<string>;
@@ -297,6 +305,8 @@ export type Profile = {
   email?: string;
   birthday?: string;
   avatar_preset?: string;
+  // "소속 그룹"; empty means 미소속.
+  user_group?: string;
 };
 export type History = {
   live?: boolean;
@@ -383,6 +393,13 @@ function event(f: any) {
     window.dispatchEvent(new Event("lm-calendar"));
   if (kind === "wiki_change" || kind === "hello")
     window.dispatchEvent(new Event("lm-wiki"));
+  // Reminders and scheduled messages: only the owner is ever told.
+  if (kind === "reminder_due")
+    window.dispatchEvent(new CustomEvent("lm-reminders", { detail: f }));
+  if (kind === "hello")
+    window.dispatchEvent(new Event("lm-reminders"));
+  if (kind === "scheduled_change" || kind === "hello")
+    window.dispatchEvent(new Event("lm-scheduled"));
   if (kind === "typing") {
     window.dispatchEvent(new CustomEvent("lm-typing", { detail: f }));
     return;

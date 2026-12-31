@@ -1,5 +1,12 @@
 import React, { memo, useEffect, useRef } from "react";
-import { MessageCircle, Pencil, Pin, SmilePlus, Trash2 } from "lucide-react";
+import {
+  Bell,
+  MessageCircle,
+  Pencil,
+  Pin,
+  SmilePlus,
+  Trash2,
+} from "lucide-react";
 import { Attachments } from "./extras";
 import { CopyButton, MessageText } from "./phase4";
 import { Person, Photo } from "./profiles";
@@ -63,6 +70,7 @@ export type PostActions = {
   pick: (key: string) => void;
   openThread: (id: string) => void;
   readMention: (p: Post) => void;
+  remind: (p: Post) => void;
 };
 
 // Everything a row shows comes in as a plain value, and everything it does goes
@@ -229,6 +237,9 @@ export const PostRow = memo(function PostRow({
             onClick={() => act.current.decorate(p)}
           >
             <Pin />
+          </button>
+          <button aria-label="리마인더" onClick={() => act.current.remind(p)}>
+            <Bell />
           </button>
           {!inThread && (
             <button

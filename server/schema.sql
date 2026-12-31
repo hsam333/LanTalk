@@ -272,3 +272,38 @@ ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT '';
 ALTER TABLE users ADD COLUMN birthday TEXT NOT NULL DEFAULT '';
 ALTER TABLE users ADD COLUMN avatar_preset TEXT NOT NULL DEFAULT '';
 PRAGMA user_version=13;
+
+-- Migration v14
+ALTER TABLE users ADD COLUMN user_group TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE message_reminders (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  remind_at INTEGER NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  fired_at INTEGER NOT NULL DEFAULT 0,
+  dismissed_at INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX idx_message_reminders_user_due ON message_reminders(user_id, dismissed_at, remind_at, id);
+CREATE INDEX idx_message_reminders_pending ON message_reminders(fired_at, remind_at) WHERE fired_at = 0 AND dismissed_at = 0;
+
+CREATE TABLE scheduled_posts (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  root_id TEXT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  message TEXT NOT NULL,
+  send_at INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','sent','canceled','failed')),
+  fail_reason TEXT NOT NULL DEFAULT '',
+  sent_post_id TEXT NULL REFERENCES posts(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX idx_scheduled_posts_due ON scheduled_posts(status, send_at, id) WHERE status = 'pending';
+CREATE INDEX idx_scheduled_posts_user ON scheduled_posts(user_id, channel_id, status, send_at);
+
+PRAGMA user_version=14;

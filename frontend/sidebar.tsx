@@ -77,6 +77,21 @@ export function Sidebar({
   const drafts = useMemo(() => readMarks(marks).byRoom, [marks]);
   const tabs = useRef<HTMLDivElement>(null);
   usePill(tabs);
+  const [view, setView] = useState<"default" | "group">(() => {
+    try {
+      return localStorage.getItem("userListView") === "group"
+        ? "group"
+        : "default";
+    } catch {
+      return "default";
+    }
+  });
+  const pickView = (v: "default" | "group") => {
+    setView(v);
+    try {
+      localStorage.setItem("userListView", v);
+    } catch {}
+  };
   const [tab, select] = useState("사용자"),
     [reveal, setReveal] = useState(""),
     [fold, collapse] = useState<Record<string, boolean>>({}),
@@ -234,6 +249,50 @@ export function Sidebar({
       </div>
     );
   }
+  // Grouped view: named groups A-Z (ko), 미소속 last; online people first.
+  function groupView() {
+    const byGroup = new Map<string, Profile[]>();
+    for (const p of people) {
+      const g = p.user_group || "미소속";
+      byGroup.set(g, [...(byGroup.get(g) || []), p]);
+    }
+    const names = [...byGroup.keys()].sort((a, b) =>
+      a === "미소속" ? 1 : b === "미소속" ? -1 : a.localeCompare(b, "ko-KR"),
+    );
+    return names.map((g) => {
+      const items = byGroup
+        .get(g)!
+        .slice()
+        .sort(
+          (a, b) =>
+            Number((online[b.id] || "offline") !== "offline") -
+              Number((online[a.id] || "offline") !== "offline") ||
+            a.display_name.localeCompare(b.display_name, "ko"),
+        );
+      const key = "그룹:" + g;
+      return (
+        <div
+          className="channelGroup"
+          key={key}
+          data-reveal={reveal === key || undefined}
+          onAnimationEnd={() => setReveal("")}
+        >
+          <button
+            className="groupHead"
+            aria-expanded={!fold[key]}
+            onClick={() => {
+              setReveal(fold[key] ? key : "");
+              collapse({ ...fold, [key]: !fold[key] });
+            }}
+          >
+            <ChevronDown />
+            {g} ({items.length})
+          </button>
+          {!fold[key] && items.map((p) => row(dms.get(p.id), p))}
+        </div>
+      );
+    });
+  }
   function tabButton(name: string, items: (Channel | undefined)[]) {
     let unread = 0,
       mentions = 0;
@@ -273,7 +332,9 @@ export function Sidebar({
       .toLowerCase()
       .includes(quick.trim().normalize().toLowerCase());
   const foundPeople = quick
-      ? people.filter((p) => matches(p.display_name + " @" + p.username))
+      ? people.filter((p) =>
+          matches(p.display_name + " @" + p.username + " " + (p.user_group || "")),
+        )
       : [],
     foundRooms = quick ? rooms.filter((c) => matches(c.name)) : [];
   pickFirst.current = () => {
@@ -334,9 +395,29 @@ export function Sidebar({
             </>
           ) : tab === "사용자" ? (
             <>
+              <div className="viewToggle" role="group" aria-label="사용자 보기">
+                <button
+                  aria-pressed={view === "default"}
+                  onClick={() => pickView("default")}
+                >
+                  기본 보기
+                </button>
+                <button
+                  aria-pressed={view === "group"}
+                  onClick={() => pickView("group")}
+                >
+                  그룹별 보기
+                </button>
+              </div>
               {favorites}
-              {category("온라인", true)}
-              {category("오프라인", false)}
+              {view === "group" ? (
+                groupView()
+              ) : (
+                <>
+                  {category("온라인", true)}
+                  {category("오프라인", false)}
+                </>
+              )}
             </>
           ) : (
             <>
