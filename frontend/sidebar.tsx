@@ -38,6 +38,8 @@ type Props = {
   quick: string;
   finding: boolean;
   finder: React.ReactNode;
+  // Enter in the finder opens whatever matches first.
+  pickFirst: React.MutableRefObject<() => void>;
   toggleFinder: () => void;
   open: (id: string) => void;
   start: (uid: string) => void;
@@ -57,6 +59,7 @@ export function Sidebar({
   quick,
   finding,
   finder,
+  pickFirst,
   toggleFinder,
   open,
   start,
@@ -268,6 +271,20 @@ export function Sidebar({
       .normalize()
       .toLowerCase()
       .includes(quick.trim().normalize().toLowerCase());
+  const foundPeople = quick
+      ? people.filter((p) => matches(p.display_name + " @" + p.username))
+      : [],
+    foundRooms = quick ? rooms.filter((c) => matches(c.name)) : [];
+  pickFirst.current = () => {
+    if (!quick.trim()) return;
+    const p = foundPeople[0],
+      c = foundRooms[0];
+    if (p) {
+      const room = dms.get(p.id);
+      if (room) open(room.id);
+      else start(p.id);
+    } else if (c) open(c.id);
+  };
   return (
     <>
       <div className="sideBar">
@@ -302,14 +319,17 @@ export function Sidebar({
             <>
               <div className="channelGroup">
                 <div className="groupHead">사용자</div>
-                {people
-                  .filter((p) => matches(p.display_name + " @" + p.username))
-                  .map((p) => row(dms.get(p.id), p))}
+                {foundPeople.map((p) => row(dms.get(p.id), p))}
               </div>
               <div className="channelGroup">
                 <div className="groupHead">채널</div>
-                {rooms.filter((c) => matches(c.name)).map((c) => row(c))}
+                {foundRooms.map((c) => row(c))}
               </div>
+              {!foundPeople.length && !foundRooms.length && (
+                <p className="quickEmpty" role="status">
+                  검색 결과가 없습니다.
+                </p>
+              )}
             </>
           ) : tab === "사용자" ? (
             <>

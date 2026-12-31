@@ -121,6 +121,7 @@ function ChannelActions({
   const [members, list] = useState<Profile[]>([]);
   const [people, all] = useState<Profile[]>([]);
   const [filter, query] = useState("");
+  const [ready, loaded] = useState(false);
   const [busy, wait] = useState(false);
   const [err, error] = useState("");
   const [rev, reload] = useState(0);
@@ -136,11 +137,13 @@ function ChannelActions({
   useEffect(() => {
     if (target.tab !== "members") return;
     let stale = false;
+    loaded(false);
     Promise.all([request(path + "/members"), request("users")])
       .then(([m, p]) => {
         if (!stale) {
           list(m);
           all(p);
+          loaded(true);
         }
       })
       .catch((e) => {
@@ -225,14 +228,17 @@ function ChannelActions({
       if (!win) report("새 창이 차단되었습니다. 팝업을 허용해 주세요.");
     }
   }
+  const shown = (items: Profile[]) =>
+    items.filter((p) =>
+      (p.display_name + " " + p.username)
+        .toLowerCase()
+        .includes(filter.trim().toLowerCase()),
+    );
   function rows(items: Profile[], joined: boolean) {
-    return items
-      .filter((p) =>
-        (p.display_name + " " + p.username)
-          .toLowerCase()
-          .includes(filter.trim().toLowerCase()),
-      )
-      .map((p) => (
+    if (!ready) return <p role="status">불러오는 중</p>;
+    if (items.length && !shown(items).length)
+      return <p role="status">찾는 사용자가 없습니다.</p>;
+    return shown(items).map((p) => (
         <div className="memberRow" key={p.id}>
           <Dot state={online[p.id]} />
           <Person id={p.id}>
@@ -385,9 +391,9 @@ function ChannelActions({
                 value={filter}
                 onChange={(e) => query(e.target.value)}
               />
-              <h3>참여 멤버 · {members.length}</h3>
+              <h3>참여 멤버 · {ready ? members.length : "…"}</h3>
               {rows(members, true)}
-              <h3>초대 가능 사용자 · {available.length}</h3>
+              <h3>초대 가능 사용자 · {ready ? available.length : "…"}</h3>
               {rows(available, false)}
             </>
           ) : (

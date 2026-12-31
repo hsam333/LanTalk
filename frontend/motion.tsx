@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Post } from "./transport";
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -196,6 +196,53 @@ export function useFrame() {
   };
 }
 
+// True only once `active` has stayed true for `ms`; false again at once. A
+// fast answer therefore never shows a placeholder for a few frames.
+export function useDelayedFlag(active: boolean, ms = 100) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!active) {
+      setLate(false);
+      return;
+    }
+    const timer = setTimeout(() => setLate(true), ms);
+    return () => clearTimeout(timer);
+  }, [active, ms]);
+  return active && late;
+}
+// A document-shaped placeholder: title, meta line, then paragraph bars.
+export function DocSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="문서 불러오는 중"
+      className="skeleton docSkeleton"
+    >
+      <b className="t" />
+      <b className="m" />
+      {[92, 100, 84, 96, 60].map((w, i) => (
+        <b key={i} style={{ width: w + "%" }} />
+      ))}
+    </div>
+  );
+}
+// Rows or cards matching the file browser view that is about to appear.
+export function RowsSkeleton({ kind }: { kind: "gallery" | "list" | "compact" }) {
+  return (
+    <div
+      role="status"
+      aria-label="파일 불러오는 중"
+      className={"skeleton rowsSkeleton " + kind}
+    >
+      {Array.from({ length: kind === "gallery" ? 8 : 6 }, (_, i) => (
+        <span key={i}>
+          <i />
+          <b />
+        </span>
+      ))}
+    </div>
+  );
+}
 export function Skeleton() {
   return (
     <div role="status" aria-label="대화 불러오는 중" className="skeleton">

@@ -56,6 +56,7 @@ import {
   clearArrival,
   useFrame,
   Skeleton,
+  useDelayedFlag,
   topPanel,
   watchModals,
 } from "./motion";
@@ -83,7 +84,12 @@ import { Reminders } from "./calendar";
 import { openPopup } from "./popup";
 import { notify } from "./phase4";
 import "./phase4.css";
-import { useMention, useAttachments, Typing } from "./extras";
+import {
+  useMention,
+  useAttachments,
+  Typing,
+  clearPreviewFlights,
+} from "./extras";
 
 type User = {
   address: string;
@@ -99,6 +105,7 @@ const days = new Intl.DateTimeFormat("ko-KR", {
   weekday: "short",
 });
 const day = (t: number) => days.format(t);
+const noStore = { subscribe: () => () => {} };
 const Icon = ({ ch }: { ch: Channel }) =>
   ch.type === "D" ? (
     <MessageSquare />
@@ -116,6 +123,7 @@ function Composer({
   send,
   disabled,
   wideArea,
+  outgoing = true,
 }: {
   me: string;
   editLast: () => void;
@@ -125,6 +133,8 @@ function Composer({
   send: (body: string, key: string, file_ids: string[]) => Promise<void>;
   disabled: boolean;
   wideArea?: React.RefObject<HTMLElement | null>;
+  // The main input shows what it is sending at the end of the timeline.
+  outgoing?: boolean;
 }) {
   // useAttachments subscribes to the draft, so this redraws with it.
   const { text, busy, retry } = draft;
@@ -156,7 +166,7 @@ function Composer({
   }
   return (
     <div className="composer">
-      {(busy || retry) && (
+      {outgoing && (busy || retry) && (
         <section
           className={"outgoing" + (retry ? " failed" : "")}
           role="status"
@@ -483,6 +493,7 @@ export function Workspace({
   }, []);
   const [panel, open] = useState(""),
     [term, search] = useState(""),
+    [searching, setSearching] = useState(false),
     [matches, results] = useState<Post[]>([]),
     [picker, emoji] = useState("");
   const [serverChannels, setChannels] = useState<Channel[]>([]);
@@ -576,14 +587,41 @@ export function Workspace({
     threadList = useRef<HTMLDivElement>(null),
     chatBody = useRef<HTMLDivElement>(null),
     threadBody = useRef<HTMLDivElement>(null);
+  // Rooms recently left, kept in this window's memory only (never on disk):
+  // newest last, at most 15, only their live end. Every use is gated, see
+  // remember() and the purge in the refresh below.
+  const rooms = useRef(
+      new Map<string, { hist: History; scrollTop: number; atBottom: boolean }>(),
+    ),
+    selectionGen = useRef(0),
+    restoreTop = useRef<{ id: string; top: number } | undefined>(undefined),
+    restored = useRef(""),
+    bottomNow = useRef(true),
+    offlineNow = useRef(false),
+    [unverified, markUnverified] = useState("");
+  // Another account or server, or this window closing: nothing may outlive it.
+  useEffect(() => {
+    const kept = rooms.current;
+    return () => {
+      kept.clear();
+      clearPreviewFlights();
+    };
+  }, [user.Id]);
   const [collapsed, collapse] = useState(
     () => localStorage.getItem("sidebarCollapsed") === "yes",
   );
   const [quick, filterList] = useState(""),
     [finding, find] = useState(false);
+  // Where the finder's own focus was, it goes back to its button.
+  const pickFirst = useRef<() => void>(() => {});
   function closeFinder() {
+    const inside = !!document.activeElement?.closest(".quickSlot");
     find(false);
     filterList("");
+    if (inside)
+      frame(() =>
+        document.querySelector<HTMLElement>(".sideBar .finder")?.focus(),
+      );
   }
   const quickInput = useRef<HTMLInputElement>(null);
   const { ask, dialog } = useConfirm();
@@ -679,6 +717,8 @@ export function Workspace({
   useEffect(() => {
     if (popout && active) document.title = active.name + " · 랜톡";
   }, [popout, active?.name]);
+  bottomNow.current = bottom;
+  offlineNow.current = offline;
   const posts =
     hist?.id === id && active && hist.joined === active.joined_seq
       ? hist.posts
@@ -691,7 +731,20 @@ export function Workspace({
     emoji?: string;
   }>();
   const [threadLoading, loadingThread] = useState(false);
+  // A fast answer never flashes a placeholder; a slow one shows it after 100ms.
+  const lateChat = useDelayedFlag(!!active && !hist && !offline && !err, 100),
+    lateThread = useDelayedFlag(threadLoading && !offline, 100),
+    lateLoad = useDelayedFlag(loading && !active, 100);
   const room = active ? roomKey(id, active.joined_seq) : "";
+  // What the main input is sending shows as the timeline's last row. The
+  // snapshot is only its state, so typing does not redraw this window.
+  const mainDraft = active ? draftOf(room, id) : undefined;
+  const sendState = useSyncExternalStore(
+    mainDraft?.subscribe ?? noStore.subscribe,
+    () => (mainDraft ? (mainDraft.busy ? 2 : 0) + (mainDraft.retry ? 1 : 0) : 0),
+  );
+  const sending = sendState > 0;
+  const lastAck = useRef("");
   const allMarks = useSyncExternalStore(watchDrafts, draftMarks);
   const marks = React.useMemo(() => readMarks(allMarks).byKey, [allMarks]);
   // A reply has nowhere to go once its first message is deleted.
@@ -916,7 +969,12 @@ export function Workspace({
   const follow = panel === "검색" && scopeSearch === "all" ? undefined : hist;
   useEffect(() => {
     results([]);
-    if (!panel || !id || (panel === "검색" && !term.trim())) return;
+    if (!panel || !id || (panel === "검색" && !term.trim())) {
+      setSearching(false);
+      return;
+    }
+    // Loading spans the debounce too, so "nothing found" never flashes first.
+    setSearching(true);
     let cancelled = false;
     const now = panel !== "검색" || answered.current !== asked;
     answered.current = asked;
@@ -931,10 +989,16 @@ export function Workspace({
             : "channels/" + id + (panel === "멘션" ? "/mentions" : "/pins"),
         )
           .then((items: Post[]) => {
-            if (!cancelled) results(items);
+            if (!cancelled) {
+              results(items);
+              setSearching(false);
+            }
           })
           .catch((e) => {
-            if (!cancelled) report(e);
+            if (!cancelled) {
+              setSearching(false);
+              report(e);
+            }
           });
       },
       now ? 0 : 180,
@@ -944,14 +1008,68 @@ export function Workspace({
       clearTimeout(timeout);
     };
   }, [id, panel, term, follow, scopeSearch, asked]);
+  // The room being left goes to the side, but only a live end that is still
+  // a room this account belongs to, as of the last list from the server.
+  function remember() {
+    const h = cache.current,
+      el = timeline.current,
+      key = current.current;
+    if (popout || !h || !key || h.id !== key || h.has_newer || offlineNow.current)
+      return;
+    const ch = previous.current?.find((c) => c.id === key);
+    if (!ch || ch.joined_seq === null || ch.joined_seq !== h.joined) return;
+    const cut = h.posts.length > 200;
+    rooms.current.delete(key);
+    rooms.current.set(key, {
+      hist: {
+        ...h,
+        live: false,
+        posts: cut ? h.posts.slice(-200) : h.posts,
+        has_more: h.has_more || cut,
+      },
+      scrollTop: el?.scrollTop ?? 0,
+      atBottom: bottomNow.current || cut,
+    });
+    while (rooms.current.size > 15)
+      rooms.current.delete(rooms.current.keys().next().value!);
+  }
   function choose(next: string) {
     if (current.current !== next) {
+      remember();
       current.current = next;
+      selectionGen.current++;
       cache.current = undefined;
       select(next);
       setHist(undefined);
       showThread("");
       pinned(true);
+      restoreTop.current = undefined;
+      restored.current = "";
+      // Open rooms and DMs come back at once while the connection is up and
+      // the membership is the one seen last; the refresh below then checks it.
+      // A private room never does: it waits for the fresh list (see refresh).
+      const saved = rooms.current.get(next),
+        ch = previous.current?.find((c) => c.id === next);
+      if (
+        saved &&
+        ch &&
+        !popout &&
+        !offlineNow.current &&
+        ch.type !== "P" &&
+        ch.joined_seq !== null &&
+        ch.joined_seq === saved.hist.joined
+      ) {
+        rooms.current.delete(next);
+        const h = { ...saved.hist, live: false };
+        cache.current = h;
+        setHist(h);
+        pinned(saved.atBottom);
+        restoreTop.current = saved.atBottom
+          ? undefined
+          : { id: next, top: saved.scrollTop };
+        restored.current = next;
+        markUnverified(next);
+      }
     }
     pending.current = true;
     popup("");
@@ -959,6 +1077,8 @@ export function Workspace({
     error("");
   }
   function report(e: unknown) {
+    if (e instanceof Failure && e.status === 403)
+      rooms.current.delete(current.current);
     error(e instanceof Error ? e.message : String(e));
   }
   useEffect(() => {
@@ -974,6 +1094,7 @@ export function Workspace({
         const g = await generation();
         if (ended) return;
         if (g < 0) {
+          rooms.current.clear();
           down(true);
           await reconnect();
           if (ended) return;
@@ -996,6 +1117,21 @@ export function Workspace({
           previous.current = chans;
           setChannels(chans);
           keepRooms(chans);
+          // Whatever no longer matches the server's list is forgotten, a
+          // private room at the slightest change, so nothing from before a
+          // removal or a rejoin can ever be shown again.
+          for (const [rid, saved] of rooms.current) {
+            const c = chans.find((x) => x.id === rid);
+            if (
+              !c ||
+              c.joined_seq === null ||
+              c.joined_seq !== saved.hist.joined ||
+              (c.type === "P" &&
+                (c.latest_seq !== saved.hist.cursor ||
+                  c.mentions !== saved.hist.mentions))
+            )
+              rooms.current.delete(rid);
+          }
           let ch = chans.find(
             (c) => c.id === current.current && c.joined_seq !== null,
           );
@@ -1016,17 +1152,50 @@ export function Workspace({
               showThread("");
               popup("");
             }
-            const base = cache.current;
+            if (!cache.current && !popout) {
+              // A private room comes back only now, after this fresh list
+              // confirmed the membership and showed no change.
+              const saved = rooms.current.get(key);
+              rooms.current.delete(key);
+              if (
+                saved &&
+                ch.joined_seq !== null &&
+                saved.hist.joined === ch.joined_seq
+              ) {
+                const h = { ...saved.hist, live: false };
+                cache.current = h;
+                setHist(h);
+                pinned(saved.atBottom);
+                restoreTop.current = saved.atBottom
+                  ? undefined
+                  : { id: key, top: saved.scrollTop };
+                restored.current = key;
+              }
+            }
+            const base = cache.current,
+              gen = selectionGen.current;
             const data = await history(
               ch,
               base,
               () => following.current && ch.id === current.current,
             );
-            if (data !== base && version < 0) data.live = false;
-            if (cache.current !== base) pending.current = true;
-            if (!ended && current.current === key && cache.current === base) {
+            const snapshotted = !!base && data !== base && data.live === undefined;
+            if (data !== base && (version < 0 || restored.current === key))
+              data.live = false;
+            if (cache.current !== base || gen !== selectionGen.current)
+              pending.current = true;
+            else if (!ended && current.current === key) {
               cache.current = data;
               setHist(data);
+              if (restored.current === key) {
+                // A snapshot replaced the saved window: its place is gone.
+                if (snapshotted) {
+                  restoreTop.current = undefined;
+                  pinned(true);
+                }
+                restored.current = "";
+              }
+              markUnverified("");
             }
           }
           version = g;
@@ -1039,16 +1208,20 @@ export function Workspace({
         if (ended) return;
         pending.current = true;
         if (e instanceof Failure && e.status === 401) {
+          rooms.current.clear();
+          clearPreviewFlights();
           ended = true;
           void exit(false);
           return;
         }
         if (e instanceof Failure && e.status === 403) {
+          rooms.current.delete(current.current);
           cache.current = undefined;
           setHist(undefined);
           showThread("");
           if (!popout) choose("");
         } else {
+          rooms.current.clear();
           down(true);
           delay =
             Math.min(15000, 500 * 2 ** Math.min(retries++, 5)) +
@@ -1088,9 +1261,15 @@ export function Workspace({
         saved.top + timeline.current.scrollHeight - saved.height;
       return;
     }
+    const back = restoreTop.current;
+    if (timeline.current && back?.id === id) {
+      restoreTop.current = undefined;
+      timeline.current.scrollTop = back.top;
+      return;
+    }
     if (timeline.current && bottom && !hist?.has_newer)
       timeline.current.scrollTop = timeline.current.scrollHeight;
-  }, [hist, bottom]);
+  }, [hist, bottom, sending]);
   useLayoutEffect(() => {
     if (threadList.current && !jumpTo && !focusPost)
       threadList.current.scrollTop = threadList.current.scrollHeight;
@@ -1105,7 +1284,8 @@ export function Workspace({
         last.created_seq > active.last_read_root_seq &&
         document.visibilityState === "visible" &&
         document.hasFocus() &&
-        !offline
+        !offline &&
+        unverified !== id
       ) {
         void request("channels/" + id + "/read", "POST", {
           seq: last.created_seq,
@@ -1119,9 +1299,18 @@ export function Workspace({
     mark();
     window.addEventListener("focus", mark);
     return () => window.removeEventListener("focus", mark);
-  }, [id, last?.created_seq, active?.last_read_root_seq, bottom, offline]);
+  }, [
+    id,
+    last?.created_seq,
+    active?.last_read_root_seq,
+    bottom,
+    offline,
+    unverified,
+  ]);
   // Attachments can only be given back while the session still lives.
   async function leave() {
+    rooms.current.clear();
+    clearPreviewFlights();
     await Promise.race([
       dropDrafts(() => true),
       new Promise((done) => setTimeout(done, 2000)),
@@ -1161,6 +1350,7 @@ export function Workspace({
       file_ids: string[],
     ) => {
       if (!active || current.current !== active.id) throw Error("채널 전환 중");
+      if (!parentId) lastAck.current = "";
       try {
         const ack: Post = await request(
           "channels/" + active.id + "/posts",
@@ -1173,6 +1363,7 @@ export function Workspace({
           },
         );
         pending.current = true;
+        if (!parentId) lastAck.current = ack.id;
         // Keep the event cursor unchanged. Replay merges this ACK by server ID.
         const saved = cache.current;
         if (
@@ -1314,6 +1505,9 @@ export function Workspace({
     );
   }
   const choices = channels.filter((c) => c.joined_seq === null);
+  const found = choices.filter((c) =>
+    c.name.toLowerCase().includes(filter.trim().toLowerCase()),
+  );
   jumps.current = {
     room: (cid) => {
       if (!channels.some((c) => c.id === cid && c.joined_seq !== null)) return;
@@ -1427,13 +1621,18 @@ export function Workspace({
                   value={quick}
                   onChange={(e) => filterList(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                    if (e.key === "Escape") {
                       e.preventDefault();
                       closeFinder();
+                    } else if (e.key === "Enter") {
+                      e.preventDefault();
+                      pickFirst.current();
                     }
                   }}
                 />
               }
+              pickFirst={pickFirst}
               open={openConversation}
               start={(uid) => {
                 closeFinder();
@@ -1601,7 +1800,9 @@ export function Workspace({
           {!active ? (
             <div className="welcome">
               {loading ? (
-                <Skeleton />
+                lateLoad ? (
+                  <Skeleton />
+                ) : null
               ) : popout ? (
                 <p>이 채널에 더 이상 접근할 수 없습니다.</p>
               ) : (
@@ -1652,7 +1853,7 @@ export function Workspace({
                   }}
                 >
                   <div className="stretchBody">
-                    {!hist && !offline && !err && <Skeleton />}
+                    {lateChat && <Skeleton />}
                     <div className="intro" hidden={!hist}>
                       <Icon ch={active} />
                       <h2>{active.name}</h2>
@@ -1683,6 +1884,30 @@ export function Workspace({
                         {message(p)}
                       </React.Fragment>
                     ))}
+                    {mainDraft &&
+                      sending &&
+                      !hist?.has_newer &&
+                      !roots.some((p) => p.id === lastAck.current) && (
+                        <section
+                          className={
+                            "outgoing" + (mainDraft.retry ? " failed" : "")
+                          }
+                          role="status"
+                        >
+                          <Photo id={user.Id} name={display} />
+                          <div className="body">
+                            <b>{display}</b>{" "}
+                            <small>
+                              {mainDraft.retry ? "전송 실패" : "전송 중"}
+                              {mainDraft.files.length > 0 &&
+                                " · 첨부 " + mainDraft.files.length + "개"}
+                            </small>
+                            <div className="text">
+                              {mainDraft.text || mainDraft.files[0]?.name}
+                            </div>
+                          </div>
+                        </section>
+                      )}
                   </div>
                 </div>
                 {!bottom && (
@@ -1722,6 +1947,7 @@ export function Workspace({
                 send={compose()}
                 disabled={offline || !hist}
                 wideArea={chatBody}
+                outgoing={false}
               />
               <div className="dropOverlay" aria-hidden="true">
                 여기에 파일을 놓아 첨부하기
@@ -1803,7 +2029,12 @@ export function Workspace({
                     </div>
                   ),
                 )}
-                {(panel === "멘션" ? !active.mentions : !matches.length) && (
+                {searching && (
+                  <div className="day" role="status">
+                    불러오는 중
+                  </div>
+                )}
+                {!searching && !matches.length && (
                   <div className="day">
                     {panel === "검색" && !term.trim()
                       ? "검색어를 입력하세요"
@@ -1839,7 +2070,7 @@ export function Workspace({
                 <div className="stretchBody">
                   {message(parent, true)}
                   <div className="day">답글</div>
-                  {threadLoading && !offline && <Skeleton />}
+                  {lateThread && <Skeleton />}
                   {replies
                     .filter((p) => p.root_id === root)
                     .map((p) => message(p, true))}
@@ -1992,8 +2223,7 @@ export function Workspace({
                   value={filter}
                   onChange={(e) => query(e.target.value)}
                 />
-                {choices
-                  .filter((c) => c.name.includes(filter))
+                {found
                   .map((c) => (
                     <button
                       key={c.id}
@@ -2005,7 +2235,11 @@ export function Workspace({
                       <b>참여</b>
                     </button>
                   ))}
-                {!choices.length && <p>새로 참여할 공개 채널이 없습니다.</p>}
+                {!choices.length ? (
+                  <p>새로 참여할 공개 채널이 없습니다.</p>
+                ) : (
+                  !found.length && <p role="status">찾는 채널이 없습니다.</p>
+                )}
               </>
             )}
           </Modal>

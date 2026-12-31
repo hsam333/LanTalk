@@ -30,13 +30,17 @@ import {
 } from "lucide-react";
 import { Failure, request, type Channel, type FileMeta } from "./transport";
 import { bytes } from "./fileManager";
-import { motionEnabled } from "./motion";
+import { DocSkeleton, motionEnabled, useDelayedFlag } from "./motion";
 import { ThemeToggle } from "./settings";
 import { Modal, Segments, Toast, useConfirm } from "./ui";
 import { inspectWiki, bodyFiles, dropImages, type Format } from "./wikiConv";
 import { BodyFiles, DocIcon, IconPicker } from "./wikiParts";
 import { WikiText, normal, plain } from "./wikiText";
-import { exportWiki, type ExportFormat } from "./wikiExport";
+import {
+  exportWiki,
+  type ExportFormat,
+  type ExportProgress,
+} from "./wikiExport";
 import { WikiEditor, type Guard, type Values } from "./wikiEditor";
 import {
   adoptDrafts,
@@ -144,6 +148,7 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
     [view, show] = useState<View>("all"),
     [page, setPage] = useState<WikiPage>(),
     [loading, wait] = useState(false),
+    lateLoading = useDelayedFlag(loading, 100),
     [editing, setEditing] = useState<Editing>(),
     [query, search] = useState(""),
     [modal, popup] = useState<
@@ -174,14 +179,33 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
     trail = useRef<string[]>([]);
   const [depth, deepen] = useState(0);
   const say = (text: string) => tell({ text, key: Date.now() });
-  const [exporting, progress] = useState("");
+  const [bar, setBar] = useState<ExportBarState>();
   const exporter = useRef<AbortController>(undefined);
-  useEffect(() => () => exporter.current?.abort(), []);
+  const barTimer = useRef(0);
+  useEffect(
+    () => () => {
+      exporter.current?.abort();
+      clearTimeout(barTimer.current);
+    },
+    [],
+  );
+  const closeBar = () => {
+    clearTimeout(barTimer.current);
+    setBar((b) => (b ? { ...b, leaving: true } : b));
+  };
   async function download(p: WikiSummary, format: ExportFormat, tree: boolean) {
     if (exporter.current) return say("다른 문서를 내보내는 중입니다.");
     const job = (exporter.current = new AbortController());
     warn("");
-    progress("내보내기 준비 중…");
+    clearTimeout(barTimer.current);
+    const label = tree ? ".zip" : "." + format;
+    setBar({
+      id: Date.now(),
+      title: p.title,
+      label,
+      phase: "run",
+      progress: { text: "내보내기 준비 중…" },
+    });
     try {
       const name = await exportWiki({
         id: p.id,
@@ -190,14 +214,21 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
         tree,
         titles,
         signal: job.signal,
-        progress,
+        progress: (progress) =>
+          setBar((b) => (b && b.phase === "run" ? { ...b, progress } : b)),
       });
-      if (name) say("'" + name + "' 저장했습니다.");
+      if (name) {
+        say("'" + name + "' 저장했습니다.");
+        setBar((b) =>
+          b ? { ...b, phase: "done", progress: { text: "저장 완료", percent: 100 } } : b,
+        );
+        barTimer.current = window.setTimeout(closeBar, 1600);
+      } else closeBar();
     } catch (e) {
-      warn(message(e));
+      // Cancelled or not, a failed export leaves its reason on the bar.
+      setBar((b) => (b ? { ...b, phase: "error", error: message(e) } : b));
     } finally {
       exporter.current = undefined;
-      progress("");
     }
   }
   const admin = user.Role === "admin";
@@ -997,9 +1028,15 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
             />
           ) : (
             <div className="wikiMain">
-              <p className="wikiEmpty" role="status">
-                {loading ? "문서를 불러오는 중" : "문서를 선택하세요."}
-              </p>
+              {loading ? (
+                lateLoading ? (
+                  <DocSkeleton />
+                ) : null
+              ) : (
+                <p className="wikiEmpty" role="status">
+                  문서를 선택하세요.
+                </p>
+              )}
             </div>
           )
         ) : view === "drafts" ? (
@@ -1285,13 +1322,99 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
         />
       )}
       {dialog}
-      {exporting && (
-        <div className="wikiExporting" role="status">
-          <span>{exporting}</span>
-          <button onClick={() => exporter.current?.abort()}>취소</button>
-        </div>
+      {bar && (
+        <ExportBar
+          key={bar.id}
+          bar={bar}
+          cancel={() => {
+            exporter.current?.abort();
+            closeBar();
+          }}
+          close={closeBar}
+          gone={() => setBar((b) => (b?.id === bar.id ? undefined : b))}
+        />
       )}
       {note.text && <Toast key={note.key} text={note.text} />}
+    </div>
+  );
+}
+
+type ExportBarState = {
+  id: number;
+  title: string;
+  label: string;
+  phase: "run" | "done" | "error";
+  progress: ExportProgress;
+  error?: string;
+  leaving?: boolean;
+};
+// Rises from the bottom of the wiki while a document is being saved. A bar
+// that is leaving is removed when its exit ends, or at once without motion.
+function ExportBar({
+  bar,
+  cancel,
+  close,
+  gone,
+}: {
+  bar: ExportBarState;
+  cancel: () => void;
+  close: () => void;
+  gone: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!bar.leaving) return;
+    if (!motionEnabled()) return gone();
+    const el = ref.current;
+    el?.addEventListener("animationend", gone, { once: true });
+    el?.addEventListener("animationcancel", gone, { once: true });
+    const timer = setTimeout(gone, 400);
+    return () => {
+      clearTimeout(timer);
+      el?.removeEventListener("animationend", gone);
+      el?.removeEventListener("animationcancel", gone);
+    };
+  }, [bar.leaving]);
+  const { percent } = bar.progress;
+  return (
+    <div
+      ref={ref}
+      className="wikiExportBar wikiExporting"
+      data-phase={bar.phase}
+      data-leaving={bar.leaving || undefined}
+      role={bar.phase === "error" ? "alert" : "status"}
+    >
+      <div className="wikiExportHead">
+        <b title={bar.title}>{bar.title}</b>
+        <small>{bar.label}</small>
+      </div>
+      <span className="wikiExportText">
+        {bar.phase === "error" ? bar.error : bar.progress.text}
+      </span>
+      {bar.phase !== "error" && (
+        <span
+          className="wikiExportMeter"
+          role="progressbar"
+          aria-label="내보내기 진행률"
+          aria-valuenow={percent}
+          data-indeterminate={percent === undefined || undefined}
+        >
+          <i
+            style={
+              percent === undefined
+                ? undefined
+                : { transform: "scaleX(" + Math.min(1, percent / 100) + ")" }
+            }
+          />
+        </span>
+      )}
+      {bar.phase === "run" ? (
+        <button onClick={cancel}>취소</button>
+      ) : (
+        <button aria-label="알림 닫기" onClick={close}>
+          <X />
+        </button>
+      )}
     </div>
   );
 }

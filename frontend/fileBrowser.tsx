@@ -20,6 +20,7 @@ import { Segments, Modal, Toast, menuPoint, useConfirm } from "./ui";
 import { Combo, type Option } from "./combo";
 import { bytes } from "./fileManager";
 import { Attachment, Preview, Viewer } from "./extras";
+import { RowsSkeleton, useDelayedFlag } from "./motion";
 import { DownloadPanel, startDownload, startDownloads } from "./downloads";
 import "./fileBrowser.css";
 
@@ -137,6 +138,8 @@ export function FileBrowserModal({
     [totalBytes, setTotalBytes] = useState(0),
     [more, setMore] = useState(false),
     [loading, wait] = useState(false),
+    // The rows on screen answer an earlier question of the same room or source.
+    [requery, setRequery] = useState(false),
     [err, error] = useState(""),
     [expanded, expand] = useState<Set<string>>(new Set()),
     [viewer, setViewer] = useState(-1),
@@ -165,7 +168,9 @@ export function FileBrowserModal({
     el.style.transformOrigin =
       near(menu.x - x, r.width) + "px " + near(menu.y - y, r.height) + "px";
   }, [menu]);
+  const lateLoading = useDelayedFlag(loading && !items.length, 100);
   const gen = useRef(0),
+    scopeKey = useRef(""),
     timer = useRef(0),
     // The conditions of the list on screen, and the text they were typed with.
     loaded = useRef(""),
@@ -210,7 +215,10 @@ export function FileBrowserModal({
     } catch (e) {
       if (my === gen.current) error(String(e));
     } finally {
-      if (my === gen.current) wait(false);
+      if (my === gen.current) {
+        wait(false);
+        if (reset) setRequery(false);
+      }
     }
   }
   useEffect(() => {
@@ -218,7 +226,23 @@ export function FileBrowserModal({
     // this one still waits for the typing to end.
     gen.current++;
     clearTimeout(timer.current);
-    if (loaded.current === condition) return wait(false);
+    // Another room, source or kind of search: the old rows answer a question
+    // nobody asks any more. Same scope: they stay, dimmed, until the new ones land.
+    const place = [source, channelId].join("|");
+    if (scopeKey.current && scopeKey.current !== place) {
+      setItems([]);
+      setTotal(0);
+      setTotalBytes(0);
+      setMore(false);
+      choose(new Set());
+      offset.current = 0;
+    }
+    scopeKey.current = place;
+    if (loaded.current === condition) {
+      setRequery(false);
+      return wait(false);
+    }
+    setRequery(true);
     wait(true);
     const typing = typed.current !== q;
     typed.current = q;
@@ -567,9 +591,14 @@ export function FileBrowserModal({
           {err}
         </p>
       )}
-      <div className={"fbList " + view}>
+      <div
+        className={"fbList " + view + (requery && items.length ? " dimmed" : "")}
+        inert={requery && items.length > 0}
+        aria-busy={loading}
+      >
         <div className="stretchBody">
           {!loading && !items.length && <p>표시할 파일이 없습니다.</p>}
+          {lateLoading && <RowsSkeleton kind={view} />}
           {view === "compact"
             ? items.map((f) => (
                 <div
@@ -755,6 +784,17 @@ export function FileBrowserModal({
                       {badge(f)} · {bytes(f.size)}
                     </small>
                     <Attachment compact file={toMeta(f)} />
+                    <button
+                      className="fbCardMore"
+                      aria-label="더 보기"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const r = e.currentTarget.getBoundingClientRect();
+                        setMenu({ x: r.left, y: r.bottom, item: f });
+                      }}
+                    >
+                      <MoreVertical />
+                    </button>
                   </div>
                 ))}
         </div>

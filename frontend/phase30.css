@@ -378,3 +378,223 @@ button:focus-visible {
 :where(.workspace small) {
   font-size: 11px;
 }
+
+/* Phase 31: delayed placeholders, dimmed re-queries, picture fade, export bar */
+.skeleton.docSkeleton {
+  width: min(560px, 90%);
+  margin: 18px auto;
+  gap: 10px;
+}
+.skeleton.docSkeleton b {
+  display: block;
+  width: 100%;
+  height: 11px;
+  position: relative;
+  overflow: hidden;
+}
+.skeleton.docSkeleton b.t {
+  height: 24px;
+  width: 55%;
+}
+.skeleton.docSkeleton b.m {
+  height: 10px;
+  width: 30%;
+  margin-bottom: 8px;
+}
+.skeleton.rowsSkeleton {
+  width: 100%;
+  padding: 8px 12px;
+}
+.skeleton.rowsSkeleton b {
+  width: 55%;
+}
+.skeleton.rowsSkeleton.gallery {
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+}
+.skeleton.rowsSkeleton.gallery span {
+  flex-direction: column;
+  align-items: stretch;
+}
+.skeleton.rowsSkeleton.gallery i {
+  width: 100%;
+  height: 90px;
+}
+.skeleton.rowsSkeleton.compact {
+  gap: 6px;
+}
+.skeleton.rowsSkeleton.compact i {
+  height: 18px;
+  width: 18px;
+}
+.fbList.dimmed {
+  opacity: 0.55;
+}
+.fbCardMore {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-still], [data-reduce="yes"]) .fbList {
+    transition: opacity 120ms ease-out;
+  }
+  html:not([data-still], [data-reduce="yes"]) img[data-fade] {
+    opacity: 0;
+    transition: opacity var(--dur-gentle, 250ms) ease-out;
+  }
+  html:not([data-still], [data-reduce="yes"]) img[data-fade][data-ready] {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  img[data-fade] {
+    opacity: 1;
+    transition: none;
+  }
+}
+html[data-still] img[data-fade],
+html[data-reduce="yes"] img[data-fade] {
+  opacity: 1;
+  transition: none;
+}
+
+/* B-37: bottom-up export bar inside the wiki window */
+.wikiExporting.wikiExportBar {
+  position: absolute;
+  inset: auto 0 14px 0;
+  right: 0;
+  margin-inline: auto;
+  width: min(440px, calc(100% - 28px));
+  z-index: 20;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "head act" "text act" "meter meter";
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 3px;
+  padding: 9px 10px 9px 14px;
+  border-radius: 12px;
+  font-size: 12.5px;
+}
+.wikiExportBar .wikiExportHead {
+  grid-area: head;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.wikiExportBar .wikiExportHead b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.wikiExportBar .wikiExportHead small {
+  flex: none;
+  color: var(--muted);
+}
+.wikiExportBar .wikiExportText {
+  grid-area: text;
+  color: var(--muted);
+  white-space: normal;
+}
+.wikiExportBar[data-phase="error"] .wikiExportText {
+  color: #b94f31;
+  grid-area: text;
+}
+[data-theme="dark"] .wikiExportBar[data-phase="error"] .wikiExportText {
+  color: #ffb6a8;
+}
+.wikiExportBar > button {
+  grid-area: act;
+  align-self: center;
+}
+.wikiExportBar .wikiExportMeter {
+  grid-area: meter;
+  position: relative;
+  display: block;
+  height: 4px;
+  margin-top: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: #83a69c30;
+}
+.wikiExportBar .wikiExportMeter i {
+  position: absolute;
+  inset: 0;
+  display: block;
+  background: var(--green, #08705f);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.wikiExportBar .wikiExportMeter[data-indeterminate] i {
+  transform: none;
+  background: linear-gradient(90deg, transparent, #17977c88, transparent);
+}
+.wikiExportBar[data-phase="done"] .wikiExportMeter i {
+  transform: scaleX(1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-still], [data-reduce="yes"]) .wikiExportBar {
+    animation: popRise var(--dur-sheet-in, 230ms) var(--spring-sheet, ease-out);
+  }
+  html:not([data-still], [data-reduce="yes"]) .wikiExportBar[data-leaving] {
+    animation: fadeOut var(--dur-sheet-out, 130ms) ease-in forwards;
+  }
+  html:not([data-still], [data-reduce="yes"])
+    .wikiExportBar
+    .wikiExportMeter:not([data-indeterminate])
+    i {
+    transition: transform 150ms linear;
+  }
+  html:not([data-still], [data-reduce="yes"])
+    .wikiExportBar
+    .wikiExportMeter[data-indeterminate]
+    i {
+    animation: glint 1.2s ease-in-out infinite;
+  }
+}
+.quickEmpty {
+  margin: 10px 14px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.outgoing.sending {
+  animation: none;
+}
+
+/* L3: what is being sent is the timeline's last row, shaped like a post */
+.stretchBody > .outgoing {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+}
+.stretchBody > .outgoing .body {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  opacity: 0.62;
+}
+.stretchBody > .outgoing .text {
+  white-space: pre-wrap;
+}
+.stretchBody > .outgoing small {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.stretchBody > .outgoing.failed small {
+  color: #b94f31;
+}
+[data-theme="dark"] .stretchBody > .outgoing.failed small {
+  color: #ffb6a8;
+}
+.stretchBody > .outgoing.failed .body {
+  opacity: 1;
+}

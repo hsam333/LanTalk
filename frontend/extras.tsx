@@ -4,7 +4,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Meter } from "./motion";
+import { Meter, motionEnabled } from "./motion";
 import { Download, Paperclip, X, ZoomIn, ZoomOut } from "lucide-react";
 import {
   desktop,
@@ -19,17 +19,39 @@ import { bytes } from "./fileManager";
 import { Modal } from "./ui";
 import { registerDropTarget } from "./drop";
 import { Uploads } from "./uploads";
+// One request per file while it is in flight, so the same picture shown twice
+// (a chat, a thread, the file browser) is asked for once. An entry leaves the
+// map the moment it settles, and a sign-out or unmount empties it.
+const previews = new Map<string, Promise<string>>();
+export const clearPreviewFlights = () => previews.clear();
+function previewUrl(id: string) {
+  let flight = previews.get(id);
+  if (!flight) {
+    flight = desktop!.Preview(id);
+    previews.set(id, flight);
+    const done = () => {
+      if (previews.get(id) === flight) previews.delete(id);
+    };
+    flight.then(done, done);
+  }
+  return flight;
+}
 export function Preview({ file: f }: { file: FileMeta }) {
   const ref = useRef<HTMLImageElement>(null);
   const [src, set] = useState("");
+  // A picture that is not there yet fades in; one that is, does not blink.
+  // data-ready is set on the element itself, never through a redraw.
+  const [fade] = useState(() => motionEnabled());
+  const settle = (el: HTMLImageElement | null) => {
+    if (el) el.dataset.ready = "yes";
+  };
   useEffect(() => {
     if (!desktop) return;
     let live = true;
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) {
         observer.disconnect();
-        desktop!
-          .Preview(f.id)
+        previewUrl(f.id)
           .then((url) => {
             if (live) set(url);
           })
@@ -44,9 +66,15 @@ export function Preview({ file: f }: { file: FileMeta }) {
   }, [f.id]);
   return (
     <img
-      ref={ref}
+      ref={(el) => {
+        ref.current = el;
+        if (el?.complete && el.naturalWidth) settle(el);
+      }}
       draggable={false}
       loading="lazy"
+      data-fade={fade || undefined}
+      onLoad={(e) => settle(e.currentTarget)}
+      onError={(e) => settle(e.currentTarget)}
       src={desktop ? src || undefined : "/api/v1/files/" + f.id + "/preview"}
       alt={f.name}
     />

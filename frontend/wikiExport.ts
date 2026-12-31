@@ -17,6 +17,13 @@ type Subtree = {
   is_tree: boolean;
   pages: (PngPage & { rel_dir: string; file_stem: string })[];
 };
+// percent is left out while the total is unknown (an indeterminate bar).
+export type ExportProgress = {
+  text: string;
+  percent?: number;
+  current?: number;
+  total?: number;
+};
 export type ExportJob = {
   id: string;
   title: string;
@@ -24,7 +31,7 @@ export type ExportJob = {
   tree: boolean;
   titles: Set<string>;
   signal: AbortSignal;
-  progress: (text: string) => void;
+  progress: (p: ExportProgress) => void;
 };
 
 // The server applies the full rules; this only names a lone page.
@@ -50,9 +57,22 @@ async function fromServer(job: ExportJob) {
     const key = "export-" + crypto.randomUUID();
     const cancel = () => void desktop!.CancelTransfer(key);
     signal.addEventListener("abort", cancel);
+    // The server builds first (nothing to count), then the bytes stream in.
+    const poll = setInterval(async () => {
+      try {
+        const n = await desktop!.Progress(key);
+        if (signal.aborted) return;
+        job.progress(
+          n > 0
+            ? { text: "저장하는 중 · " + n + "%", percent: n }
+            : { text: "문서를 만드는 중…" },
+        );
+      } catch {}
+    }, 150);
     try {
       return await desktop.ExportWiki(id, format, tree, fallback, key);
     } finally {
+      clearInterval(poll);
       signal.removeEventListener("abort", cancel);
     }
   }
@@ -73,7 +93,26 @@ async function fromServer(job: ExportJob) {
     res.headers.get("Content-Disposition") ?? "",
   );
   const name = encoded ? decodeURIComponent(encoded[1]) : fallback;
-  download(name, await res.blob());
+  // Counted from Content-Length when the server says it, else just shimmering.
+  const size = Number(res.headers.get("Content-Length")) || 0;
+  const parts: BlobPart[] = [];
+  if (res.body) {
+    const reader = res.body.getReader();
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value as BlobPart);
+      got += value.length;
+      const n = Math.min(99, Math.floor((got * 100) / size));
+      job.progress(
+        size
+          ? { text: "내려받는 중 · " + n + "%", percent: n }
+          : { text: "내려받는 중…" },
+      );
+    }
+  } else parts.push(await res.blob());
+  download(name, new Blob(parts, { type: res.headers.get("Content-Type") ?? "" }));
   return name;
 }
 
@@ -129,24 +168,38 @@ async function images(job: ExportJob) {
       tree?.pages ?? [await request("wiki/pages/" + job.id)];
     const entries: ZipEntry[] = [];
     let total = 0;
+    // Drawing is nine tenths of the work, the zip and the write the rest.
     for (const [i, page] of pages.entries()) {
-      job.progress(
-        pages.length > 1
-          ? `이미지 변환 중 (${i + 1} / ${pages.length}) · ${page.title}`
-          : "이미지 변환 중",
-      );
+      job.progress({
+        text:
+          pages.length > 1
+            ? `이미지 변환 중 (${i + 1} / ${pages.length}) · ${page.title}`
+            : "이미지 변환 중",
+        percent: Math.round((i * 90) / pages.length),
+        current: i + 1,
+        total: pages.length,
+      });
       const data = await pagePng(page, job.titles, job.signal);
       job.signal.throwIfAborted();
       total += data.length;
       if (total > 200 * 1024 * 1024)
         throw new Error("내보내기 용량 한도(200MB)를 초과했습니다.");
-      if (!zip) return await out.write(data);
+      if (!zip) {
+        job.progress({ text: "저장하는 중…", percent: 95 });
+        return await out.write(data);
+      }
       entries.push({
         path: page.rel_dir + "/" + page.file_stem + ".png",
         data,
         mtime: new Date(page.updated_at),
       });
     }
+    job.progress({
+      text: "압축하여 저장하는 중…",
+      percent: 95,
+      current: pages.length,
+      total: pages.length,
+    });
     return await out.write(buildZip(entries));
   } finally {
     await out.cancel();
