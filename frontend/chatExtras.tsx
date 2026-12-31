@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bell,
+  BarChart3,
   BellRing,
   CalendarClock,
   Clock,
   Download,
   Ellipsis,
+  Megaphone,
   Pencil,
   Send,
   Trash2,
@@ -880,10 +882,14 @@ export function ChatMore({
   channel,
   goto,
   exportChat,
+  newPoll,
+  newNotice,
 }: {
   channel: Channel;
   goto: (r: PostRef) => void;
   exportChat: (c: Channel) => void;
+  newPoll: () => void;
+  newNotice: () => void;
 }) {
   const [open, setOpen] = useState(false),
     [view, setView] = useState<"" | "reminders" | "scheduled">("");
@@ -931,6 +937,26 @@ export function ChatMore({
             예약된 메시지
             {waiting > 0 && <em className="unreadBadge">{waiting}</em>}
           </button>
+          <button
+            onClick={() => {
+              setOpen(false);
+              newPoll();
+            }}
+          >
+            <BarChart3 />
+            투표 만들기
+          </button>
+          {channel.type !== "D" && (
+            <button
+              onClick={() => {
+                setOpen(false);
+                newNotice();
+              }}
+            >
+              <Megaphone />
+              공지 작성
+            </button>
+          )}
           <button
             onClick={() => {
               setOpen(false);

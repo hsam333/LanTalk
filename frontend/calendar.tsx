@@ -29,6 +29,7 @@ import {
   type Profile,
   request,
   desktop,
+  type Task,
 } from "./transport";
 import { Attachments, useAttachments } from "./extras";
 import { Modal, Segments, Toast, useConfirm } from "./ui";
@@ -64,6 +65,8 @@ type Item = {
   repeat_until: number;
   remind_minutes: number;
   files: FileMeta[];
+  // A task due that day; shown read-only (edited in the 업무 보드).
+  task?: Task;
 };
 type Source = {
   id: string;
@@ -118,6 +121,30 @@ function tint(id: string) {
   let hash = 0;
   for (const c of id) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
   return id ? palette[1 + (hash % (palette.length - 1))] : palette[0];
+}
+const taskStatus = { todo: "대기", doing: "진행", done: "완료" };
+// A task's due date as an all-day calendar entry.
+function taskItem(t: Task): Item {
+  const start = parse(t.due_date + "T00:00");
+  return {
+    id: "task:" + t.id,
+    owner_id: t.creator_id,
+    display_name: t.assignee_name || t.creator_name,
+    channel_id: t.scope === "channel" ? t.channel_id || "" : "",
+    scope: "task",
+    title: "[할 일] " + t.title,
+    memo: "",
+    color: "",
+    start_at: start,
+    end_at: start + day,
+    series_start: start,
+    all_day: true,
+    repeat_rule: "",
+    repeat_until: 0,
+    remind_minutes: 0,
+    files: [],
+    task: t,
+  };
 }
 const personal: Source = { id: "", name: "내 일정", tint: tint("") };
 const load = (from: number, to: number): Promise<Item[]> =>
@@ -456,6 +483,7 @@ function Planner({
     [view, setView] = useState("month"),
     [disabled, exclude] = useState<string[]>([]);
   const [rows, setRows] = useState<Item[]>([]),
+    [tasks, setTasks] = useState<Task[]>([]),
     [loading, busy] = useState(false),
     [error, warn] = useState("");
   const [editor, edit] = useState<Editor>(),
@@ -563,7 +591,9 @@ function Planner({
   );
   const visible = sources.filter((src) => !disabled.includes(src.id));
   const byId = new Map(visible.map((src) => [src.id, src]));
-  const filtered = rows.filter((s) => byId.has(s.channel_id));
+  const filtered = [...rows, ...tasks.map(taskItem)]
+    .filter((s) => byId.has(s.channel_id))
+    .sort((a, b) => a.start_at - b.start_at);
   const onDay = (d: number) =>
     filtered.filter(
       (s) => s.start_at < d + day && (s.end_at > d || s.start_at >= d),
@@ -609,6 +639,19 @@ function Planner({
       ended = true;
     };
   }, [from, to, revision]);
+  useEffect(() => {
+    let ended = false;
+    const fetchTasks = () =>
+      request("tasks?from=" + date(from) + "&to=" + date(to - day))
+        .then((r: Task[]) => !ended && setTasks(r.filter((t) => t.due_date)))
+        .catch(() => !ended && setTasks([]));
+    void fetchTasks();
+    window.addEventListener("lm-tasks", fetchTasks);
+    return () => {
+      ended = true;
+      window.removeEventListener("lm-tasks", fetchTasks);
+    };
+  }, [from, to, revision, offline]);
   function refresh() {
     window.dispatchEvent(new Event("lm-calendar"));
   }
@@ -657,6 +700,25 @@ function Planner({
   }
   function card(s: Item) {
     const src = byId.get(s.channel_id)!;
+    if (s.task)
+      return (
+        <section
+          className="calCard calTask"
+          key={occurrence(s)}
+          style={{ "--tint": src.tint } as React.CSSProperties}
+        >
+          <small className="calSource">
+            <i />
+            <SourceMark src={src} />
+            {src.plain ?? src.name} · {s.display_name}
+          </small>
+          <strong>{s.title}</strong>
+          <div className="calMeta">
+            <Clock3 />
+            마감일 · {taskStatus[s.task.status]}
+          </div>
+        </section>
+      );
     const owns = s.owner_id === me || (!!s.channel_id && admin);
     // A channel's schedule belongs to its members until its owner locks it.
     const canEdit = owns || (!!s.channel_id && !s.is_locked);

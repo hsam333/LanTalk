@@ -1,6 +1,7 @@
 import React, { memo, useEffect, useRef } from "react";
 import {
   Bell,
+  ListTodo,
   MessageCircle,
   Pencil,
   Pin,
@@ -10,6 +11,7 @@ import {
 import { Attachments } from "./extras";
 import { CopyButton, MessageText } from "./phase4";
 import { Person, Photo } from "./profiles";
+import { PollSlot } from "./pollsNotices";
 import type { DraftState } from "./drafts";
 import type { Post } from "./transport";
 
@@ -71,6 +73,7 @@ export type PostActions = {
   openThread: (id: string) => void;
   readMention: (p: Post) => void;
   remind: (p: Post) => void;
+  todo: (p: Post) => void;
 };
 
 // Everything a row shows comes in as a plain value, and everything it does goes
@@ -177,6 +180,9 @@ export const PostRow = memo(function PostRow({
         )}
         {!p.delete_at && (
           <>
+            {p.post_type === "" && p.message.startsWith("[투표] ") && (
+              <PollSlot postId={p.id} />
+            )}
             <Attachments files={p.files} />{" "}
             <section className="chips">
               {!!p.is_pinned && (
@@ -240,6 +246,12 @@ export const PostRow = memo(function PostRow({
           </button>
           <button aria-label="리마인더" onClick={() => act.current.remind(p)}>
             <Bell />
+          </button>
+          <button
+            aria-label="할 일로 등록"
+            onClick={() => act.current.todo(p)}
+          >
+            <ListTodo />
           </button>
           {!inThread && (
             <button

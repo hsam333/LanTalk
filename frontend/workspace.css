@@ -373,10 +373,12 @@
   display: flex;
   gap: 7px;
   padding: 4px 12px;
+  contain: layout style;
 }
 .post:hover,
 .post:focus-within {
   background: #f6fafa;
+  z-index: 2;
 }
 .inlineEdit textarea {
   display: block;

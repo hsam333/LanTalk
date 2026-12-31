@@ -307,3 +307,79 @@ CREATE INDEX idx_scheduled_posts_due ON scheduled_posts(status, send_at, id) WHE
 CREATE INDEX idx_scheduled_posts_user ON scheduled_posts(user_id, channel_id, status, send_at);
 
 PRAGMA user_version=14;
+
+-- Migration v15
+CREATE TABLE polls (
+  id TEXT PRIMARY KEY,
+  channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  post_id TEXT NULL REFERENCES posts(id) ON DELETE SET NULL,
+  created_seq INTEGER NOT NULL DEFAULT 0,
+  creator_id TEXT NOT NULL REFERENCES users(id),
+  question TEXT NOT NULL,
+  is_anonymous INTEGER NOT NULL DEFAULT 0 CHECK (is_anonymous IN (0,1)),
+  allow_multiple INTEGER NOT NULL DEFAULT 0 CHECK (allow_multiple IN (0,1)),
+  closes_at INTEGER NOT NULL DEFAULT 0,
+  closed_at INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX idx_polls_channel ON polls(channel_id, created_at DESC, id);
+
+CREATE TABLE poll_options (
+  id TEXT PRIMARY KEY,
+  poll_id TEXT NOT NULL REFERENCES polls(id) ON DELETE CASCADE,
+  sort_order INTEGER NOT NULL,
+  label TEXT NOT NULL
+);
+CREATE INDEX idx_poll_options_poll ON poll_options(poll_id, sort_order, id);
+
+CREATE TABLE poll_votes (
+  poll_id TEXT NOT NULL REFERENCES polls(id) ON DELETE CASCADE,
+  option_id TEXT NOT NULL REFERENCES poll_options(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (poll_id, option_id, user_id)
+);
+CREATE INDEX idx_poll_votes_poll ON poll_votes(poll_id, user_id);
+
+CREATE TABLE notices (
+  id TEXT PRIMARY KEY,
+  scope TEXT NOT NULL CHECK (scope IN ('global','channel')),
+  channel_id TEXT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  post_id TEXT NULL REFERENCES posts(id) ON DELETE SET NULL,
+  creator_id TEXT NOT NULL REFERENCES users(id),
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  is_pinned INTEGER NOT NULL DEFAULT 0 CHECK (is_pinned IN (0,1)),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX idx_notices_scope ON notices(scope, channel_id, is_pinned DESC, created_at DESC, id);
+
+CREATE TABLE notice_acks (
+  notice_id TEXT NOT NULL REFERENCES notices(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  acked_at INTEGER NOT NULL,
+  PRIMARY KEY (notice_id, user_id)
+);
+
+CREATE TABLE tasks (
+  id TEXT PRIMARY KEY,
+  scope TEXT NOT NULL CHECK (scope IN ('personal','channel')),
+  channel_id TEXT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  source_post_id TEXT NULL REFERENCES posts(id) ON DELETE SET NULL,
+  creator_id TEXT NOT NULL REFERENCES users(id),
+  assignee_id TEXT NULL REFERENCES users(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo','doing','done')),
+  priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('low','normal','high')),
+  due_date TEXT NOT NULL DEFAULT '',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX idx_tasks_scope ON tasks(scope, channel_id, status, sort_order, updated_at DESC);
+CREATE INDEX idx_tasks_assignee ON tasks(assignee_id, status, due_date);
+CREATE INDEX idx_tasks_due ON tasks(due_date) WHERE due_date != '';
+
+PRAGMA user_version=15;

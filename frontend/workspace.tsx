@@ -62,6 +62,14 @@ import {
 } from "./motion";
 import { Profiles, Photo } from "./profiles";
 import {
+  NoticeBoard,
+  NoticeEditor,
+  PollDialog,
+  PollsProvider,
+  ToolsButton,
+} from "./pollsNotices";
+import { TaskBoard, TaskEditor, type TaskDraft } from "./taskBoard";
+import {
   ChatMore,
   DueBanner,
   ExportDialog,
@@ -414,6 +422,11 @@ export function Workspace({
   const [note, say] = useState({ text: "", key: 0 });
   const [filesOpen, showFiles] = useState(false);
   const [reminding, remindAt] = useState<Post>();
+  // 협업 도구: the notice board, the task board and their editors.
+  const [tool, setTool] = useState<"" | "notices" | "tasks">("");
+  const [pollOpen, setPollOpen] = useState(false);
+  const [noticeNew, setNoticeNew] = useState(false);
+  const [todo, setTodo] = useState<TaskDraft>();
   const [exporting, exportOf] = useState<Channel>();
   function openTool(mode: "wiki" | "calendar") {
     if (desktop)
@@ -1501,6 +1514,14 @@ export function Workspace({
     pick: emoji,
     openThread: showThread,
     remind: remindAt,
+    todo: (p) =>
+      setTodo({
+        title: (p.message || "(첨부파일)").slice(0, 200),
+        source_post_id: p.id,
+        channel_id: channels.find(
+          (c) => c.id === p.channel_id && c.type !== "D",
+        )?.id,
+      }),
     readMention: (p) =>
       void task(async () => {
         await request("mentions/read", "POST", { post_ids: [p.id] });
@@ -1569,6 +1590,7 @@ export function Workspace({
     void transition.ready.catch(() => {});
   }
   return (
+    <PollsProvider cid={id} me={user.Id} admin={user.Role === "admin"}>
     <div className="workspace">
       {err &&
         !mode &&
@@ -1639,6 +1661,7 @@ export function Workspace({
                   <FolderOpen />
                   파일
                 </button>
+                <ToolsButton open={setTool} />
               </div>
             </div>
             <Sidebar
@@ -1763,6 +1786,8 @@ export function Workspace({
                   channel={active}
                   goto={(r) => void gotoRef(r)}
                   exportChat={exportOf}
+                  newPoll={() => setPollOpen(true)}
+                  newNotice={() => setNoticeNew(true)}
                 />
                 {active.type !== "D" && (
                   <button
@@ -2190,6 +2215,61 @@ export function Workspace({
             />
           </Modal>
         )}
+        {tool === "notices" && (
+          <NoticeBoard
+            me={user.Id}
+            admin={user.Role === "admin"}
+            channels={channels}
+            channel={active}
+            close={() => setTool("")}
+            goto={(n) =>
+              n.channel_id &&
+              n.post_id &&
+              void gotoRef({
+                channel_id: n.channel_id,
+                post_id: n.post_id,
+                root_id: null,
+              })
+            }
+          />
+        )}
+        {tool === "tasks" && (
+          <TaskBoard
+            me={user.Id}
+            admin={user.Role === "admin"}
+            channels={channels}
+            active={active}
+            close={() => setTool("")}
+            goto={(r) => void gotoRef(r)}
+          />
+        )}
+        {pollOpen && active && (
+          <PollDialog cid={active.id} close={() => setPollOpen(false)} />
+        )}
+        {noticeNew && (
+          <NoticeEditor
+            channels={channels}
+            channel={active}
+            admin={user.Role === "admin"}
+            close={() => setNoticeNew(false)}
+            done={() => {
+              setNoticeNew(false);
+              setTool("notices");
+            }}
+          />
+        )}
+        {todo && (
+          <TaskEditor
+            draft={todo}
+            channels={channels}
+            me={user.Id}
+            close={() => setTodo(undefined)}
+            done={() => {
+              setTodo(undefined);
+              say({ text: "할 일을 등록했습니다.", key: Date.now() });
+            }}
+          />
+        )}
         {reminding && (
           <ReminderDialog post={reminding} close={() => remindAt(undefined)} />
         )}
@@ -2303,5 +2383,6 @@ export function Workspace({
         )}
       </Profiles>{" "}
     </div>
+    </PollsProvider>
   );
 }

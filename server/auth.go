@@ -397,6 +397,7 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	var scheduleBody scheduleInput
 	var holidayBody holidayInput
 	parts0 := strings.Split(path, "/")
+	teamBody := teamPayload(r.Method, parts0)
 	var extrasBody any
 	extras := extrasRoute(parts0)
 	if extras {
@@ -429,7 +430,9 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 		favorite := r.Method == "PATCH" && len(parts0) == 3 && parts0[0] == "channels" && parts0[2] == "favorite"
 		reorder := action == "POST channels/favorites/reorder"
 		profilePatch := action == "PATCH auth/profile" || r.Method == "PATCH" && len(parts0) == 4 && parts0[0] == "admin" && parts0[1] == "users" && parts0[3] == "profile"
-		if extras {
+		if teamBody != nil {
+			target = &teamJSON{teamBody}
+		} else if extras {
 			target = extrasBody
 		} else if profilePatch {
 			target = &profileBody
@@ -560,6 +563,10 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(parts0) == 3 && parts0[0] == "users" && parts0[2] == "avatar" {
 		a.avatar(w, r, parts0[1], user.Id, key)
+		return
+	}
+	if teamBody != nil {
+		a.teamAPI(w, r, parts0, user, key, teamBody)
 		return
 	}
 	if extras {

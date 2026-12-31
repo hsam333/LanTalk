@@ -49,6 +49,58 @@ func (a *app) signal(users map[string]bool, force bool) {
 		}
 	}
 }
+
+// Channel invalidations carry no content. A private poll also has the
+// visibility boundary of its original chat post, even after poll deletion.
+func (a *app) channelEvent(cid string, event M) {
+	seq, _ := event["_poll_seq"].(int64)
+	a.sendTeamEvent(event, `select m.user_id from channel_members m join users u on u.id=m.user_id
+ join channels c on c.id=m.channel_id where c.id=? and u.is_active=1 and (c.type!='P' or ?=0 or m.joined_seq<=?)`, cid, seq, seq)
+}
+func (a *app) broadcastEvent(event M) {
+	a.sendTeamEvent(event, "select id from users where is_active=1")
+}
+func (a *app) sendTeamEvent(event M, query string, args ...any) {
+	rows, err := a.db.Query(query, args...)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	ids := map[string]bool{}
+	for rows.Next() {
+		var uid string
+		if rows.Scan(&uid) != nil {
+			return
+		}
+		ids[uid] = true
+	}
+	if rows.Err() != nil {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for p := range a.sockets {
+		if ids[p.uid] {
+			select {
+			case p.transient <- maps.Clone(event):
+			default:
+			}
+		}
+	}
+}
+func (a *app) canWriteTeamEvent(uid string, event M) bool {
+	cid, _ := event["channel_id"].(string)
+	if cid == "" {
+		return true
+	}
+	seq, _ := event["_poll_seq"].(int64)
+	delete(event, "_poll_seq")
+	var ok int
+	return a.db.QueryRow(`select 1 from channel_members m join channels c on c.id=m.channel_id
+ join users u on u.id=m.user_id where m.user_id=? and u.is_active=1 and c.id=?
+ and (c.type!='P' or ?=0 or m.joined_seq<=?)`, uid, cid, seq, seq).Scan(&ok) == nil
+}
+
 func (a *app) closeSockets(key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -191,6 +243,12 @@ func (a *app) servePeer(c *websocket.Conn, key, uid string, exp int64) {
 				return
 			}
 		case m := <-p.transient:
+			switch m["type"] {
+			case "poll_change", "notice_change", "task_change":
+				if !a.canWriteTeamEvent(uid, m) {
+					continue
+				}
+			}
 			if m["type"] == "reminder_due" {
 				// Membership may change while the frame waits in the queue.
 				var ok int

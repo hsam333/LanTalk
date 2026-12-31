@@ -141,15 +141,18 @@ function Menu({
   const box = useRef<HTMLDivElement>(null);
   const [open, show] = useState(-1);
   // Keep the whole menu on screen, whatever its containing block is.
+  // Use offsetWidth/offsetHeight so an enter transform (scale) cannot under-clamp.
   useLayoutEffect(() => {
     const el = box.current!;
     el.style.left = el.style.top = "0px";
     const base = el.getBoundingClientRect();
-    const left = Math.max(4, Math.min(x, innerWidth - base.width - 4));
-    const top = Math.max(4, Math.min(y, innerHeight - base.height - 4));
+    const w = el.offsetWidth || base.width;
+    const h = el.offsetHeight || base.height;
+    const left = Math.max(4, Math.min(x, innerWidth - w - 4));
+    const top = Math.max(4, Math.min(y, innerHeight - h - 4));
     el.style.left = left - base.left + "px";
     el.style.top = top - base.top + "px";
-    el.dataset.flip = String(left + base.width * 2 > innerWidth);
+    el.dataset.flip = String(left + w * 2 > innerWidth);
     el.focus();
   }, [x, y]);
   useEffect(() => {

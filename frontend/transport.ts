@@ -10,7 +10,7 @@ export type FileMeta = {
 export type Selection = { Key: string; Name: string };
 export type NativePrefs = { Close: string; Startup: boolean; Warning: string };
 // The one version of this build; versions.test.mjs holds the other three to it.
-export const APP_VERSION = "0.34.0.0";
+export const APP_VERSION = "0.35.0.0";
 let serverVersion = "";
 export const serverVersionSeen = () => serverVersion;
 export function noteServerVersion(v: unknown) {
@@ -296,6 +296,77 @@ export type Post = {
   is_pinned: number;
   mentioned: number;
 };
+export type PollOption = {
+  id: string;
+  sort_order: number;
+  label: string;
+  count: number;
+  // Never present for anonymous polls.
+  voters?: { id: string; display_name: string }[];
+};
+export type Poll = {
+  id: string;
+  channel_id: string;
+  post_id: string | null;
+  creator_id: string;
+  creator_name: string;
+  question: string;
+  is_anonymous: boolean;
+  allow_multiple: boolean;
+  closes_at: number;
+  closed_at: number;
+  is_closed: boolean;
+  created_at: number;
+  total_voters: number;
+  my_votes: string[];
+  options: PollOption[];
+};
+export type NoticeUser = {
+  id: string;
+  display_name: string;
+  user_group?: string;
+  acked_at?: number;
+};
+export type Notice = {
+  id: string;
+  scope: "global" | "channel";
+  channel_id: string | null;
+  channel_name: string;
+  post_id: string | null;
+  creator_id: string;
+  creator_name: string;
+  title: string;
+  body: string;
+  is_pinned: boolean;
+  created_at: number;
+  updated_at: number;
+  acked_by_me: boolean;
+  ack_count: number;
+  total_count: number;
+  acked_users?: NoticeUser[];
+  unread_users?: NoticeUser[];
+};
+export type Task = {
+  id: string;
+  scope: "personal" | "channel";
+  channel_id: string | null;
+  channel_name: string;
+  source_post_id: string | null;
+  source_channel_id: string | null;
+  source_root_id: string | null;
+  creator_id: string;
+  creator_name: string;
+  assignee_id: string | null;
+  assignee_name: string;
+  title: string;
+  description: string;
+  status: "todo" | "doing" | "done";
+  priority: "low" | "normal" | "high";
+  due_date: string;
+  sort_order: number;
+  created_at: number;
+  updated_at: number;
+};
 export type Profile = {
   avatar_version?: number;
   role?: string;
@@ -394,6 +465,12 @@ function event(f: any) {
   if (kind === "wiki_change" || kind === "hello")
     window.dispatchEvent(new Event("lm-wiki"));
   // Reminders and scheduled messages: only the owner is ever told.
+  if (kind === "poll_change" || kind === "hello")
+    window.dispatchEvent(new Event("lm-polls"));
+  if (kind === "notice_change" || kind === "hello")
+    window.dispatchEvent(new Event("lm-notices"));
+  if (kind === "task_change" || kind === "hello")
+    window.dispatchEvent(new Event("lm-tasks"));
   if (kind === "reminder_due")
     window.dispatchEvent(new CustomEvent("lm-reminders", { detail: f }));
   if (kind === "hello")
