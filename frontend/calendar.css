@@ -123,7 +123,7 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
 }
 .calHead .segments button[aria-pressed="true"] {
   background: var(--paper);
-  color: var(--green);
+  color: var(--link);
 }
 .calHead .solid,
 .calSubmit .solid {
@@ -148,8 +148,8 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
   color: var(--muted);
 }
 .workspace .calFilters button[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--tint, var(--green)) 10%, var(--paper));
-  border-color: color-mix(in srgb, var(--tint, var(--green)) 45%, var(--paper));
+  background: color-mix(in srgb, var(--tint, var(--brand)) 10%, var(--paper));
+  border-color: color-mix(in srgb, var(--tint, var(--brand)) 45%, var(--paper));
   color: inherit;
   font-weight: 650;
 }
@@ -289,7 +289,7 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
 }
 .workspace .calGrid button[aria-pressed="true"] {
   background: var(--accent);
-  box-shadow: inset 0 0 0 1.5px var(--green);
+  box-shadow: inset 0 0 0 1.5px var(--brand);
 }
 .calDate > b {
   flex: none;
@@ -303,8 +303,8 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
   opacity: 0.5;
 }
 .workspace .calGrid button[aria-current="date"] .calDate > b {
-  color: white;
-  background: #087363;
+  color: var(--on-brand);
+  background: var(--brand);
 }
 .calBar {
   border-left: 3px solid var(--tint);
@@ -351,7 +351,7 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
 .calDay > small {
   margin-left: auto;
   font-size: 11.5px;
-  color: var(--green);
+  color: var(--link);
 }
 .calEmpty {
   display: grid;
@@ -367,7 +367,7 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
 }
 .calEmpty button,
 .calActions button {
-  color: var(--green);
+  color: var(--link);
 }
 .calCard {
   border-radius: 9px;
@@ -529,8 +529,8 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
   padding: 5px;
 }
 .calUploads.dropping {
-  border-color: #17977c;
-  background: rgba(242, 252, 248, 0.92);
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
 }
 .calUploads .remember {
   font-size: 12px;
@@ -657,7 +657,7 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
   flex: 1;
 }
 .holidayList li[data-editing] {
-  background: color-mix(in srgb, var(--green) 10%, transparent);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
 }
 .holidayForm {
   display: grid;

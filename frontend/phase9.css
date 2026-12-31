@@ -16,7 +16,7 @@ body {
 }
 * {
   scrollbar-width: thin;
-  scrollbar-color: #809e9880 transparent;
+  scrollbar-color: #8886 transparent;
 }
 .attachment a,
 .attachment button,
@@ -31,23 +31,23 @@ body {
 }
 .workspace .channel svg[aria-label] {
   width: 12px;
-  color: #93dfce;
+  color: var(--sidebar-muted);
 }
 .workspace nav .quick {
   margin: 0 0 6px;
   padding: 4px 8px;
-  background: #ffffff0d;
-  border: 1px solid #ffffff35;
-  color: white;
+  background: var(--surface);
+  border: 1px solid var(--sidebar-line);
+  color: var(--sidebar-ink);
   font-size: 12px;
   outline: none;
 }
 .quick::placeholder {
-  color: #b6cec9;
+  color: var(--sidebar-muted);
 }
 .workspace nav .quick:focus {
-  border-color: #78e1bb;
-  background: #ffffff19;
+  border-color: var(--sidebar-marker);
+  background: var(--surface);
 }
 @media (min-width: 731px) {
   .workspace nav.collapsed {
@@ -75,11 +75,11 @@ body {
   content: "";
   height: 5px;
   width: 34px;
-  border-block: 2px solid #88a9a2;
+  border-block: 2px solid var(--line-strong);
   border-radius: 4px;
 }
 .resizeHandle:hover::after {
-  border-color: var(--green);
+  border-color: var(--brand);
 }
 .systemPost {
   text-align: center;
@@ -90,7 +90,7 @@ body {
 }
 .systemPost span {
   display: inline-block;
-  background: #809e981c;
+  background: var(--hover);
   border-radius: 12px;
   padding: 1px 10px;
 }
@@ -101,11 +101,11 @@ dialog {
   overflow-wrap: anywhere;
 }
 dialog::backdrop {
-  background: #081f2b66;
+  background: var(--scrim);
 }
 .conversationModal,
 .contextMenu {
-  background: white;
+  background: var(--surface);
   border-radius: 11px;
   box-shadow: var(--elev-3);
   border: 1px solid var(--line);
@@ -147,7 +147,7 @@ dialog::backdrop {
   margin-left: auto;
 }
 .workspace .contextMenu [aria-expanded="true"] {
-  background: #17977c1f;
+  background: var(--accent-soft);
 }
 .subMenu {
   inset: auto;
@@ -158,7 +158,7 @@ dialog::backdrop {
   min-width: 146px;
   border: 1px solid var(--line);
   border-radius: 9px;
-  background: white;
+  background: var(--surface);
   color: inherit;
   box-shadow: var(--elev-2);
 }
@@ -226,7 +226,7 @@ dialog::backdrop {
   flex-wrap: wrap;
   gap: 3px;
   padding: 2px;
-  background: #719a9514;
+  background: var(--hover);
   border-radius: 8px;
 }
 .workspace .segments button,
@@ -240,20 +240,20 @@ dialog::backdrop {
   min-height: 23px;
 }
 .workspace .segments button[aria-pressed="true"] {
-  border-color: #329c8470;
+  border-color: var(--line-strong);
   font-weight: bold;
-  box-shadow: 0 1px 4px #0828270d;
+  box-shadow: var(--elev-1);
 }
 .fieldError {
   display: block;
-  color: #bf402b;
+  color: var(--danger);
   margin-top: 3px;
   font-size: 12px;
 }
 .remember input[type="checkbox"] {
   appearance: none;
   padding: 0;
-  border: 1.5px solid #92a8a4;
+  border: 1.5px solid var(--muted);
   width: 15px;
   height: 15px;
   flex: none;
@@ -262,14 +262,14 @@ dialog::backdrop {
   place-items: center;
 }
 .remember input[type="checkbox"]:checked {
-  background: #087363;
-  border-color: #087363;
+  background: var(--brand);
+  border-color: var(--brand);
 }
 .remember input:checked:after {
   content: "";
   height: 8px;
   width: 5px;
-  border: solid white;
+  border: solid var(--on-brand);
   border-width: 0 2px 2px 0;
   transform: translateY(-1px) rotate(45deg);
 }
@@ -295,25 +295,25 @@ dialog::backdrop {
 }
 .confirmDialog .destructive,
 .workspace .confirmDialog .destructive {
-  background: #b53a2c;
+  background: #dc2626;
   color: white;
 }
 .confirmDialog .destructive:hover,
 .workspace .confirmDialog .destructive:where(:not(:disabled)):hover {
-  background: #952e20;
+  background: #b91c1c;
 }
 [data-theme="dark"] :is(.contextMenu, .subMenu) {
-  background: #1b2f35;
+  background: var(--surface);
 }
 [data-theme="dark"] :is(.fieldError, .text-red-700) {
-  color: #ffb4a3;
+  color: var(--danger);
 }
 [data-theme="dark"] .workspace .danger {
-  background: #50302e;
-  color: #ffc5b9;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 [data-theme="dark"] .confirmDialog {
-  color: #e1eeec;
+  color: var(--ink);
 }
 .toast,
 .toastGhost {
@@ -321,11 +321,11 @@ dialog::backdrop {
   margin: auto auto 22px;
   max-width: calc(100vw - 24px);
   padding: 5px 14px;
-  color: white;
-  background: #103f39;
-  border: 1px solid #62978d;
+  color: var(--on-brand);
+  background: var(--brand);
+  border: 1px solid var(--brand);
   border-radius: 30px;
-  box-shadow: 0 4px 24px #081f2b36;
+  box-shadow: var(--elev-2);
   pointer-events: none;
   font-size: 12.5px;
 }
@@ -379,19 +379,19 @@ dialog[open]:not([data-top]) > .pan {
 /* These menus open inside the dark sidebar; its ink must not leak onto them. */
 .contextMenu,
 .subMenu {
-  color: #193333;
+  color: var(--ink);
 }
 .workspace nav :is(.contextMenu, .subMenu) button:where(:not(:disabled)):hover {
-  background: #eaf4f1;
-  color: #193333;
+  background: var(--accent-soft);
+  color: var(--ink);
 }
 [data-theme="dark"] :is(.contextMenu, .subMenu) {
-  background: #1b2f35;
-  color: #e1eeec;
+  background: var(--surface);
+  color: var(--ink);
 }
 [data-theme="dark"] .workspace nav :is(.contextMenu, .subMenu) button:where(:not(:disabled)):hover {
-  background: #244047;
-  color: #a2ead9;
+  background: var(--accent-soft);
+  color: var(--ink);
 }
 /* Preset avatars are round; the initial-letter and photo frames stay as is. */
 .avatar:has(.presetBox),
@@ -487,8 +487,8 @@ dialog[open]:not([data-top]) > .pan {
   gap: 4px;
 }
 .presetTabs button[aria-pressed="true"] {
-  border-color: var(--green);
-  color: var(--green);
+  border-color: var(--brand);
+  color: var(--link);
   font-weight: 700;
 }
 .presetGrid {
@@ -521,7 +521,7 @@ dialog[open]:not([data-top]) > .pan {
   background: transparent;
 }
 .presetGrid button[aria-pressed="true"] {
-  border-color: var(--green);
+  border-color: var(--brand);
 }
 .presetGrid button .presetBox {
   width: 100%;

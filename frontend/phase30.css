@@ -189,31 +189,31 @@ html[data-resizing] .sideBackdrop {
 
 /* ---- A09: remaining dark surfaces --------------------------------------- */
 [data-theme="dark"] .dropOverlay {
-  background: rgba(16, 40, 44, 0.92);
-  color: #7be0c6;
-  border-color: #57bea5;
+  background: rgba(24, 24, 27, 0.92);
+  color: var(--ink);
+  border-color: var(--line-strong);
 }
 [data-theme="dark"] .composeBox.dropping:after {
-  background: rgba(21, 63, 62, 0.85);
-  color: #b9fae6;
-  border-color: #57bea5;
+  background: rgba(38, 38, 44, 0.85);
+  color: var(--ink);
+  border-color: var(--line-strong);
 }
 [data-theme="dark"] .calUploads.dropping {
-  background: rgba(21, 63, 62, 0.85);
-  border-color: #57bea5;
+  background: rgba(38, 38, 44, 0.85);
+  border-color: var(--line-strong);
 }
 [data-theme="dark"] :is(input, textarea):focus {
-  outline-color: #266c5f;
-  border-color: #57bea5;
+  outline-color: var(--brand);
+  border-color: var(--brand);
 }
 /* phase4.css stripped every shadow with (0,2,1) specificity; match and override. */
 html[data-theme="dark"] :is(.panel, .conversationModal, .suggest, .jump) {
-  border: 1px solid #33484f;
-  box-shadow: 0 12px 36px #00000059;
+  border: 1px solid var(--line);
+  box-shadow: var(--elev-2);
 }
 html[data-theme="dark"]
   :is(.contextMenu, .subMenu, .ctxMenu, .comboList, .downloadPanel) {
-  box-shadow: 0 12px 36px #00000059;
+  box-shadow: var(--elev-2);
 }
 [data-theme="dark"] .day.new {
   color: #ff9e82;
@@ -223,26 +223,26 @@ html[data-theme="dark"]
   border-color: var(--line);
 }
 [data-theme="dark"] :is(.thumb img, .gallery .thumb img) {
-  background: #1a2d33;
+  background: var(--surface-2);
 }
 [data-theme="dark"] :is(.intro > svg, .welcomeIcon, .mark) {
-  background: #1a3d3b;
-  color: #7be0c6;
+  background: var(--accent-soft);
+  color: var(--ink);
 }
 [data-theme="dark"] :is(.post .text, .wikiText) :not(pre) > code {
-  background: #7be0c622;
+  background: var(--accent-soft);
 }
 html[data-theme="dark"] main {
-  background: #1a2d33;
-  box-shadow: 0 14px 70px #0006;
+  background: var(--surface-2);
+  box-shadow: var(--elev-3);
 }
 [data-theme="dark"]
   .downloadPanel
   :is(li[data-state="failed"] .downloadState, .downloadError) {
-  color: #ffb4a3;
+  color: var(--danger);
 }
 [data-theme="dark"] .wikiStatus [data-over] {
-  color: #ffb4a3;
+  color: var(--danger);
 }
 /* Wiki rich editor */
 .rtMenu {
@@ -252,21 +252,21 @@ html[data-theme="dark"] main {
 [data-theme="dark"]
   .rtMenu
   button:is(:hover, :focus-visible, [aria-selected="true"]):not(:disabled) {
-  background: #244047;
+  background: var(--accent-soft);
 }
 [data-theme="dark"] .rtEditor .rtBar button[aria-pressed="true"] {
-  background: #165849;
-  color: #b9fae6;
+  background: var(--accent-soft);
+  color: var(--ink);
 }
 .rtBody .selectedCell::after {
-  background: color-mix(in srgb, var(--green, #08705f) 19%, transparent);
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
 }
 .rtBody .column-resize-handle,
 .rtRowGuide {
-  background: var(--green, #08705f);
+  background: var(--brand);
 }
 .rtBody .ProseMirror-selectednode {
-  outline-color: var(--green, #08705f);
+  outline-color: var(--brand);
 }
 
 /* ---- A14 / A21: keyboard and disabled states ---------------------------- */
@@ -517,19 +517,19 @@ html[data-reduce="yes"] img[data-fade] {
   margin-top: 4px;
   border-radius: 2px;
   overflow: hidden;
-  background: #83a69c30;
+  background: var(--line);
 }
 .wikiExportBar .wikiExportMeter i {
   position: absolute;
   inset: 0;
   display: block;
-  background: var(--green, #08705f);
+  background: var(--brand);
   transform-origin: left;
   transform: scaleX(0);
 }
 .wikiExportBar .wikiExportMeter[data-indeterminate] i {
   transform: none;
-  background: linear-gradient(90deg, transparent, #17977c88, transparent);
+  background: linear-gradient(90deg, transparent, var(--muted), transparent);
 }
 .wikiExportBar[data-phase="done"] .wikiExportMeter i {
   transform: scaleX(1);
@@ -679,7 +679,7 @@ html[data-reduce="yes"] img[data-fade] {
   margin: 4px 6px 2px;
   padding: 2px;
   border-radius: var(--radius);
-  background: #ffffff14;
+  background: var(--sidebar-hover);
 }
 .viewToggle button {
   flex: 1;
@@ -690,7 +690,7 @@ html[data-reduce="yes"] img[data-fade] {
   opacity: 0.75;
 }
 .viewToggle button[aria-pressed="true"] {
-  background: #ffffff24;
+  background: var(--sidebar-active);
   opacity: 1;
 }
 

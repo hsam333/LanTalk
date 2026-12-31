@@ -33,13 +33,13 @@
 }
 .wiki .wikiBar .solid {
   background: var(--brand);
-  color: #fff;
+  color: var(--on-brand);
   padding: 3px 10px;
   white-space: nowrap;
 }
 .wiki .wikiBar .solid:hover:not(:disabled) {
   background: var(--brand-hover);
-  color: #fff;
+  color: var(--on-brand);
 }
 .wikiSearch {
   flex: 1;
@@ -198,18 +198,13 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   position: relative;
   border-radius: var(--radius);
   background: var(--wash);
-  box-shadow:
-    inset 3px 0 #50b19c88,
-    inset 0 0 0 1px var(--line);
+  box-shadow: inset 3px 0 var(--muted), inset 0 0 0 1px var(--line);
   transition: transform 160ms var(--ease-out);
 }
 .wikiNodes[data-drag] .wikiLevel[data-active] > .wikiGroup[data-held] {
   z-index: 1;
   background: var(--paper);
-  box-shadow:
-    inset 3px 0 var(--green),
-    inset 0 0 0 1px #50b19c,
-    0 4px 14px #0828272e;
+  box-shadow: inset 3px 0 var(--brand), inset 0 0 0 1px var(--line-strong), 0 4px 14px #0004;
   transition: none;
 }
 .wikiNodes[data-drag] .wikiLevel[data-active] > .wikiGroup[data-held="drop"] {
@@ -254,7 +249,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
 }
 .wiki .wikiNode .wikiOpen[aria-current] {
   background: var(--accent);
-  color: var(--green);
+  color: var(--link);
   font-weight: 700;
 }
 .wiki .wikiNode .wikiAdd {
@@ -306,7 +301,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   background: var(--accent);
 }
 .wiki .wikiNote button {
-  color: var(--green);
+  color: var(--link);
   font-weight: 700;
   text-decoration: underline;
 }
@@ -438,7 +433,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   font-size: 11.5px;
   border-radius: 20px;
   background: var(--accent);
-  color: var(--green);
+  color: var(--link);
 }
 .wikiActions {
   gap: 1px;
@@ -565,12 +560,12 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   margin: 0 6px 0 0;
   padding: 0;
   vertical-align: -2px;
-  accent-color: #087363;
+  accent-color: var(--brand);
 }
 .wikiText blockquote {
   padding-left: 10px;
   color: var(--muted);
-  border-left: 3px solid #50b19c;
+  border-left: 3px solid var(--line-strong);
 }
 .wikiText hr {
   margin: 1.6em 0;
@@ -583,19 +578,19 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
     monospace;
   letter-spacing: 0;
   border-radius: 5px;
-  background: #148b7618;
+  background: var(--accent-soft);
 }
 .wikiText pre {
   padding: 8px 38px 8px 10px;
   max-height: 60vh;
   overflow: auto;
   white-space: pre;
-  color: #e3f6ef;
-  background: #132c30;
+  color: #f3f3f6;
+  background: #18181b;
   border-radius: 8px;
 }
 [data-theme="dark"] .wikiText pre {
-  background: #08161b;
+  background: #0b0b0d;
 }
 .wikiText pre code {
   padding: 0;
@@ -624,9 +619,9 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   font-weight: 650;
   line-height: inherit;
   text-align: left;
-  color: var(--green);
+  color: var(--link);
   text-decoration: underline;
-  text-decoration-color: #50b19c88;
+  text-decoration-color: var(--muted);
   text-underline-offset: 3px;
 }
 .workspace .wikiText .wikiRef[data-missing] {
@@ -733,15 +728,15 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   display: flex;
   gap: 8px;
   padding: 7px 11px;
-  background: var(--lt-bg-mint);
-  border: 1px solid #50b19c66;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
 }
 .ltNote > svg {
   flex: none;
   width: 16px;
   height: 1.6em;
-  color: var(--lt-teal);
+  color: var(--muted);
 }
 .ltNote > div {
   flex: 1;
@@ -888,7 +883,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
 .wiki .wikiFiles h2 button {
   margin-left: auto;
   font-size: 12px;
-  color: var(--green);
+  color: var(--link);
 }
 .wikiFiles .attachment {
   display: flex;
@@ -948,7 +943,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
 }
 .wiki .wikiEditor .wikiTitle:focus {
   outline: none;
-  border-color: #469986;
+  border-color: var(--brand);
 }
 .wikiHint {
   color: #a4541f;
@@ -1159,8 +1154,8 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   white-space: nowrap;
 }
 .wikiBadge[data-new] {
-  color: var(--green);
-  border-color: #50b19c88;
+  color: var(--link);
+  border-color: var(--line-strong);
 }
 .wiki .wikiList h2 button {
   margin-left: auto;
@@ -1204,8 +1199,8 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
 }
 .confirmDialog .solid,
 .workspace .confirmDialog .solid {
-  color: white;
-  background: #087363;
+  color: var(--on-brand);
+  background: var(--brand);
 }
 .wikiHistory {
   border-radius: 11px;
@@ -1370,7 +1365,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
     position: absolute;
     inset: 0;
     z-index: 2;
-    background: #10292552;
+    background: var(--scrim);
   }
   .wikiAside > .stretchBody {
     grid-template-columns: minmax(0, 1fr);
@@ -1484,7 +1479,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border: 1px solid var(--line, #8886);
+  border: 1px solid var(--line);
   border-radius: 8px;
   flex: 1;
   min-height: 220px;
@@ -1505,7 +1500,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior: contain;
-  border-bottom: 1px solid var(--line, #8886);
+  border-bottom: 1px solid var(--line);
   scrollbar-width: thin;
   margin: 0;
 }
@@ -1531,7 +1526,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   height: 10px;
 }
 .rtEditor .rtBar button[aria-pressed="true"] {
-  background: #08705f33;
+  background: var(--accent-soft);
 }
 .rtEditor .rtBar .rtHelp {
   margin-left: auto;
@@ -1543,14 +1538,14 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   margin: 0;
   padding: 6px 10px;
   font-size: 12px;
-  border-bottom: 1px solid var(--line, #8886);
+  border-bottom: 1px solid var(--line);
 }
 .rtPrompt {
   display: flex;
   gap: 6px;
   align-items: end;
   padding: 6px 8px;
-  border-bottom: 1px solid var(--line, #8886);
+  border-bottom: 1px solid var(--line);
 }
 .rtPrompt label {
   flex: 1;
@@ -1605,7 +1600,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   display: block;
 }
 .rtBody .ProseMirror-selectednode {
-  outline: 2px solid #08705f;
+  outline: 2px solid var(--brand);
 }
 .rtBody ul[data-type="taskList"] {
   list-style: none;
@@ -1648,7 +1643,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   content: "";
   position: absolute;
   inset: 0;
-  background: #08705f30;
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
   pointer-events: none;
 }
 .rtBody .column-resize-handle {
@@ -1657,7 +1652,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   top: 0;
   bottom: -2px;
   width: 4px;
-  background: #08705f;
+  background: var(--brand);
   pointer-events: none;
 }
 .rtBody.resize-cursor {
@@ -1755,7 +1750,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
 }
 .rtMenu
   button:is(:hover, :focus-visible, [aria-selected="true"]):not(:disabled) {
-  background: #08705f30;
+  background: var(--accent-soft);
 }
 .rtMenu button span {
   flex: 1;
@@ -1899,7 +1894,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
 }
 .iconPicker .iconGroups [aria-pressed="true"],
 .iconGrid [aria-pressed="true"] {
-  background: #08705f33;
+  background: var(--accent-soft);
 }
 .iconGrid {
   display: grid;
@@ -1929,7 +1924,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   position: fixed;
   z-index: 60;
   height: 2px;
-  background: #08705f;
+  background: var(--brand);
   pointer-events: none;
 }
 
@@ -1956,7 +1951,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 2px;
-  border-left: 1px solid var(--line, #8886);
+  border-left: 1px solid var(--line);
 }
 .wiki .wikiEditToc button {
   display: block;
@@ -1977,11 +1972,11 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
     top: 0;
     right: 0;
     bottom: 0;
-    background: #fff;
-    box-shadow: -6px 0 18px #081f2b22;
+    background: var(--surface);
+    box-shadow: var(--elev-2);
   }
   [data-theme="dark"] .wiki nav.wikiEditToc {
-    background: #1b2f35;
+    background: var(--surface);
   }
 }
 .wikiFind {
@@ -1993,16 +1988,16 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   gap: 4px;
   max-width: calc(100% - 16px);
   padding: 6px;
-  border: 1px solid var(--line, #8886);
+  border: 1px solid var(--line);
   border-radius: 10px;
-  background: #fff;
-  color: #193333;
-  box-shadow: 0 6px 22px #081f2b33;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--elev-2);
   font-size: 12px;
 }
 [data-theme="dark"] :is(.wikiFind, .rtBubble) {
-  background: #1b2f35;
-  color: #e1eeec;
+  background: var(--surface);
+  color: var(--ink);
 }
 .wikiFind > div {
   display: flex;
@@ -2033,7 +2028,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
 }
 .rtBody .rtFound {
   background: #ffe58a;
-  color: #193333;
+  color: #111113;
 }
 .rtBody .rtFound.current {
   background: #ff9f43;
@@ -2056,11 +2051,11 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   padding: 3px;
   max-width: calc(100vw - 8px);
   overflow-x: auto;
-  border: 1px solid var(--line, #8886);
+  border: 1px solid var(--line);
   border-radius: 9px;
-  background: #fff;
-  color: #193333;
-  box-shadow: 0 5px 18px #081f2b33;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--elev-2);
 }
 .wiki .rtBubble button,
 .rtBubble button {
@@ -2074,7 +2069,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   color: inherit;
 }
 .rtBubble button[aria-pressed="true"] {
-  background: #17977c33;
+  background: var(--accent-soft);
 }
 .rtBubble svg {
   width: 15px;
@@ -2085,7 +2080,7 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   z-index: 60;
   width: 2px;
   margin-left: -1px;
-  background: #17977c;
+  background: var(--brand);
   pointer-events: none;
 }
 
@@ -2102,8 +2097,8 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   padding: 8px 8px 8px 16px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: #fff;
-  color: #193333;
+  background: var(--surface);
+  color: var(--ink);
   box-shadow: var(--elev-2);
   font-size: 13px;
 }
@@ -2118,8 +2113,8 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   border-radius: 999px;
 }
 [data-theme="dark"] .wikiExporting {
-  background: #1b2f35;
-  color: #e1eeec;
+  background: var(--surface);
+  color: var(--ink);
 }
 @media (max-width: 1000px) {
   /* The outline floats over the right edge here. */

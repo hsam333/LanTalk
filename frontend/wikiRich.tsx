@@ -34,7 +34,7 @@ import {
   List,
   ListChecks,
   ListOrdered,
-  MoreHorizontal,
+  Plus,
   Minus,
   PaintBucket,
   Paperclip,
@@ -186,8 +186,10 @@ function Menu({
           disabled={item.off}
           aria-haspopup={item.sub ? "menu" : undefined}
           aria-expanded={item.sub ? open === i : undefined}
-          onClick={() => {
-            if (item.sub) return show(open === i ? -1 : i);
+          onClick={(ev) => {
+            // Hover has already opened it for a mouse, so only the keyboard
+            // (detail 0) closes it again.
+            if (item.sub) return show(open === i && !ev.detail ? -1 : i);
             close();
             item.run?.();
           }}
@@ -437,7 +439,7 @@ function shade(editor: Editor, key: "bg" | "valign", value: string | null) {
 function headingsOf(editor: Editor) {
   const out: (Heading & { pos: number })[] = [];
   editor.state.doc.descendants((node, pos) => {
-    if (node.type.name === "heading" && node.attrs.level <= 4)
+    if (node.type.name === "heading" && node.attrs.level <= 5)
       out.push({ text: node.textContent, level: node.attrs.level, pos });
     return !node.isTextblock;
   });
@@ -548,7 +550,6 @@ const Rich = React.forwardRef<RichHandle, Props>(function Rich(props, ref) {
   }>();
   const [help, setHelp] = useState(false);
   const [zoomed, setZoom] = useState("");
-  const [narrow, setNarrow] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
   // The handlers below are created once, so they read through this ref.
   const popup = useRef<{
@@ -1015,14 +1016,6 @@ const Rich = React.forwardRef<RichHandle, Props>(function Rich(props, ref) {
     };
   }, [editor]);
 
-  useEffect(() => {
-    const watch = new ResizeObserver(([entry]) =>
-      setNarrow(entry.contentRect.width < 760),
-    );
-    if (bar.current) watch.observe(bar.current);
-    return () => watch.disconnect();
-  }, [editor]);
-
   function url(e: Editor) {
     setPrompt({
       label: "URL 링크 (비우면 링크 제거)",
@@ -1074,8 +1067,8 @@ const Rich = React.forwardRef<RichHandle, Props>(function Rich(props, ref) {
         on: e.isActive("paragraph"),
         run: () => chain().setNode("paragraph").run(),
       },
-      ...[1, 2, 3, 4].map((level) => ({
-        label: "제목 " + level,
+      ...[1, 2, 3, 4, 5].map((level) => ({
+        label: "제목 " + level + " (H" + level + ")",
         on: e.isActive("heading", { level }),
         run: () => chain().setNode("heading", { level }).run(),
       })),
@@ -1643,21 +1636,17 @@ const Rich = React.forwardRef<RichHandle, Props>(function Rich(props, ref) {
           {drop("삭제", <Trash2 />, a.removes())}
         </>
       );
-    const current =
-      [1, 2, 3, 4, 5, 6].find((level) => e.isActive("heading", { level })) ?? 0;
-    const main = [
-      button(a.mark("굵게 (Ctrl+B)", "bold", <Bold />)),
-      button(a.mark("기울임 (Ctrl+I)", "italic", <Italic />)),
-      button(a.mark("밑줄 (Ctrl+U)", "underline", <Underline />)),
-      button(a.mark("취소선", "strike", <Strikethrough />)),
-      drop("글자 색", <Baseline />, a.textColors()),
-      drop("형광펜", <Highlighter />, a.highlights()),
-      ...a.lists().map((i) => button(i)),
-      button(a.table()),
-      ...a.files().map((i) => button(i)),
-      button(a.wikiLink()),
-    ];
-    const more: Item[] = [
+    const level = [1, 2, 3, 4, 5, 6].find((n) =>
+      e.isActive("heading", { level: n }),
+    );
+    const current = level
+      ? "H" + level
+      : e.isActive("codeBlock")
+        ? "코드"
+        : e.isActive("blockquote")
+          ? "인용"
+          : "본문";
+    const format: Item[] = [
       a.mark("코드", "code", <Code />),
       a.mark("위 첨자", "superscript", <Superscript />),
       a.mark("아래 첨자", "subscript", <Subscript />),
@@ -1666,17 +1655,24 @@ const Rich = React.forwardRef<RichHandle, Props>(function Rich(props, ref) {
         icon: <RemoveFormatting />,
         run: () => chain().unsetAllMarks().run(),
       },
-      ...a.align(),
-      a.quote(),
-      ...a.callouts(),
-      a.toggle(),
-      a.codeBlock(),
-      a.rule(),
+      { label: "글자 색", icon: <Baseline />, sub: a.textColors() },
+      { label: "형광펜", icon: <Highlighter />, sub: a.highlights() },
+      { label: "정렬", icon: <AlignLeft />, sub: a.align() },
+    ];
+    // Templates have no pictures or file links, so files() is empty there.
+    const [picture, attach] = a.files();
+    const insert: Item[] = [
+      a.table(),
+      ...(picture ? [picture, { ...attach, label: "파일 첨부" }] : []),
+      { ...a.wikiLink(), label: "위키 링크" },
       {
         label: "URL 링크 (Ctrl+K)",
         icon: <Globe />,
         run: () => url(e),
       },
+      { label: "콜아웃", icon: <Info />, sub: a.callouts() },
+      { ...a.toggle(), label: "접기 토글" },
+      a.rule(),
     ];
     return (
       <>
@@ -1695,30 +1691,22 @@ const Rich = React.forwardRef<RichHandle, Props>(function Rich(props, ref) {
                 : {
                     x: r.left,
                     y: r.bottom + 2,
-                    items: a.block(),
+                    items: [...a.block(), a.quote(), a.codeBlock()],
                     owner: "블록 종류",
                   },
             );
           }}
         >
-          {current ? "H" + current : "본문"}
+          {current}
           <ChevronDown className="rtCaret" />
         </button>
-        {narrow ? main.slice(0, 3) : main}
-        {drop("더 보기", <MoreHorizontal />, [
-          ...(narrow
-            ? [
-                a.mark("취소선", "strike", <Strikethrough />),
-                { label: "글자 색", sub: a.textColors() },
-                { label: "형광펜", sub: a.highlights() },
-                ...a.lists(),
-                a.table(),
-                ...a.files(),
-                a.wikiLink(),
-              ]
-            : []),
-          ...more,
-        ])}
+        {button(a.mark("굵게 (Ctrl+B)", "bold", <Bold />))}
+        {button(a.mark("기울임 (Ctrl+I)", "italic", <Italic />))}
+        {button(a.mark("밑줄 (Ctrl+U)", "underline", <Underline />))}
+        {button(a.mark("취소선", "strike", <Strikethrough />))}
+        {drop("서식 · 색상", <Baseline />, format)}
+        {drop("목록", <List />, a.lists())}
+        {drop("삽입", <Plus />, insert)}
         {e.isActive("codeBlock") && (
           <>
             <button

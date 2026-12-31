@@ -35,7 +35,7 @@
   width: 15px;
   height: 15px;
   margin: 0;
-  accent-color: #087363;
+  accent-color: var(--brand);
 }
 .workspace .myStatus button span {
   margin-left: auto;
@@ -47,10 +47,10 @@
   position: absolute;
   bottom: 100%;
   left: 0;
-  background: #153f3c;
-  color: white;
-  box-shadow: 0 5px 20px #0003;
-  border: 1px solid #ffffff40;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--elev-2);
+  border: 1px solid var(--line);
   padding: 4px;
   border-radius: 8px;
   z-index: 4;
@@ -70,16 +70,16 @@
   font-size: 12px;
 }
 .workspace .presence.online {
-  background: #43ce93;
+  background: #16a34a;
 }
 .workspace .presence.busy {
-  background: #f86060;
+  background: #dc2626;
 }
 .workspace .presence.away {
-  background: #eda32d;
+  background: #d97706;
 }
 .workspace .presence.offline {
-  background: #99a6a6;
+  background: #a1a1aa;
 }
 .workspace .presence {
   flex-shrink: 0;
@@ -276,9 +276,9 @@ body .workspace {
   border-radius: var(--radius);
 }
 .settingsPage .settingsNote:not(.warning) {
-  color: var(--green);
-  background: #eaf6f2;
+  color: var(--link);
+  background: var(--surface-2);
 }
 [data-theme="dark"] .settingsPage .settingsNote:not(.warning) {
-  background: #17413a;
+  background: var(--surface-2);
 }

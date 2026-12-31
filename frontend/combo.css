@@ -47,15 +47,15 @@
   overflow: auto;
   overscroll-behavior: none;
   font-weight: 400;
-  color: #193333;
-  background: white;
+  color: var(--ink);
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 8px;
   box-shadow: var(--elev-2);
 }
 [data-theme="dark"] .comboList {
-  color: #e1eeec;
-  background: #1b2f35;
+  color: var(--ink);
+  background: var(--surface);
 }
 .comboList [role="option"] {
   display: flex;
@@ -67,7 +67,7 @@
   border-radius: var(--radius);
 }
 .comboList [aria-selected="true"] {
-  background: #50b19c2e;
+  background: var(--accent-soft);
 }
 .comboList [data-chosen] {
   font-weight: 700;

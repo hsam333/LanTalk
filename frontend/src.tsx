@@ -338,29 +338,29 @@ function App() {
             <img src="/favicon.svg" width={24} height={24} alt="" /> 랜톡
           </div>
           <svg viewBox="0 0 340 245" aria-hidden="true">
-            <g fill="none" stroke="#76ceb9" opacity=".4" strokeDasharray="4 7">
+            <g fill="none" style={{ stroke: "var(--line-strong)" }} strokeDasharray="4 7">
               <circle cx="169" cy="122" r="111" />
               <circle cx="169" cy="122" r="89" />
             </g>
             <path
-              fill="#f4fffa"
+              style={{ fill: "var(--surface)", stroke: "var(--line-strong)" }}
               d="M49 62q0-20 20-20h148q20 0 20 20v65q0 20-20 20H109l-35 25v-25h-5q-20 0-20-20z"
             />
             <path
-              stroke="#217968"
+              style={{ stroke: "var(--muted)" }}
               strokeWidth="9"
               strokeLinecap="round"
               d="M80 78h98M80 104h52"
             />
             <path
-              fill="#8ef5c9"
+              style={{ fill: "var(--brand)" }}
               d="M153 132q0-18 18-18h104q18 0 18 18v46q0 18-18 18h-6v20l-29-20h-69q-18 0-18-18z"
             />
             {[197, 222, 247].map((x) => (
-              <circle key={x} cx={x} cy="155" r="6" fill="#17534d" />
+              <circle key={x} cx={x} cy="155" r="6" style={{ fill: "var(--on-brand)" }} />
             ))}
             <path
-              fill="#ffcf75"
+              style={{ fill: "var(--brand-accent)" }}
               d="M280 30l5 15 15 5-15 5-5 15-5-15-15-5 15-5z"
             />
           </svg>
@@ -370,7 +370,10 @@ function App() {
               <br />
               내부망에서 안전하게.
             </h2>
-            <p className="mt-2 text-xs text-teal-100">
+            <p
+              className="mt-2 text-xs"
+              style={{ color: "var(--sidebar-muted)" }}
+            >
               외부 인터넷 없이 사용하는 팀 메신저
             </p>
           </div>

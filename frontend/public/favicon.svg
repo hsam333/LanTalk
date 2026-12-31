@@ -1,23 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#113F3A"/>
-      <stop offset="55%" stop-color="#0C5A50"/>
-      <stop offset="100%" stop-color="#087363"/>
-    </linearGradient>
     <filter id="shadow" x="-15%" y="-15%" width="130%" height="135%">
-      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#06231F" flood-opacity="0.32"/>
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000000" flood-opacity="0.28"/>
     </filter>
   </defs>
   <!-- Transparent outer canvas; rounded squircle badge -->
-  <rect x="12" y="12" width="232" height="232" rx="54" ry="54" fill="url(#bg)"/>
+  <rect x="12" y="12" width="232" height="232" rx="54" ry="54" fill="#141416"/>
   <rect x="14" y="14" width="228" height="228" rx="52" ry="52" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="3"/>
-  <!-- Back speech bubble (mint) -->
-  <path filter="url(#shadow)" fill="#8EF5C9" d="M114 66 h74 a22 22 0 0 1 22 22 v46 a22 22 0 0 1 -22 22 h-11 v20 a4 4 0 0 1 -6.8 2.8 L149 156 h-35 a22 22 0 0 1 -22 -22 v-46 a22 22 0 0 1 22 -22 z"/>
+  <!-- Back speech bubble (silver) -->
+  <path filter="url(#shadow)" fill="#A1A1AA" d="M114 66 h74 a22 22 0 0 1 22 22 v46 a22 22 0 0 1 -22 22 h-11 v20 a4 4 0 0 1 -6.8 2.8 L149 156 h-35 a22 22 0 0 1 -22 -22 v-46 a22 22 0 0 1 22 -22 z"/>
   <!-- Front speech bubble (pure white) -->
   <path filter="url(#shadow)" fill="#FFFFFF" d="M68 100 h78 a22 22 0 0 1 22 22 v48 a22 22 0 0 1 -22 22 h-37 l-23.2 21.8 a4 4 0 0 1 -6.8 -2.8 v-19 h-11 a22 22 0 0 1 -22 -22 v-48 a22 22 0 0 1 22 -22 z"/>
   <!-- Three chat indicator dots -->
-  <circle cx="84" cy="146" r="9.5" fill="#113F3A"/>
-  <circle cx="107" cy="146" r="9.5" fill="#113F3A"/>
-  <circle cx="130" cy="146" r="9.5" fill="#113F3A"/>
+  <circle cx="84" cy="146" r="10" fill="#141416"/>
+  <circle cx="107" cy="146" r="10" fill="#141416"/>
+  <circle cx="130" cy="146" r="10" fill="#141416"/>
 </svg>

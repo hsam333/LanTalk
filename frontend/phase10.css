@@ -9,7 +9,7 @@
 }
 .workspace .avatar {
   overflow: hidden;
-  background: #d3eee7;
+  background: var(--accent-soft);
 }
 .avatar img {
   width: 100%;
@@ -57,7 +57,7 @@
 }
 .summaryBar {
   font-size: 11.5px;
-  color: var(--green);
+  color: var(--link);
 }
 .summaryBar span {
   margin-right: auto;
@@ -82,7 +82,7 @@
   padding: 5px 0;
 }
 .resultCard:hover {
-  background: #65bba115;
+  background: var(--hover);
 }
 .conversationModal > .segments {
   margin: 6px 10px 0;
@@ -101,11 +101,11 @@
 }
 .workspace .codeBlock > button {
   color: #fff;
-  background: #29474c;
+  background: #3f3f46;
 }
 .workspace .codeBlock > button:where(:not(:disabled)):hover {
   color: #fff;
-  background: #365c62;
+  background: #52525b;
 }
 .post .text .codeBlock pre {
   padding-right: 38px;
@@ -156,7 +156,7 @@
   height: 60vh;
   touch-action: none;
   overscroll-behavior: none;
-  background: #09191e;
+  background: #111113;
   overflow: auto;
   user-select: none;
 }
@@ -178,7 +178,7 @@
 
 .deletedFile {
   display: table;
-  background: #809e981f;
+  background: var(--hover);
   color: var(--muted);
   font-size: 12px;
   padding: 2px 8px;

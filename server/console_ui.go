@@ -80,7 +80,7 @@ func renderConsole(s consoleSnapshot, color bool) string {
 		return "\x1b[" + code + "m" + value + "\x1b[0m"
 	}
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
-	heading := func(label string) { line(""); line("%s", style("1;36", label)) }
+	heading := func(label string) { line(""); line("%s", style("1", label)) }
 	// Legacy piped startup consumers read the setup code before the first
 	// HTTPS line. Keep that ordering without duplicating the code.
 	if s.SetupPreamble && s.Setup != "" {

@@ -275,8 +275,8 @@ dialog[open][data-leaving]::backdrop {
   width: fit-content;
   max-width: 95%;
   border-radius: 9px 9px 2px 9px;
-  background: #279c831c;
-  color: var(--green);
+  background: var(--hover);
+  color: var(--link);
 }
 .outgoing span {
   overflow: hidden;
@@ -347,7 +347,7 @@ dialog[open][data-leaving]::backdrop {
 .skeleton i,
 .skeleton b {
   height: 28px;
-  background: #83a69c25;
+  background: var(--hover);
   border-radius: 8px;
 }
 .skeleton i {
@@ -366,7 +366,7 @@ dialog[open][data-leaving]::backdrop {
   content: "";
   position: absolute;
   inset: 0 65% 0 0;
-  background: linear-gradient(90deg, transparent, #88c9be44, transparent);
+  background: linear-gradient(90deg, transparent, var(--line-strong), transparent);
   animation: glint 1.2s ease-in-out infinite;
 }
 .meter {
@@ -374,7 +374,7 @@ dialog[open][data-leaving]::backdrop {
   width: 90px;
   height: 4px;
   border-radius: 5px;
-  background: #84aca855;
+  background: var(--line);
   overflow: hidden;
 }
 .meter i {

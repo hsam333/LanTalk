@@ -255,9 +255,9 @@ function Storage({ stats: s }: { stats: Stats }) {
       <div className="stretchBody">
         {usage("1. 전체 사용량", s.total, [
           ["시스템", s.system_other_bytes, "#8195ad"],
-          ["랜톡 (설치파일·데이터)", volumeApp, "#17977c"],
+          ["랜톡 (설치파일·데이터)", volumeApp, "var(--brand)"],
           ["랜톡 (첨부파일)", s.attachments_bytes, "#e6a344"],
-          ["남은 여유 공간", s.free, "#b9cfce55"],
+          ["남은 여유 공간", s.free, "#a1a1aa55"],
         ])}
         {!s.same_volume && (
           <small>
@@ -269,7 +269,7 @@ function Storage({ stats: s }: { stats: Stats }) {
           [
             "랜톡 시스템 (설치파일 · 채팅데이터 등)",
             s.lantalk_system_bytes,
-            "#17977c",
+            "var(--brand)",
           ],
           ["첨부파일", s.attachments_bytes, "#e6a344"],
         ])}

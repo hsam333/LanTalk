@@ -77,9 +77,9 @@
   font-size: 12px;
 }
 .fbRow .toggle[aria-pressed="true"] {
-  background: #e3f6ef;
-  color: #17977c;
-  border-color: #17977c66;
+  background: var(--accent-soft);
+  color: var(--ink);
+  border-color: var(--brand);
 }
 .fbSummary {
   display: flex;
@@ -115,7 +115,7 @@
   width: 15px;
   height: 15px;
   margin: 13px 0 0 2px;
-  accent-color: #17977c;
+  accent-color: var(--brand);
 }
 .fbCard {
   position: relative;
@@ -161,7 +161,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #eef4f2;
+  background: var(--surface-2);
   padding: 0;
 }
 .fbThumb img {
@@ -229,9 +229,9 @@
   padding: 4px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: #fff;
-  color: #193333;
-  box-shadow: 0 6px 20px #00000026;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--elev-2);
 }
 .workspace .ctxMenu button {
   justify-content: flex-start;
@@ -315,14 +315,14 @@
   height: 14px;
 }
 [data-theme="dark"] .ctxMenu {
-  background: #1b2f35;
-  color: #e1eeec;
-  border-color: #405a60;
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line-strong);
 }
 .workspace .fbThumb:disabled {
   opacity: 1;
   color: var(--muted);
 }
 [data-theme="dark"] .fbThumb {
-  background: #243b42;
+  background: var(--surface-2);
 }

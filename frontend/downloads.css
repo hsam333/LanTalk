@@ -9,11 +9,11 @@
   width: min(340px, calc(100% - 28px));
   max-height: min(300px, 50vh);
   overflow: hidden;
-  border: 1px solid var(--line, #d7e3e0);
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fff;
-  color: #193333;
-  box-shadow: 0 8px 30px #081f2b33;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--elev-2);
   font-size: 12px;
 }
 /* Two classes' worth, to stay clear of the workspace's own header rule. */
@@ -25,14 +25,14 @@
   gap: 4px;
   flex: none;
   padding: 6px 8px;
-  border-bottom: 1px solid var(--line, #d7e3e0);
+  border-bottom: 1px solid var(--line);
 }
 .downloadPanel header strong {
   margin-right: 2px;
 }
 .downloadPanel header small {
   margin-right: auto;
-  color: var(--muted, #647976);
+  color: var(--muted);
 }
 .downloadPanel button {
   display: inline-flex;
@@ -73,19 +73,19 @@
 .downloadState {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  color: var(--muted, #647976);
+  color: var(--muted);
 }
 .downloadPanel li[data-state="failed"] .downloadState,
 .downloadError {
-  color: #b33a3a;
+  color: var(--danger);
 }
 .downloadError {
   padding: 2px 8px;
 }
 [data-theme="dark"] .downloadPanel {
-  background: #1b2f35;
-  color: #e1eeec;
-  border-color: #38525a;
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line-strong);
 }
 /* In the file explorer the filters are at the top and there is no input. */
 .fileBrowserModal .downloadPanel {

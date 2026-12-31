@@ -66,8 +66,8 @@ function syncNative(mode: string, effective: "light" | "dark") {
     if (mode === "light") rt.WindowSetLightTheme?.();
     else if (mode === "dark") rt.WindowSetDarkTheme?.();
     else rt.WindowSetSystemDefaultTheme?.();
-    if (effective === "dark") rt.WindowSetBackgroundColour?.(18, 32, 37, 255);
-    else rt.WindowSetBackgroundColour?.(241, 246, 245, 255);
+    if (effective === "dark") rt.WindowSetBackgroundColour?.(17, 17, 19, 255);
+    else rt.WindowSetBackgroundColour?.(247, 247, 248, 255);
   } catch {
     // Native theming is cosmetic.
   }

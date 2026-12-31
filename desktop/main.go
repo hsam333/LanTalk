@@ -24,7 +24,7 @@ func defaultAppOptions(client *Client, title, dir, runtimeDir string) *options.A
 		Height:           770,
 		MinWidth:         430,
 		MinHeight:        620,
-		BackgroundColour: &options.RGBA{R: 241, G: 246, B: 245, A: 255},
+		BackgroundColour: &options.RGBA{R: 247, G: 247, B: 248, A: 255},
 		AssetServer:      &assetserver.Options{Assets: assets.Files()},
 		Bind:             []interface{}{client},
 		Windows:          &windows.Options{WebviewUserDataPath: filepath.Join(dir, "LocalMessenger", "WebView"), WebviewBrowserPath: runtimeDir},
