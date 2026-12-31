@@ -171,6 +171,17 @@ function holdStretch(node: HTMLElement, edge: string) {
   clearTimeout(release);
   release = window.setTimeout(clearStretch, 180);
 }
+const watchers = new Set<() => void>();
+const moved = () => watchers.forEach((fn) => fn());
+export const watchModals = (fn: () => void) => {
+  watchers.add(fn);
+  return () => void watchers.delete(fn);
+};
+// The panel in front, passing over menus, questions and pictures.
+export const topPanel = () =>
+  dialogs
+    .filter((el) => el.matches(".conversationModal,.panel:not(.confirmDialog)"))
+    .at(-1);
 export function trackModal(el: HTMLDialogElement) {
   clearStretch();
   dialogs.at(-1)?.removeAttribute("data-top");
@@ -199,12 +210,14 @@ export function trackModal(el: HTMLDialogElement) {
     scrollWheel(e, el);
   }
   el.addEventListener("wheel", wheel, { passive: false });
+  moved();
   return () => {
     clearStretch();
     el.removeEventListener("wheel", wheel);
     dialogs.splice(dialogs.indexOf(el), 1);
     el.removeAttribute("data-top");
     dialogs.at(-1)?.setAttribute("data-top", "");
+    moved();
   };
 }
 

@@ -171,16 +171,26 @@
 [data-theme="dark"]
   .workspace
   :is(
-    .post:hover,
-    .post:focus-within,
-    button:not(.solid):hover,
-    .accountActions button,
+    button:not(.solid, .destructive, .danger, .selected, :disabled):hover,
+    .accountActions button:not(.danger),
     .chips button,
     .attachment a,
     .attachment > button:not(.thumb)
   ) {
   background: #244047;
   color: #a2ead9;
+}
+/* The row only gets a ground: its name, time and links keep their colours. */
+[data-theme="dark"] .workspace .post:is(:hover, :focus-within) {
+  background: #1d343a;
+}
+[data-theme="dark"] .workspace button.destructive:hover {
+  color: #fff;
+  background: #952e20;
+}
+[data-theme="dark"] .workspace button.danger:not(:disabled):hover {
+  color: #ffd9cd;
+  background: #6a3835;
 }
 [data-theme="dark"] .workspace button[aria-pressed="true"] {
   background: #165849;

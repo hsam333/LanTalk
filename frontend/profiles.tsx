@@ -280,6 +280,7 @@ export function PhotoEditor() {
   const [busy, wait] = useState(false),
     [err, error] = useState(""),
     [picking, pick] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
   const self = users.get(me);
   async function choose(id: string) {
     wait(true);
@@ -324,20 +325,26 @@ export function PhotoEditor() {
   return (
     <div className="photoEditor">
       <Photo id={me} />
-      <label className="outline">
+      <button
+        type="button"
+        className="outline"
+        disabled={busy}
+        onClick={() => file.current?.click()}
+      >
         사진 변경
-        <input
-          hidden
-          type="file"
-          accept="image/*"
-          disabled={busy}
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) void update(f);
-            e.target.value = "";
-          }}
-        />
-      </label>
+      </button>
+      <input
+        ref={file}
+        hidden
+        type="file"
+        accept="image/*"
+        disabled={busy}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void update(f);
+          e.target.value = "";
+        }}
+      />
       <button
         type="button"
         className="outline"
@@ -371,7 +378,11 @@ export function PhotoEditor() {
           close={() => pick(false)}
         />
       )}
-      {err && <small role="alert">{err}</small>}
+      {err && (
+        <small role="alert" className="fieldError">
+          {err}
+        </small>
+      )}
       {dialog}
     </div>
   );

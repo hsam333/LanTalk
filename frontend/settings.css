@@ -267,3 +267,18 @@ body .workspace {
     border: 0;
   }
 }
+/* Stays in view however long the page above it is. */
+.settingsPage .settingsNote {
+  position: sticky;
+  bottom: 0;
+  margin: 6px 0 0;
+  padding: 5px 9px;
+  border-radius: var(--radius);
+}
+.settingsPage .settingsNote:not(.warning) {
+  color: var(--green);
+  background: #eaf6f2;
+}
+[data-theme="dark"] .settingsPage .settingsNote:not(.warning) {
+  background: #17413a;
+}

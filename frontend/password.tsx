@@ -68,16 +68,13 @@ export function Fingerprint({ fp }: { fp: string }) {
       서버 지문 붙여넣기
       <textarea
         rows={2}
-        className="block w-full bg-white p-2 rounded-lg"
+        className="block w-full p-2 rounded-lg"
         value={value}
         onChange={(e) => set(e.target.value)}
         placeholder="복사한 주소와 지문 또는 64자리 지문"
       />
       {value.trim() && (
-        <span
-          role="status"
-          className={match ? "text-teal-800" : "text-red-700"}
-        >
+        <span role="status" className={match ? "accent" : "refused"}>
           {match ? "일치함 ✓" : "불일치 ✗"}
         </span>
       )}

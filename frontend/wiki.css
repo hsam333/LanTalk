@@ -272,6 +272,9 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   opacity: 1;
 }
 .wikiMain {
+  /* Its floating outline and find bar stay under the sidebar drawer. */
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-width: 0;
   background: var(--paper);
@@ -1540,6 +1543,9 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
 .rtEditor .rtBar .rtHelp {
   margin-left: auto;
 }
+.rtEditor .rtBar .rtHelp + .rtHelp {
+  margin-left: 0;
+}
 .rtGuide {
   margin: 0;
   padding: 6px 10px;
@@ -2121,4 +2127,11 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
 [data-theme="dark"] .wikiExporting {
   background: #1b2f35;
   color: #e1eeec;
+}
+@media (max-width: 1000px) {
+  /* The outline floats over the right edge here. */
+  .wikiEditRow:has(> .wikiEditToc) .wikiFind {
+    right: 188px;
+    max-width: calc(100% - 196px);
+  }
 }

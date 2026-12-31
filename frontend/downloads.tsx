@@ -20,6 +20,8 @@ type Job = {
   dirKey: string;
   // Web only.
   abort?: AbortController;
+  // Desktop only: one file with its own save dialog, outside the queue.
+  single?: boolean;
 };
 
 // Two at a time, like attachment uploads.
@@ -119,7 +121,12 @@ function pump() {
 function stop(job: Job) {
   if (!active(job)) return;
   job.state = "canceled";
-  if (desktop) void desktop.CancelPreparedDownload(job.key).catch(() => {});
+  if (desktop)
+    void (
+      job.single
+        ? desktop.CancelTransfer(job.key)
+        : desktop.CancelPreparedDownload(job.key)
+    ).catch(() => {});
   else job.abort?.abort();
 }
 export function cancelDownload(key: string) {
@@ -206,6 +213,53 @@ export async function startDownloads(files: DownloadSource[]) {
     });
   emit();
   pump();
+}
+
+// One file with the system's save dialog. It shows in the same list; closing
+// the dialog takes the row away again. Desktop only.
+export async function startDownload(file: DownloadSource) {
+  const shell = desktop!;
+  const job: Job = {
+    key: crypto.randomUUID(),
+    fileId: file.id,
+    name: file.name,
+    size: file.size,
+    percent: 0,
+    state: "downloading",
+    error: "",
+    dirKey: "",
+    single: true,
+  };
+  const remove = () => {
+    jobs = jobs.filter((j) => j !== job);
+    emit();
+  };
+  jobs.push(job);
+  emit();
+  const timer = window.setInterval(async () => {
+    try {
+      // Canceled while the save dialog was still open.
+      if (job.state === "canceled") await shell.CancelTransfer(job.key);
+      const percent = await shell.Progress(job.key);
+      if (job.state === "downloading" && percent > job.percent)
+        change(job, { percent });
+    } catch {}
+  }, 180);
+  try {
+    if (!shell.DownloadFile) {
+      // This one cannot tell a dismissed dialog from a saved file.
+      await shell.Download(file.id, file.name, job.key, file.size);
+      remove();
+    } else if (await shell.DownloadFile(file.id, file.name, job.key, file.size))
+      change(job, { state: "done", percent: 100 });
+    else remove();
+  } catch (e) {
+    if ((job.state as State) === "canceled") return;
+    change(job, { state: "failed", error: String(e) });
+    throw e;
+  } finally {
+    clearInterval(timer);
+  }
 }
 
 export function DownloadPanel() {

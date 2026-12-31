@@ -13,7 +13,7 @@ import {
   Monitor,
   SlidersHorizontal,
 } from "lucide-react";
-import { desktop, request, type NativePrefs } from "./transport";
+import { APP_VERSION, desktop, request, type NativePrefs } from "./transport";
 import { Password, NewPassword, fields } from "./password";
 import "./settings.css";
 import { Accounts } from "./phase4";
@@ -186,7 +186,8 @@ export function SettingsPanel({
   usePrefs();
   const self = useProfiles()?.users.get(me);
   const [tab, select] = useState(0),
-    [note, warn] = useState(""),
+    [note, tell] = useState(""),
+    [problem, fail] = useState(""),
     [native, set] = useState<NativePrefs>(),
     [busy, wait] = useState(false);
   useEffect(() => {
@@ -194,15 +195,19 @@ export function SettingsPanel({
       void desktop
         .Preferences()
         .then(set)
-        .catch((e) => warn(String(e)));
+        .catch((e) => fail(String(e)));
   }, []);
+  function warn(text: string) {
+    fail("");
+    tell(text);
+  }
   async function run(fn: () => Promise<void>) {
     wait(true);
     warn("");
     try {
       await fn();
     } catch (e) {
-      warn(e instanceof Error ? e.message : String(e));
+      fail(e instanceof Error ? e.message : String(e));
     } finally {
       wait(false);
     }
@@ -356,7 +361,7 @@ export function SettingsPanel({
                 <dt>인증서 SHA-256</dt>
                 <dd>{fingerprint || "서버 지문 정보 없음"}</dd>
                 <dt>앱 버전</dt>
-                <dd>랜톡 0.15.0.0</dd>
+                <dd>랜톡 {APP_VERSION}</dd>
               </dl>
             </>
           )}
@@ -413,8 +418,15 @@ export function SettingsPanel({
                 )}
             </>
           )}
-          {note && <p role="status">{note}</p>}
         </div>
+        {(note || problem) && (
+          <p
+            className={"settingsNote" + (problem ? " warning" : "")}
+            role={problem ? "alert" : "status"}
+          >
+            {problem || note}
+          </p>
+        )}
       </section>
     </div>
   );

@@ -17,7 +17,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -73,7 +76,7 @@ func (c *Client) transferRequest(t transfer, method, path string, body io.Reader
 }
 func (c *Client) transferRequestContext(ctx context.Context, t transfer, method, path string, body io.Reader) (*http.Response, error) {
 	if !c.current(t) {
-		return nil, errors.New("세션 변경")
+		return nil, errors.New("연결이 변경됐습니다")
 	}
 	client := *t.client
 	client.Timeout = time.Minute
@@ -102,26 +105,56 @@ func (c *Client) transferRequestContext(ctx context.Context, t transfer, method,
 				c.clear()
 			}
 			c.mu.Unlock()
+			return nil, errServerCertificate
 		}
-		return nil, errors.New("파일 연결 실패")
+		if errors.Is(e, context.Canceled) || errors.Is(req.Context().Err(), context.Canceled) {
+			return nil, errors.New("파일 전송이 취소되었습니다.")
+		}
+		if requestTimedOut(e) {
+			return nil, errors.New("파일 전송 응답 시간이 초과되었습니다. 네트워크를 확인한 뒤 다시 시도하세요.")
+		}
+		return nil, errors.New("파일 서버와 연결할 수 없습니다. 네트워크 상태를 확인하세요.")
 	}
-	if resp.StatusCode == 413 {
-		resp.Body.Close()
-		return nil, errors.New("서버에서 허용하는 파일 크기를 초과했습니다.")
+	if resp.StatusCode == http.StatusOK && c.current(t) {
+		return resp, nil
 	}
-	if resp.StatusCode != 200 || !c.current(t) {
-		defer resp.Body.Close()
-		if resp.StatusCode == 401 {
-			c.mu.Lock()
-			if t.client == c.http {
-				c.stopSocket()
-				c.purge()
+	defer resp.Body.Close()
+	// Bound the drain even for a stale download. The extra byte detects truncation.
+	const limit = 4096
+	data, readErr := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	c.mu.Lock()
+	current := c.http == t.client && c.csrf == t.csrf
+	if current && resp.StatusCode == http.StatusUnauthorized {
+		c.stopSocket()
+		c.purge()
+	}
+	c.mu.Unlock()
+	if !current {
+		return nil, errors.New("연결이 변경됐습니다")
+	}
+	switch resp.StatusCode {
+	case http.StatusUnauthorized:
+		return nil, errors.New("로그인이 만료되었습니다. 다시 로그인하세요.")
+	case http.StatusRequestEntityTooLarge:
+		// Only the size error may carry a server-specific limit.
+		var reply struct{ Error string }
+		if readErr == nil && len(data) <= limit && utf8.Valid(data) && json.Unmarshal(data, &reply) == nil {
+			msg := reply.Error
+			if strings.TrimSpace(msg) != "" && utf8.RuneCountInString(msg) <= 160 &&
+				!strings.ContainsAny(msg, "<>\uFFFD") && strings.IndexFunc(msg, unicode.IsControl) < 0 {
+				return nil, errors.New(msg)
 			}
-			c.mu.Unlock()
 		}
-		return nil, errors.New("파일 권한, 이름, 크기 또는 연결을 확인하세요")
+		return nil, errors.New("서버에서 허용하는 파일 크기를 초과했습니다.")
+	case http.StatusBadRequest:
+		return nil, errors.New("파일 이름이나 형식을 확인하세요.")
+	case http.StatusForbidden, http.StatusNotFound:
+		return nil, errors.New("파일에 접근할 수 없거나 삭제된 파일입니다.")
+	case http.StatusInternalServerError, http.StatusInsufficientStorage:
+		return nil, errors.New("서버에서 파일을 처리하지 못했습니다. 서버 디스크 용량과 권한을 확인하세요.")
+	default:
+		return nil, errors.New("파일 처리에 실패했습니다. 잠시 후 다시 시도하세요.")
 	}
-	return resp, nil
 }
 func (c *Client) upload(t transfer, cid, name string, f *os.File, key string) (string, error) {
 	if !chanID.MatchString(cid) {
@@ -309,24 +342,38 @@ func (c *Client) WikiOriginalImage(pageID, fileID string) (string, error) {
 	return result, nil
 }
 func (c *Client) Download(id, name, key string, size int64) error {
+	_, err := c.DownloadFile(id, name, key, size)
+	return err
+}
+
+// DownloadFile returns false with no error only when the picker was dismissed.
+func (c *Client) DownloadFile(id, name, key string, size int64) (bool, error) {
+	return c.downloadFile(id, name, key, size, runtime.SaveFileDialog)
+}
+
+func (c *Client) downloadFile(id, name, key string, size int64, pick func(context.Context, runtime.SaveDialogOptions) (string, error)) (bool, error) {
 	if size < 0 || size > maxFile {
-		return errors.New("파일 크기 오류")
+		return false, errors.New("파일 크기 오류")
 	}
 	if _, e := uuid.Parse(id); e != nil {
-		return e
+		return false, errors.New("파일 참조 오류")
 	}
 	t, e := c.transfer()
 	if e != nil {
-		return e
+		return false, e
 	}
 	if !filepath.IsLocal(name) || filepath.Base(name) != name {
 		name = "download"
 	}
-	path, e := runtime.SaveFileDialog(c.ctx, runtime.SaveDialogOptions{Title: "첨부파일 저장", DefaultFilename: name})
-	if e != nil || path == "" {
-		return e
+	path, e := pick(c.ctx, runtime.SaveDialogOptions{Title: "첨부파일 저장", DefaultFilename: name})
+	if e != nil {
+		return false, errors.New("저장 위치를 선택할 수 없습니다.")
 	}
-	return c.saveDownload(t, id, path, key, size)
+	if path == "" {
+		return false, nil
+	}
+	e = c.saveDownload(t, id, path, key, size)
+	return e == nil, e
 }
 func (c *Client) saveDownload(t transfer, id, path, key string, size int64) error {
 	finish, e := c.start(&t, key, size)
@@ -344,7 +391,10 @@ func (c *Client) saveDownload(t transfer, id, path, key string, size int64) erro
 	if c.http != t.client || c.csrf != t.csrf || t.job.ctx.Err() != nil {
 		return errors.New("저장 실패")
 	}
-	return os.Rename(tmp, path)
+	if e = os.Rename(tmp, path); e != nil {
+		return errors.New("다운로드 파일을 저장할 수 없습니다.")
+	}
+	return nil
 }
 
 // Shared streaming path for single and prepared downloads. Only a complete,
@@ -360,7 +410,7 @@ func (c *Client) streamDownload(t transfer, id, dir string, size int64) (string,
 	defer resp.Body.Close()
 	f, e := os.CreateTemp(dir, ".lm-save-*")
 	if e != nil {
-		return "", e
+		return "", errors.New("저장 폴더의 용량과 권한을 확인하세요.")
 	}
 	complete := false
 	defer func() {

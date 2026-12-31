@@ -72,7 +72,8 @@ label {
   font-size: 12.5px;
   font-weight: 650;
 }
-input {
+/* No more weight than a plain "input", so single classes still win. */
+input:where(:not([type="checkbox"])) {
   display: block;
   font-weight: 400;
   width: 100%;
@@ -198,6 +199,54 @@ footer {
   background: #37494f;
 }
 
+/* Screens before sign-in, in both themes. */
+.quiet {
+  color: #55686a;
+}
+.accent {
+  color: #0b5f56;
+}
+.refused {
+  color: #b3261e;
+}
+.serverChoice {
+  border: 1px solid #a9ddd2;
+  background: #effaf7;
+}
+.serverChoice:hover {
+  background: #d8f3ec;
+}
+.trustCard {
+  border: 1px solid #d5e0e2;
+  background: #eef3f5;
+}
+.trustCard textarea {
+  border: 1px solid #cbd8d8;
+  background: #fff;
+}
+[data-theme="dark"] .quiet {
+  color: #a2babd;
+}
+[data-theme="dark"] .accent {
+  color: #7be0c6;
+}
+[data-theme="dark"] .refused {
+  color: #ffb4a8;
+}
+[data-theme="dark"] :is(.serverChoice, .trustCard) {
+  color: #e1eeec;
+  background: #1b2f35;
+  border-color: #38525a;
+}
+[data-theme="dark"] .serverChoice:hover {
+  background: #244047;
+}
+[data-theme="dark"] .trustCard textarea {
+  color: #e1eeec;
+  background: #122025;
+  border-color: #38525a;
+}
+
 /* Web-only desktop client download corner button (pre-login screens) */
 .webDownloadCorner {
   position: fixed;
@@ -216,7 +265,9 @@ footer {
   font-weight: 600;
   text-decoration: none;
   box-shadow: 0 6px 20px #0f38321a;
-  transition: background 0.15s, border-color 0.15s;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
 }
 .webDownloadCorner:hover {
   background: #edf7f4;
@@ -244,4 +295,13 @@ footer {
 }
 [data-theme="dark"] .webDownloadCorner small {
   color: #93b5b0;
+}
+/* No free corner here: the button follows the card instead of covering it. */
+@media (max-width: 730px), (max-height: 620px) {
+  .webDownloadCorner {
+    position: static;
+    display: flex;
+    width: fit-content;
+    margin: 0 auto 14px;
+  }
 }

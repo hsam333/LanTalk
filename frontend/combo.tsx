@@ -70,6 +70,13 @@ export function Combo({
     el.showPopover?.();
     function place() {
       const r = field!.getBoundingClientRect();
+      // Scrolled out of sight, in the window or in the dialog around it.
+      const view = field!.closest("dialog")?.getBoundingClientRect();
+      if (
+        r.bottom <= Math.max(0, view?.top ?? 0) ||
+        r.top >= Math.min(innerHeight, view?.bottom ?? innerHeight)
+      )
+        return close();
       const below = innerHeight - r.bottom - 10,
         above = r.top - 10;
       const up = below < 170 && above > below;
@@ -120,7 +127,11 @@ export function Combo({
           placeholder={chosen?.name || "검색"}
           value={query ?? chosen?.name ?? ""}
           onFocus={(e) => e.target.select()}
-          onMouseDown={() => (open ? close() : expand())}
+          // Clicking into the words being typed only moves the caret.
+          onMouseDown={() => {
+            if (!open) expand();
+            else if (query === undefined) close();
+          }}
           onBlur={close}
           onChange={(e) => {
             search(e.target.value);

@@ -33,7 +33,10 @@ export function Form({
                 ? "설정 코드 8자리를 확인하세요."
                 : "아이디는 영문, 숫자, _, ., - 조합으로 48자까지 입력하세요.";
           else if (field.validity.typeMismatch)
-            message = "서버 주소 형식을 확인하세요.";
+            message =
+              field.type === "email"
+                ? "이메일 형식을 확인하세요."
+                : "서버 주소 형식을 확인하세요.";
           else if (
             field.name === "Confirm" &&
             field.value !== new FormData(form).get("Password")
@@ -101,25 +104,50 @@ export function Segments({
   );
 }
 
+export type Point = { x: number; y: number };
+// Where a context menu belongs. Opened from the keyboard it has no pointer
+// position, so it goes under what has the focus.
+export function menuPoint(e: {
+  clientX: number;
+  clientY: number;
+  currentTarget: EventTarget;
+}): Point {
+  if (e.clientX || e.clientY || !(e.currentTarget instanceof Element))
+    return { x: e.clientX, y: e.clientY };
+  const r = e.currentTarget.getBoundingClientRect();
+  return { x: r.left + 12, y: r.bottom };
+}
+const beside = (el: Element, e: { clientX: number; clientY: number }) => {
+  const r = el.getBoundingClientRect();
+  return (
+    e.clientX < r.left ||
+    e.clientX > r.right ||
+    e.clientY < r.top ||
+    e.clientY > r.bottom
+  );
+};
 export function Modal({
   label,
   close,
   children,
   className = "panel",
-  style,
+  at,
   guard,
 }: {
   label: string;
   close: () => void;
   children: React.ReactNode;
   className?: string;
-  style?: React.CSSProperties;
+  // The pointer position a menu opens at; it is then kept on screen.
+  at?: Point;
   // Return false to keep the dialog open, for example with unsaved input.
   guard?: () => boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const latest = useRef(close);
   latest.current = close;
+  // A press that began inside, such as selecting text, never closes it.
+  const pressed = useRef(false);
   function dismiss() {
     const el = ref.current;
     if (!el || el.dataset.leaving || (guard && !guard())) return;
@@ -153,12 +181,25 @@ export function Modal({
       el.close();
     };
   }, []);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    if (!at) return;
+    // Offsets, unlike client rects, ignore the opening animation.
+    const place = () => {
+      const fit = (v: number, size: number, room: number) =>
+        Math.max(5, Math.min(v, room - size - 5)) + "px";
+      el.style.left = fit(at.x, el.offsetWidth, innerWidth);
+      el.style.top = fit(at.y, el.offsetHeight, innerHeight);
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [at?.x, at?.y]);
   return (
     <dialog
       ref={ref}
       role="dialog"
       className={className}
-      style={style}
       aria-label={label}
       onClickCapture={(e) => {
         const btn = (e.target as Element).closest("button[data-dismiss]");
@@ -174,15 +215,22 @@ export function Modal({
           dismiss();
         }
       }}
+      onClose={(e) => {
+        // A second Esc makes the browser close the dialog by itself, without
+        // asking and without waiting for the exit animation.
+        const el = e.currentTarget;
+        if (e.target !== el || el.open) return;
+        if (!el.dataset.leaving && guard && !guard()) el.showModal();
+        else latest.current();
+      }}
+      onPointerDown={(e) => {
+        pressed.current =
+          e.target === e.currentTarget && beside(e.currentTarget, e);
+      }}
       onClick={(e) => {
-        if (e.target !== e.currentTarget) return;
-        const r = e.currentTarget.getBoundingClientRect();
-        if (
-          e.clientX < r.left ||
-          e.clientX > r.right ||
-          e.clientY < r.top ||
-          e.clientY > r.bottom
-        )
+        const began = pressed.current;
+        pressed.current = false;
+        if (began && e.target === e.currentTarget && beside(e.currentTarget, e))
           dismiss();
       }}
     >

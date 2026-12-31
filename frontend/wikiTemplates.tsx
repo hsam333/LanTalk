@@ -352,8 +352,16 @@ export function TemplateForm({
       wait(false);
     }
   }
+  // Counts the last keystrokes the rich editor has not handed over yet.
+  function changed() {
+    const flushed = rich.current?.flush();
+    return (
+      dirty ||
+      (!!flushed && (!flushed.ok || flushed.source !== initial.content))
+    );
+  }
   function leave() {
-    if (!dirty) return close();
+    if (!changed()) return close();
     ask({
       title: "템플릿 편집 취소",
       detail: "저장하지 않은 템플릿 내용을 버릴까요?",
@@ -373,8 +381,9 @@ export function TemplateForm({
       className="panel wikiPicker wikiForm"
       close={close}
       guard={() => {
-        if (dirty) leave();
-        return !dirty;
+        if (!changed()) return true;
+        leave();
+        return false;
       }}
     >
       <header>

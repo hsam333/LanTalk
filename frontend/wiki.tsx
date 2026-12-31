@@ -388,8 +388,9 @@ export function WikiApp({ user, exit }: { user: User; exit: () => void }) {
       drafted((n) => n + 1);
       next();
     };
-    if (editing && (now.changed || now.files))
-      confirmLeave({ files: now.files, go });
+    const left = editing && (now.check?.() ?? now);
+    if (left && (left.changed || left.files))
+      confirmLeave({ files: left.files, go });
     else go();
   }
   // The listener below outlives many renders; it must see the open editor.

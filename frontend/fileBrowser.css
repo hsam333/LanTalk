@@ -229,7 +229,8 @@
   padding: 4px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--panel, #fff);
+  background: #fff;
+  color: #193333;
   box-shadow: 0 6px 20px #00000026;
 }
 .workspace .ctxMenu button {
@@ -312,4 +313,16 @@
 .fbCompactRow svg {
   width: 14px;
   height: 14px;
+}
+[data-theme="dark"] .ctxMenu {
+  background: #1b2f35;
+  color: #e1eeec;
+  border-color: #405a60;
+}
+.workspace .fbThumb:disabled {
+  opacity: 1;
+  color: var(--muted);
+}
+[data-theme="dark"] .fbThumb {
+  background: #243b42;
 }

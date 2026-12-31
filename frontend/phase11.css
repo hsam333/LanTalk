@@ -151,7 +151,7 @@ dialog[open][data-leaving]::backdrop {
   :root {
     view-transition-name: none;
   }
-  .chatBody > .timeline {
+  .timelineBox > .timeline {
     view-transition-name: conversation;
   }
   ::view-transition-group(conversation) {
@@ -170,7 +170,7 @@ dialog[open][data-leaving]::backdrop {
   }
 }
 @supports not (view-transition-name: conversation) {
-  .chatBody > .timeline {
+  .timelineBox > .timeline {
     animation: fadeIn 160ms ease-out;
   }
 }

@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { Combo } from "./combo";
 import { motionEnabled } from "./motion";
-import { Modal } from "./ui";
+import { Modal, menuPoint } from "./ui";
 import { normal } from "./wikiText";
 import { DocIcon } from "./wikiParts";
 import type { WikiSummary } from "./wiki";
@@ -306,7 +306,9 @@ export function Tree({
           style={{ paddingLeft: Math.min(depth, 8) * 12 }}
           onContextMenu={(e) => {
             e.preventDefault();
-            if (!order) menu(p, e.clientX, e.clientY);
+            if (order) return;
+            const at = menuPoint(e);
+            menu(p, at.x, at.y);
           }}
         >
           {nested ? (
@@ -471,10 +473,7 @@ export function TreeMenu({
       label={p.title + " 메뉴"}
       className="contextMenu"
       close={close}
-      style={{
-        left: Math.max(5, Math.min(x, innerWidth - 200)),
-        top: Math.max(5, Math.min(y, innerHeight - 310)),
-      }}
+      at={{ x, y }}
     >
       <button data-focus onClick={run("add")}>
         <Plus />

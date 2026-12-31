@@ -16,11 +16,11 @@ import {
   Download,
 } from "lucide-react";
 import { desktop, request, type Channel, type Post } from "./transport";
-import { Segments, Modal, Toast, useConfirm } from "./ui";
+import { Segments, Modal, Toast, menuPoint, useConfirm } from "./ui";
 import { Combo, type Option } from "./combo";
 import { bytes } from "./fileManager";
 import { Attachment, Preview, Viewer } from "./extras";
-import { DownloadPanel, startDownloads } from "./downloads";
+import { DownloadPanel, startDownload, startDownloads } from "./downloads";
 import "./fileBrowser.css";
 
 type Kind = "all" | "image" | "document" | "archive" | "other";
@@ -141,9 +141,11 @@ export function FileBrowserModal({
     [expanded, expand] = useState<Set<string>>(new Set()),
     [viewer, setViewer] = useState(-1),
     [menu, setMenu] = useState<{ x: number; y: number; item: FileItem }>(),
-    [toast, say] = useState(""),
+    [toast, tell] = useState({ text: "", key: 0 }),
     [selected, choose] = useState<Set<string>>(new Set()),
     [busy, work] = useState(false);
+  // Counted, so that the same words again are a new notice and a redraw is not.
+  const say = (text: string) => tell((t) => ({ text, key: t.key + 1 }));
   const { ask, dialog } = useConfirm();
   const offset = useRef(0);
   const menuBox = useRef<HTMLDivElement>(null),
@@ -357,7 +359,7 @@ export function FileBrowserModal({
   async function quickDownload(f: FileItem) {
     if (desktop) {
       try {
-        await desktop.Download(f.id, f.name, crypto.randomUUID(), f.size);
+        await startDownload(f);
       } catch (e) {
         error(String(e));
       }
@@ -571,7 +573,7 @@ export function FileBrowserModal({
                   onContextMenu={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    setMenu({ x: e.clientX, y: e.clientY, item: f });
+                    setMenu({ ...menuPoint(e), item: f });
                   }}
                 >
                   <input
@@ -621,7 +623,7 @@ export function FileBrowserModal({
                     onContextMenu={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
-                      setMenu({ x: e.clientX, y: e.clientY, item: f });
+                      setMenu({ ...menuPoint(e), item: f });
                     }}
                   >
                     <input
@@ -634,6 +636,9 @@ export function FileBrowserModal({
                     />
                     <button
                       className="fbThumb"
+                      aria-label={
+                        f.name + (f.preview ? " 미리보기" : " (미리보기 없음)")
+                      }
                       onClick={() =>
                         f.preview
                           ? setViewer(images.findIndex((i) => i.id === f.id))
@@ -709,7 +714,7 @@ export function FileBrowserModal({
                     onContextMenu={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
-                      setMenu({ x: e.clientX, y: e.clientY, item: f });
+                      setMenu({ ...menuPoint(e), item: f });
                     }}
                   >
                     <input
@@ -722,6 +727,9 @@ export function FileBrowserModal({
                     />
                     <button
                       className="fbThumb"
+                      aria-label={
+                        f.name + (f.preview ? " 미리보기" : " (미리보기 없음)")
+                      }
                       onClick={() =>
                         f.preview
                           ? setViewer(images.findIndex((i) => i.id === f.id))
@@ -820,7 +828,7 @@ export function FileBrowserModal({
         />
       )}
       <DownloadPanel />
-      {toast && <Toast key={toast + Date.now()} text={toast} />}
+      {toast.text && <Toast key={toast.key} text={toast.text} />}
       {dialog}
     </Modal>
   );

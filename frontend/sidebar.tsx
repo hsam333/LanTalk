@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { Photo, useProfiles } from "./profiles";
 import { Dot } from "./settings";
-import { Modal } from "./ui";
+import { Modal, menuPoint } from "./ui";
 import { draftMarks, readMarks, watchDrafts } from "./drafts";
 import { NotifyIcon, NotifySetting } from "./notifyMenu";
 import { Favorites, type RowDrag } from "./favorites";
@@ -157,7 +157,7 @@ export function Sidebar({
           if (!p) return menu(c!, e);
           e.preventDefault();
           e.currentTarget.focus();
-          setTarget({ uid: p.id, x: e.clientX, y: e.clientY });
+          setTarget({ uid: p.id, ...menuPoint(e) });
         }}
         {...drag}
         onClick={(e) => {
@@ -337,10 +337,7 @@ export function Sidebar({
           label={peer.display_name + " 메뉴"}
           className="contextMenu"
           close={close}
-          style={{
-            left: Math.max(5, Math.min(target.x, innerWidth - 218)),
-            top: Math.max(5, Math.min(target.y, innerHeight - 222)),
-          }}
+          at={target}
         >
           <button data-focus onClick={() => void userAction(peer, "pop")}>
             <ArrowUpRight />새 창에서 열기

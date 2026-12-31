@@ -460,6 +460,7 @@ export function useAttachments(
     picker: (
       <>
         <button
+          type="button"
           aria-label="파일 첨부"
           disabled={locked || loading}
           onClick={() => (desktop ? void add() : input.current?.click())}
@@ -499,10 +500,11 @@ export function useAttachments(
         {!!files.length && (
           <section className="summaryBar">
             <span>첨부 {files.length} / 100개</span>
-            <button onClick={() => fold(!folded)}>
+            <button type="button" onClick={() => fold(!folded)}>
               {folded ? "펼치기" : "접기"}
             </button>
             <button
+              type="button"
               disabled={loading || locked}
               onClick={() => void up.removeAll()}
             >
@@ -514,6 +516,7 @@ export function useAttachments(
           {!folded &&
             files.map((f) => (
               <button
+                type="button"
                 key={f.id}
                 disabled={locked || loading}
                 onClick={() => up.remove(f)}
@@ -526,7 +529,9 @@ export function useAttachments(
             <small className="progressText" role="status">
               {up.status}
               <Meter value={up.percent} />
-              <button onClick={up.cancel}>전송 취소</button>
+              <button type="button" onClick={up.cancel}>
+                전송 취소
+              </button>
             </small>
           )}
           {up.error && <small role="alert">{up.error}</small>}

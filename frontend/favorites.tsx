@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { Modal } from "./ui";
+import { Modal, menuPoint } from "./ui";
 import { request, type Channel, type Profile } from "./transport";
 
 export type RowDrag = {
@@ -174,7 +174,7 @@ export function Favorites({
         onContextMenu={(e) => {
           e.preventDefault();
           e.currentTarget.focus();
-          open({ x: e.clientX, y: e.clientY });
+          open(menuPoint(e));
         }}
       >
         {fold ? <ChevronRight /> : <ChevronDown />}
@@ -192,12 +192,9 @@ export function Favorites({
           label="즐겨찾기 표시"
           className="contextMenu favFilter"
           close={() => open(undefined)}
-          style={{
-            left: Math.max(5, Math.min(menu.x, innerWidth - 218)),
-            top: Math.max(5, Math.min(menu.y, innerHeight - 90)),
-          }}
+          at={menu}
         >
-          <label>
+          <label className="remember">
             <input
               type="checkbox"
               data-focus
@@ -206,7 +203,7 @@ export function Favorites({
             />
             사용자
           </label>
-          <label>
+          <label className="remember">
             <input
               type="checkbox"
               checked={shown.channels}

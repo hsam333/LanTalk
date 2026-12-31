@@ -460,7 +460,7 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
   scrollbar-gutter: auto;
 }
 .scheduleEditor .calHead,
-.calSubmit {
+.scheduleEditor .calSubmit {
   position: sticky;
   z-index: 1;
   background: var(--paper);
@@ -505,11 +505,22 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
 .calTimes label {
   margin: 0;
 }
-.calSubmit {
+.scheduleEditor .calSubmit {
   bottom: 0;
+}
+.calSubmit {
   justify-content: flex-end;
   border-top: 1px solid var(--line);
   margin-top: 8px;
+  padding: 7px 0;
+}
+/* The form only submits on Enter; the panel's own form spacing is not wanted. */
+.panel.scheduleEditor form :is(label, button) {
+  margin: 0;
+}
+.panel.scheduleEditor form > label,
+.panel.scheduleEditor .calUploads > label {
+  margin: 7px 0;
 }
 .calUploads {
   --wails-drop-target: drop;
@@ -541,6 +552,10 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
   }
 }
 @media (max-width: 610px) {
+  .calPicker {
+    left: 0;
+    margin-left: 0;
+  }
   .calBody {
     display: flex;
     flex-direction: column;
@@ -586,6 +601,14 @@ body:has(dialog[open]) .planner :is(.calBoard, .calDetail, .calList) {
 
 .calPasteZone {
   display: contents;
+}
+.workspace .panel.holidayAdmin {
+  width: min(460px, 94vw);
+}
+.holidayAdmin .calHead {
+  padding: 7px 0;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
 }
 .holidayAdmin h4 {
   margin: 10px 0 2px;

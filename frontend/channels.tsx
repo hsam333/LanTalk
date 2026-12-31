@@ -20,7 +20,7 @@ import {
 } from "./transport";
 import { Photo, Person } from "./profiles";
 import { Dot } from "./settings";
-import { Modal, Form, Segments, useConfirm, Toast } from "./ui";
+import { Modal, Form, Segments, useConfirm, Toast, menuPoint } from "./ui";
 
 type Viewer = { Id: string; Role: string };
 const manager = (c: Channel, u: Viewer) =>
@@ -58,8 +58,7 @@ export function useChannelActions(
       id: c.id,
       joined: c.joined_seq,
       tab: event ? "menu" : "members",
-      x: event?.clientX,
-      y: event?.clientY,
+      ...(event && menuPoint(event)),
     });
   }
   useEffect(() => {
@@ -300,10 +299,7 @@ function ChannelActions({
           label={c.name + " 메뉴"}
           className="contextMenu"
           close={close}
-          style={{
-            left: Math.max(5, Math.min(target.x!, innerWidth - 218)),
-            top: Math.max(5, Math.min(target.y!, innerHeight - 374)),
-          }}
+          at={{ x: target.x!, y: target.y! }}
         >
           <button data-focus onClick={pop}>
             <ArrowUpRight />새 창에서 열기

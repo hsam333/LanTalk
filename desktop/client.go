@@ -177,6 +177,14 @@ func (c *Client) connect(cert *x509.Certificate) {
 	jar, _ := cookiejar.New(nil)
 	c.http = &http.Client{Transport: &http.Transport{TLSClientConfig: c.config}, Jar: jar, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("주소 변경 차단") }}
 }
+
+var errServerCertificate = errors.New("보안 연결이 끊어졌습니다. 서버 지문을 다시 확인하세요")
+
+func requestTimedOut(err error) bool {
+	var network net.Error
+	return errors.Is(err, context.DeadlineExceeded) || errors.As(err, &network) && network.Timeout()
+}
+
 func (c *Client) Request(path string, body string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -224,11 +232,18 @@ func (c *Client) Request(path string, body string) (string, error) {
 	}
 	if e != nil {
 		var invalid *tls.CertificateVerificationError
-		if path == "auth/logout" || errors.As(e, &invalid) {
+		certFailure := errors.As(e, &invalid)
+		if path == "auth/logout" || certFailure {
 			c.purge()
 			c.clear()
 		}
-		return "", errors.New("보안 연결이 끊어졌습니다. 서버 지문을 다시 확인하세요")
+		if certFailure {
+			return "", errServerCertificate
+		}
+		if requestTimedOut(e) {
+			return "", errors.New("서버 응답 시간이 초과되었습니다. 네트워크 연결을 확인한 뒤 다시 시도하세요")
+		}
+		return "", errors.New("서버에 연결할 수 없습니다. 서버 실행 상태와 네트워크를 확인하세요")
 	}
 	if resp.StatusCode == 401 || path == "auth/logout" || path == "auth/password" && resp.StatusCode == 200 {
 		c.stopSocket()

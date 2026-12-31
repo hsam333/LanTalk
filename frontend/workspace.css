@@ -228,6 +228,14 @@
   display: flex;
   flex-direction: column;
 }
+/* The messages and the button floating over them, however tall the input is. */
+.timelineBox {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .dropOverlay {
   position: absolute;
   inset: 0;
@@ -337,7 +345,7 @@
   outline: none;
 }
 .outline {
-  border: 1px solid #cfdddb;
+  border: 1px solid var(--line);
 }
 .workspace .link,
 .workspace .replies {
@@ -409,6 +417,8 @@
   right: 12px;
   top: -11px;
   opacity: 0;
+  /* Unseen buttons must not take the clicks meant for the post above. */
+  pointer-events: none;
   background: white;
   display: flex;
   border-radius: 7px;
@@ -420,6 +430,21 @@
 .post:hover .tools,
 .tools:focus-within {
   opacity: 1;
+  pointer-events: auto;
+  z-index: 2;
+}
+.threadBody > .timeline {
+  padding-top: 12px;
+}
+.modalError {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  flex: none;
+}
+.modalError .warning {
+  width: 100%;
+  border-radius: var(--radius);
 }
 .workspace .replies {
   padding: 2px 3px;
@@ -464,7 +489,7 @@
 }
 .workspace .jump {
   position: absolute;
-  bottom: 112px;
+  bottom: 12px;
   right: 14px;
   background: #fff;
   border: 1px solid var(--line);
@@ -531,7 +556,12 @@
   }
   .workspace nav.open {
     transform: none;
-    box-shadow: 0 0 0 100vw #10292552;
+  }
+  .sideBackdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    background: #10292552;
   }
   .post {
     padding-inline: 14px;

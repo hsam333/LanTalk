@@ -46,13 +46,15 @@ import {
 import { FileBrowserModal } from "./fileBrowser";
 import { DownloadPanel, resetDownloads } from "./downloads";
 import "./workspace.css";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import {
   motionEnabled,
   useArrival,
   clearArrival,
   useFrame,
   Skeleton,
+  topPanel,
+  watchModals,
 } from "./motion";
 import { Profiles, Photo } from "./profiles";
 import { Sidebar } from "./sidebar";
@@ -61,6 +63,7 @@ import {
   draftMarks,
   draftOf,
   dropDrafts,
+  hasUnsent,
   keepRooms,
   readMarks,
   releaseDraft,
@@ -354,6 +357,13 @@ export function UpdateCard({
   );
 }
 
+const drawer = matchMedia("(max-width:730px)");
+const watchDrawer = (fn: () => void) => {
+  drawer.addEventListener("change", fn);
+  return () => drawer.removeEventListener("change", fn);
+};
+const useNarrow = () => useSyncExternalStore(watchDrawer, () => drawer.matches);
+
 export function Workspace({
   user,
   popout,
@@ -598,6 +608,18 @@ export function Workspace({
     localStorage.setItem("sidebarCollapsed", value ? "yes" : "no");
   }
   const active = channels.find((c) => c.id === id && c.joined_seq !== null);
+  // Below this width the list is a drawer, matching workspace.css.
+  const narrow = useNarrow();
+  useEffect(() => {
+    if (!narrow) menu(false);
+  }, [narrow]);
+  // An error shows in the panel in front, not behind its backdrop.
+  const front = useSyncExternalStore(watchModals, topPanel);
+  const notice = (
+    <button role="alert" className="warning" onClick={() => error("")}>
+      {err} ×
+    </button>
+  );
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (e.isComposing || e.defaultPrevented) return;
@@ -1314,6 +1336,10 @@ export function Workspace({
   }
   return (
     <div className="workspace">
+      {err &&
+        !mode &&
+        front &&
+        createPortal(<div className="modalError">{notice}</div>, front)}
       {!popout && <Reminders key={user.Id} channels={channels} />}
       <Profiles
         me={user.Id}
@@ -1429,11 +1455,24 @@ export function Workspace({
               />
               <Preferences
                 open={() => show("설정")}
-                logout={() => void leave()}
+                logout={() =>
+                  hasUnsent()
+                    ? ask({
+                        title: "로그아웃",
+                        detail:
+                          "보내지 않은 글이나 첨부가 있습니다. 로그아웃하면 사라집니다.",
+                        accept: "로그아웃",
+                        action: () => void leave(),
+                      })
+                    : void leave()
+                }
               />
               {!desktop && <WebClientDownload variant="sidebar" />}
             </div>
           </nav>
+        )}
+        {!popout && side && (
+          <div className="sideBackdrop" onClick={() => menu(false)} />
         )}
         <div className="stage">
           <header>
@@ -1441,12 +1480,17 @@ export function Workspace({
               <button
                 aria-label="채널 목록"
                 title="채널 목록 접기 / 펼치기"
+                aria-expanded={narrow ? side : !collapsed}
                 onClick={() => {
-                  if (matchMedia("(max-width:730px)").matches) menu(!side);
+                  if (narrow) menu(!side);
                   else toggleSidebar(!collapsed);
                 }}
               >
-                {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+                {(narrow ? !side : collapsed) ? (
+                  <PanelLeftOpen />
+                ) : (
+                  <PanelLeftClose />
+                )}
               </button>
             )}
             {active ? (
@@ -1542,11 +1586,7 @@ export function Workspace({
               </button>
             </div>
           )}
-          {err && !mode && (
-            <button role="alert" className="warning" onClick={() => error("")}>
-              {err} ×
-            </button>
-          )}
+          {err && !mode && !front && notice}
           {!active ? (
             <div className="welcome">
               {loading ? (
@@ -1585,68 +1625,71 @@ export function Workspace({
             </div>
           ) : (
             <div className="chatBody" ref={chatBody}>
-              <div
-                className="timeline"
-                key={"timeline:" + id + ":" + active.joined_seq}
-                ref={timeline}
-                onAnimationEnd={clearArrival}
-                onScroll={(e) => {
-                  const t = e.currentTarget;
-                  const end =
-                    t.scrollHeight - t.scrollTop - t.clientHeight < 28;
-                  pinned(end && !hist?.has_newer);
-                  if (t.scrollTop < 65) void more();
-                  else if (end) void more(true);
-                }}
-              >
-                <div className="stretchBody">
-                  {!hist && !offline && !err && <Skeleton />}
-                  <div className="intro" hidden={!hist}>
-                    <Icon ch={active} />
-                    <h2>{active.name}</h2>
-                    <p>
-                      {active.description ||
-                        (active.type === "D"
-                          ? "두 사람만 참여하는 대화입니다."
-                          : active.type === "P"
-                            ? "초대된 멤버만 볼 수 있는 비공개 채널입니다."
-                            : "누구나 참여할 수 있는 공개 채널입니다.")}
-                    </p>
-                  </div>
-                  {hist?.has_more && (
-                    <button className="link" onClick={() => more()}>
-                      이전 대화 더 보기
-                    </button>
-                  )}
-                  {roots.map((p, j) => (
-                    <React.Fragment key={p.id}>
-                      {(!j ||
-                        day(roots[j - 1].created_at) !== day(p.created_at)) && (
-                        <div className="day">{day(p.created_at)}</div>
-                      )}
-                      {p.id === firstUnread?.id && active.unread > 0 && (
-                        <div className="day new">여기부터 읽지 않음</div>
-                      )}
-                      {message(p)}
-                    </React.Fragment>
-                  ))}
-                </div>
-              </div>
-              {!bottom && (
-                <button
-                  className="jump"
-                  onClick={() => {
-                    if (hist?.has_newer) {
-                      cache.current = undefined;
-                      pending.current = true;
-                    }
-                    pinned(true);
+              <div className="timelineBox">
+                <div
+                  className="timeline"
+                  key={"timeline:" + id + ":" + active.joined_seq}
+                  ref={timeline}
+                  onAnimationEnd={clearArrival}
+                  onScroll={(e) => {
+                    const t = e.currentTarget;
+                    const end =
+                      t.scrollHeight - t.scrollTop - t.clientHeight < 28;
+                    pinned(end && !hist?.has_newer);
+                    if (t.scrollTop < 65) void more();
+                    else if (end) void more(true);
                   }}
                 >
-                  <ArrowDown />
-                  최근 메시지
-                </button>
-              )}
+                  <div className="stretchBody">
+                    {!hist && !offline && !err && <Skeleton />}
+                    <div className="intro" hidden={!hist}>
+                      <Icon ch={active} />
+                      <h2>{active.name}</h2>
+                      <p>
+                        {active.description ||
+                          (active.type === "D"
+                            ? "두 사람만 참여하는 대화입니다."
+                            : active.type === "P"
+                              ? "초대된 멤버만 볼 수 있는 비공개 채널입니다."
+                              : "누구나 참여할 수 있는 공개 채널입니다.")}
+                      </p>
+                    </div>
+                    {hist?.has_more && (
+                      <button className="link" onClick={() => more()}>
+                        이전 대화 더 보기
+                      </button>
+                    )}
+                    {roots.map((p, j) => (
+                      <React.Fragment key={p.id}>
+                        {(!j ||
+                          day(roots[j - 1].created_at) !==
+                            day(p.created_at)) && (
+                          <div className="day">{day(p.created_at)}</div>
+                        )}
+                        {p.id === firstUnread?.id && active.unread > 0 && (
+                          <div className="day new">여기부터 읽지 않음</div>
+                        )}
+                        {message(p)}
+                      </React.Fragment>
+                    ))}
+                  </div>
+                </div>
+                {!bottom && (
+                  <button
+                    className="jump"
+                    onClick={() => {
+                      if (hist?.has_newer) {
+                        cache.current = undefined;
+                        pending.current = true;
+                      }
+                      pinned(true);
+                    }}
+                  >
+                    <ArrowDown />
+                    최근 메시지
+                  </button>
+                )}
+              </div>
               <Typing key={"typing:" + id} id={id} />
               <Composer
                 me={user.Id}

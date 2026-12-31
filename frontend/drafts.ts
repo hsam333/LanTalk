@@ -121,6 +121,9 @@ function refresh() {
   shown = next;
   watchers.forEach((fn) => fn());
 }
+// Anything a sign-out would throw away, a message on its way included.
+export const hasUnsent = () =>
+  [...all.values()].some((d) => d.busy || !!d.state);
 export const watchDrafts = (fn: () => void) => {
   watchers.add(fn);
   return () => void watchers.delete(fn);

@@ -56,6 +56,8 @@ export type Guard = {
   busy: boolean;
   changed: boolean;
   files: number;
+  // Takes in the last keystrokes and answers for what is there right now.
+  check?: () => { changed: boolean; files: number };
   flush?: () => void;
   discard?: () => void;
 };
@@ -298,12 +300,36 @@ export function WikiEditor({
   }
   const keeper = useRef(store);
   keeper.current = store;
+  // The rich editor hands its text over a moment after typing stops. Anything
+  // that leaves or stores the document asks for it first.
+  function settled() {
+    const flushed = rich.current?.flush();
+    if (!flushed?.ok) return !flushed;
+    const now = latest.current;
+    if (
+      flushed.source !== now.values.content ||
+      flushed.format !== now.values.format
+    )
+      now.values = {
+        ...now.values,
+        content: flushed.source,
+        format: flushed.format,
+      };
+    now.dirty = !same(now.values, initial);
+    return true;
+  }
   guard.current = {
     busy: saving,
     changed,
     files: upload.files.length,
+    check: () => ({
+      // What cannot be stored is still something the writer would lose.
+      changed:
+        !settled() || changed || !same(latest.current.values, kept.values),
+      files: upload.files.length,
+    }),
     flush: () => {
-      rich.current?.flush();
+      settled();
       store(true);
     },
     discard: forget,
@@ -645,8 +671,10 @@ export function WikiEditor({
       });
     go(saved?.source ?? values.content, saved?.format ?? values.format);
   }
+  const live = page && pages.find((p) => p.id === id);
+  const trashed = !!page && !live;
   async function save(force = false) {
-    if (locked) return;
+    if (locked || trashed) return;
     const flushed = rich.current?.flush();
     if (flushed && !flushed.ok) {
       warn(
@@ -749,7 +777,6 @@ export function WikiEditor({
     }
   }
 
-  const live = page && pages.find((p) => p.id === id);
   const below = useMemo(() => {
     const out = new Set([id]);
     if (!id) return out;
@@ -815,7 +842,7 @@ export function WikiEditor({
           </button>
         </div>
       )}
-      {page && !live && (
+      {trashed && (
         <div className="wikiNote" role="status">
           이 문서가 휴지통으로 이동해 지금은 저장할 수 없습니다.
         </div>
@@ -1137,6 +1164,12 @@ export function WikiEditor({
           type="button"
           disabled={saving}
           onClick={() => {
+            const issue = rich.current?.flush();
+            if (issue && !issue.ok)
+              return warn(
+                "저장 형식으로 옮길 수 없습니다: " +
+                  (issue.issues[0]?.text || ""),
+              );
             if (tag.trim()) addTag();
             // Let a tag typed just now reach the stored copy.
             setTimeout(() => keeper.current(true));
@@ -1151,7 +1184,7 @@ export function WikiEditor({
           type="button"
           className="solid"
           title="Ctrl+S"
-          disabled={locked}
+          disabled={locked || trashed}
           onClick={() => void save()}
         >
           {saving ? "저장 중…" : "저장"}

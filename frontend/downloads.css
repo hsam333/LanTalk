@@ -2,7 +2,8 @@
   position: fixed;
   z-index: 40;
   right: 14px;
-  bottom: 14px;
+  /* Under the header, clear of the message input and its Send button. */
+  top: calc(var(--bar) + 8px);
   display: flex;
   flex-direction: column;
   width: min(340px, calc(100% - 28px));
@@ -85,4 +86,9 @@
   background: #1b2f35;
   color: #e1eeec;
   border-color: #38525a;
+}
+/* In the file explorer the filters are at the top and there is no input. */
+.fileBrowserModal .downloadPanel {
+  top: auto;
+  bottom: 14px;
 }

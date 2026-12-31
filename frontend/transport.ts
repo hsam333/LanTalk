@@ -10,7 +10,7 @@ export type FileMeta = {
 export type Selection = { Key: string; Name: string };
 export type NativePrefs = { Close: string; Startup: boolean; Warning: string };
 // The one version of this build; versions.test.mjs holds the other three to it.
-export const APP_VERSION = "0.28.0.0";
+export const APP_VERSION = "0.29.0.0";
 let serverVersion = "";
 export const serverVersionSeen = () => serverVersion;
 export function noteServerVersion(v: unknown) {
@@ -100,6 +100,13 @@ type Native = {
     key: string,
     size: number,
   ) => Promise<void>;
+  // Resolves false when the save dialog was dismissed.
+  DownloadFile?: (
+    id: string,
+    name: string,
+    key: string,
+    size: number,
+  ) => Promise<boolean>;
   PickDownloadDir: () => Promise<{ Key: string; Name: string }>;
   PrepareBatchDownloads: (
     dirKey: string,

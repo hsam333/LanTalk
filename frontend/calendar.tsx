@@ -431,7 +431,8 @@ function Planner({
     [error, warn] = useState("");
   const [editor, edit] = useState<Editor>(),
     [saving, save] = useState(false),
-    [note, say] = useState("");
+    [note, tell] = useState({ text: "", key: 0 });
+  const say = (text: string) => tell((n) => ({ text, key: n.key + 1 }));
   // Set by "첨부 위치로 이동": the card to reveal once its day is loaded.
   const [target, aim] = useState<{ id: string; at: number; key: number }>();
   const shown = useRef(0);
@@ -928,7 +929,7 @@ function Planner({
         />
       )}
       {confirm.dialog}
-      {note && <Toast text={note} />}
+      {note.text && <Toast key={note.key} text={note.text} />}
     </div>
   );
 }
@@ -985,6 +986,37 @@ function ScheduleEditor({
   const label = copy ? "일정 복사" : updating ? "일정 수정" : "일정 추가";
   const hasFiles = item?.files.some((f) => !f.deleted);
   const locked = upload.loading || saving;
+  // What the form opened with. Leaving asks once anything differs from it.
+  const state = JSON.stringify([
+    cid,
+    title,
+    memo,
+    allDay,
+    begin,
+    finish,
+    rule,
+    until,
+    reminder,
+    share,
+    withFiles,
+    removed,
+    fixed,
+  ]);
+  const [opened] = useState(state);
+  const { ask, dialog } = useConfirm();
+  function mayLeave() {
+    if (saving || (state === opened && !upload.files.length && !upload.loading))
+      return true;
+    ask({
+      title: label + " 취소",
+      detail:
+        "저장하지 않은 일정 내용을 버릴까요?" +
+        (upload.files.length ? " 올린 첨부도 제거됩니다." : ""),
+      accept: "버리기",
+      action: close,
+    });
+    return false;
+  }
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -1060,9 +1092,19 @@ function ScheduleEditor({
     }
   }
   return (
-    <Modal className="panel scheduleEditor" label={label} close={close}>
-      <div
+    <Modal
+      className="panel scheduleEditor"
+      label={label}
+      close={close}
+      guard={mayLeave}
+    >
+      <form
         className="calPasteZone"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
         onPaste={(e) => {
           if (copy || !e.clipboardData.files.length) return;
           e.preventDefault();
@@ -1071,7 +1113,7 @@ function ScheduleEditor({
       >
         <div className="calHead">
           <strong>{label}</strong>
-          <button data-dismiss aria-label="편집 닫기">
+          <button type="button" data-dismiss aria-label="편집 닫기">
             <X />
           </button>
         </div>
@@ -1257,16 +1299,15 @@ function ScheduleEditor({
           </p>
         )}
         <div className="calSubmit">
-          <button data-dismiss>{saving ? "닫기" : "취소"}</button>
-          <button
-            className="solid"
-            disabled={locked}
-            onClick={() => void submit()}
-          >
+          <button type="button" data-dismiss>
+            {saving ? "닫기" : "취소"}
+          </button>
+          <button className="solid" disabled={locked}>
             {saving ? "처리 중…" : copy ? "복사하기" : "저장"}
           </button>
         </div>
-      </div>
+      </form>
+      {dialog}
     </Modal>
   );
 }
