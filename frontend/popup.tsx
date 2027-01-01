@@ -50,7 +50,9 @@ export type MainNav =
   | { kind: "post"; ref: { channel_id: string; post_id: string; root_id: string | null } }
   | { kind: "notices"; id?: string }
   | { kind: "tasks" }
-  | { kind: "calendar" };
+  | { kind: "calendar" }
+  // Only brings the work hub forward; what it shows travels as a HubNav.
+  | { kind: "workhub" };
 const navKey = "lm:nav:main";
 // lost() is called when no main window has taken the request.
 export function askMain(nav: MainNav, lost: () => void) {
@@ -71,26 +73,60 @@ export function askMain(nav: MainNav, lost: () => void) {
     } catch {}
   }, 2000);
 }
-export function onMainNav(go: (nav: MainNav) => void) {
-  function consume() {
+// Takes what another window left under a key, once and while it is fresh.
+function take<T>(key: string, go: (nav: T) => void) {
+  const consume = () => {
     try {
-      const raw = localStorage.getItem(navKey);
+      const raw = localStorage.getItem(key);
       if (!raw) return;
-      localStorage.removeItem(navKey);
+      localStorage.removeItem(key);
       const nav = JSON.parse(raw);
       if (typeof nav?.ts !== "number" || Date.now() - nav.ts > 30000) return;
-      const runtime = (window as any).runtime;
-      runtime?.WindowUnminimise?.();
-      runtime?.WindowShow?.();
       go(nav);
     } catch {}
-  }
+  };
   window.addEventListener("storage", consume);
   window.addEventListener("focus", consume);
-  return () => {
-    window.removeEventListener("storage", consume);
-    window.removeEventListener("focus", consume);
+  return {
+    consume,
+    stop: () => {
+      window.removeEventListener("storage", consume);
+      window.removeEventListener("focus", consume);
+    },
   };
+}
+export const onMainNav = (go: (nav: MainNav) => void) =>
+  take<MainNav>(navKey, (nav) => {
+    const runtime = (window as any).runtime;
+    runtime?.WindowUnminimise?.();
+    runtime?.WindowShow?.();
+    go(nav);
+  }).stop;
+
+// Which page of the work hub to show, and what on it. A hub that is open hears
+// it at once; one that is just being opened finds it waiting.
+export type HubNav = {
+  tab: "today" | "meetings";
+  channel_id?: string;
+  meeting_id?: string;
+};
+const hubKey = "lm:nav:workhub";
+export function tellHub(nav: HubNav) {
+  try {
+    localStorage.setItem(hubKey, JSON.stringify({ ...nav, ts: Date.now() }));
+  } catch {}
+}
+export function onHubNav(go: (nav: HubNav) => void) {
+  const { consume, stop } = take<HubNav>(hubKey, go);
+  consume();
+  return stop;
+}
+// From any window but the main one: on the desktop only that one may start
+// another window, so it is asked to.
+export function openHub(nav: HubNav, lost: () => void) {
+  tellHub(nav);
+  if (desktop) askMain({ kind: "workhub" }, lost);
+  else openPopup("workhub", lost);
 }
 
 // One light loop per tool window. Chat history is never requested here.

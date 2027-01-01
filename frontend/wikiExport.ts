@@ -2,7 +2,7 @@
 // images are drawn here because only the browser can render a page.
 import { buildZip, type ZipEntry } from "./wikiZip";
 import { pagePng, type PngPage } from "./wikiPng";
-import { download, saveTarget } from "./localSave";
+import { saveTarget, serverFile, type ExportProgress } from "./localSave";
 import { desktop, request } from "./transport";
 
 export type ExportFormat = "docx" | "xlsx" | "png" | "txt" | "md";
@@ -18,13 +18,7 @@ type Subtree = {
   is_tree: boolean;
   pages: (PngPage & { rel_dir: string; file_stem: string })[];
 };
-// percent is left out while the total is unknown (an indeterminate bar).
-export type ExportProgress = {
-  text: string;
-  percent?: number;
-  current?: number;
-  total?: number;
-};
+export type { ExportProgress };
 export type ExportJob = {
   id: string;
   title: string;
@@ -42,70 +36,17 @@ const safeName = (title: string) =>
     .join("")
     .replace(/^ +|[ .]+$/g, "") || "문서";
 
-async function fromServer(job: ExportJob) {
-  const { id, format, tree, signal } = job;
+function fromServer(job: ExportJob) {
+  const { id, format, tree } = job;
   const fallback = safeName(job.title) + (tree ? ".zip" : "." + format);
-  if (desktop) {
-    const key = "export-" + crypto.randomUUID();
-    const cancel = () => void desktop!.CancelTransfer(key);
-    signal.addEventListener("abort", cancel);
-    // The server builds first (nothing to count), then the bytes stream in.
-    const poll = setInterval(async () => {
-      try {
-        const n = await desktop!.Progress(key);
-        if (signal.aborted) return;
-        job.progress(
-          n > 0
-            ? { text: "저장하는 중 · " + n + "%", percent: n }
-            : { text: "문서를 만드는 중…" },
-        );
-      } catch {}
-    }, 150);
-    try {
-      return await desktop.ExportWiki(id, format, tree, fallback, key);
-    } finally {
-      clearInterval(poll);
-      signal.removeEventListener("abort", cancel);
-    }
-  }
-  const res = await fetch(
-    "/api/v1/wiki/pages/" +
-      id +
-      "/export?format=" +
-      format +
-      "&tree=" +
-      (tree ? 1 : 0),
-    { signal },
-  );
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || "내보내지 못했습니다.");
-  }
-  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(
-    res.headers.get("Content-Disposition") ?? "",
-  );
-  const name = encoded ? decodeURIComponent(encoded[1]) : fallback;
-  // Counted from Content-Length when the server says it, else just shimmering.
-  const size = Number(res.headers.get("Content-Length")) || 0;
-  const parts: BlobPart[] = [];
-  if (res.body) {
-    const reader = res.body.getReader();
-    let got = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      parts.push(value as BlobPart);
-      got += value.length;
-      const n = Math.min(99, Math.floor((got * 100) / size));
-      job.progress(
-        size
-          ? { text: "내려받는 중 · " + n + "%", percent: n }
-          : { text: "내려받는 중…" },
-      );
-    }
-  } else parts.push(await res.blob());
-  download(name, new Blob(parts, { type: res.headers.get("Content-Type") ?? "" }));
-  return name;
+  return serverFile({
+    path:
+      "wiki/pages/" + id + "/export?format=" + format + "&tree=" + (tree ? 1 : 0),
+    native: (key) => desktop!.ExportWiki(id, format, tree, fallback, key),
+    fallback,
+    signal: job.signal,
+    progress: job.progress,
+  });
 }
 
 async function images(job: ExportJob) {

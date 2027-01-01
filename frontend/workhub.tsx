@@ -1,4 +1,10 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   BellRing,
   CalendarDays,
@@ -17,6 +23,7 @@ import {
   desktop,
   request,
   type Channel,
+  type MeetingSummary,
   type Notice,
   type Task,
 } from "./transport";
@@ -33,10 +40,12 @@ import { usePrefs } from "./settings";
 import {
   askMain,
   OfflineBar,
+  onHubNav,
   openPopup,
   SyncState,
   ToolWinBar,
   useSync,
+  type HubNav,
   type MainNav,
 } from "./popup";
 import "./workspace.css";
@@ -71,6 +80,10 @@ type Schedule = {
   end_at: number;
   all_day: boolean;
 };
+// One line of "일정": an entry of the calendar or the minutes of a meeting.
+type Coming =
+  | { at: number; schedule: Schedule; meeting?: undefined }
+  | { at: number; meeting: MeetingSummary; schedule?: undefined };
 const SHOWN = 30;
 type Filter = "all" | "notices" | "tasks" | "reminders" | "dates";
 
@@ -129,6 +142,7 @@ function Section<T>({
 // The title opens the thing itself; what can be done here stands beside it.
 function Row({
   mark,
+  tag,
   title,
   text,
   meta,
@@ -138,6 +152,8 @@ function Row({
 }: {
   // Shown before the title, for what is already waiting.
   mark?: string;
+  // What kind of thing it is, where a list holds more than one.
+  tag?: string;
   title: string;
   text?: string;
   meta: React.ReactNode;
@@ -150,6 +166,7 @@ function Row({
       <button type="button" className="hubOpen" title={hint} onClick={open}>
         <b>
           {mark && <em>{mark}</em>}
+          {tag && <i>{tag}</i>}
           {title}
         </b>
         {text && <span>{text}</span>}
@@ -172,8 +189,9 @@ type TodayProps = {
   offline: boolean;
   // Told when everything should be read again.
   listen: (fn: () => void) => () => void;
+  go: (nav: HubNav) => void;
 };
-function Today({ offline, listen }: TodayProps) {
+function Today({ offline, listen, go }: TodayProps) {
   const [now, tick] = useState(Date.now);
   const today = midnight(now);
   const notices = useServerList<Notice>("notices", "lm-notices"),
@@ -183,10 +201,14 @@ function Today({ offline, listen }: TodayProps) {
       "schedules?from=" + today + "&to=" + (today + 7 * day),
       "lm-calendar",
     ),
+    meetings = useServerList<MeetingSummary>(
+      "meetings?from=" + date(now) + "&to=" + date(now + 7 * day),
+      "lm-meetings",
+    ),
     messages = useServerList<Scheduled>("scheduled-posts", "lm-scheduled"),
     // Schedules come without the names of their rooms.
     rooms = useServerList<Channel>("channels", "lm-profiles");
-  const sources = [notices, reminders, tasks, schedules, messages];
+  const sources = [notices, reminders, tasks, schedules, meetings, messages];
   const [filter, choose] = useState<Filter>("all"),
     [query, search] = useState(""),
     [busy, wait] = useState(""),
@@ -275,9 +297,20 @@ function Today({ offline, listen }: TodayProps) {
     date1 = date(now + day);
   const openNotices = (notices.items || []).filter((n) => !n.acked_by_me),
     openTasks = (tasks.items || []).filter((t) => t.status !== "done"),
-    coming = (schedules.items || []).filter(
-      (s) => s.end_at > now || s.start_at >= now,
-    ),
+    coming: Coming[] = [
+      ...(schedules.items || [])
+        .filter((s) => s.end_at > now || s.start_at >= now)
+        .map((schedule) => ({ at: schedule.start_at, schedule })),
+      // Minutes stay until they are closed: a meeting may run late.
+      ...(meetings.items || [])
+        .filter((m) => m.status !== "completed")
+        .map((meeting) => ({
+          at: Date.parse(
+            meeting.meeting_date + "T" + (meeting.start_time || "00:00") + "+09:00",
+          ),
+          meeting,
+        })),
+    ],
     waiting = pending(messages.items),
     ringing = due(reminders.items),
     late = openTasks.filter((t) => t.due_date && t.due_date <= date0);
@@ -301,8 +334,12 @@ function Today({ offline, listen }: TodayProps) {
           Number(!a.fired_at) - Number(!b.fired_at) || a.remind_at - b.remind_at,
       ),
     schedules: coming
-      .filter((s) => hit(s.title, s.memo, s.display_name, room(s)?.name))
-      .sort((a, b) => a.start_at - b.start_at),
+      .filter(({ schedule: s, meeting: m }) =>
+        s
+          ? hit(s.title, s.memo, s.display_name, room(s)?.name)
+          : hit(m.title, m.channel_name, m.creator_name, "회의"),
+      )
+      .sort((a, b) => a.at - b.at),
     messages: waiting.filter((s) => hit(s.message, s.channel_name)),
   };
   const counts = {
@@ -313,7 +350,15 @@ function Today({ offline, listen }: TodayProps) {
   };
   const ready = sources.every((s) => s.items && !s.err);
   const total = Object.values(counts).reduce((a, b) => a + b);
-  const isToday = (s: Schedule) => s.start_at < today + day;
+  const isToday = ({ at }: Coming) => at < today + day;
+  // Both kinds of dates share one card.
+  const dates = {
+    items: schedules.items && meetings.items,
+    err: schedules.err || meetings.err,
+    load: async () => {
+      await Promise.all([schedules.load(), meetings.load()]);
+    },
+  };
   const on = (f: Filter) => filter === "all" || filter === f;
   const label = (text: string, n?: number) => (
     <>
@@ -330,7 +375,7 @@ function Today({ offline, listen }: TodayProps) {
             [
               ["지금 확인", openNotices.length + ringing.length, notices.items && reminders.items],
               ["오늘까지 할 일", late.length, tasks.items],
-              ["오늘 남은 일정", coming.filter(isToday).length, schedules.items],
+              ["오늘 남은 일정", coming.filter(isToday).length, dates.items],
               ["보낼 예약 메시지", waiting.length, messages.items],
             ] as [string, number, unknown][]
           ).map(([name, n, known]) => (
@@ -577,39 +622,66 @@ function Today({ offline, listen }: TodayProps) {
                       id="schedules"
                       title="일정 (오늘부터 7일)"
                       Icon={CalendarDays}
-                      source={schedules}
+                      source={dates}
                       rows={shown.schedules}
                       none="7일 안에 잡힌 일정이 없습니다."
                       searching={!!key}
                     >
-                      {(s) => (
-                        <Row
-                          key={s.id + s.start_at}
-                          mark={isToday(s) ? "오늘" : undefined}
-                          title={s.title}
-                          hint="팀 일정에서 보기"
-                          meta={
-                            <>
-                              {dayText.format(Math.max(s.start_at, today))}{" "}
-                              {s.all_day
-                                ? "종일"
-                                : s.start_at < today
-                                  ? "진행 중"
-                                  : clockText.format(s.start_at)}
-                              {" · "}
-                              {room(s) ? (
-                                <Room name={room(s)!.name} type={room(s)!.type} />
-                              ) : s.scope === "channel" ? (
-                                "채널 일정"
-                              ) : (
-                                "개인 일정"
-                              )}
-                              {s.scope === "channel" && " · " + s.display_name}
-                            </>
-                          }
-                          open={() => toCalendar(s)}
-                        />
-                      )}
+                      {({ at, schedule: s, meeting: m }) =>
+                        m ? (
+                          <Row
+                            key={m.id}
+                            mark={at < today + day ? "오늘" : undefined}
+                            tag="회의"
+                            title={m.title}
+                            hint="회의록 열기"
+                            meta={
+                              <>
+                                {dayText.format(at)}{" "}
+                                {m.start_time ? clockText.format(at) : "시간 미정"}
+                                {m.status === "in_progress" && " · 진행 중"}
+                                {" · "}
+                                {m.scope === "channel" ? (
+                                  <Room
+                                    name={m.channel_name}
+                                    type={rooms.items?.find((c) => c.id === m.channel_id)?.type}
+                                  />
+                                ) : (
+                                  "개인"
+                                )}
+                              </>
+                            }
+                            open={() => go({ tab: "meetings", meeting_id: m.id })}
+                          />
+                        ) : (
+                          <Row
+                            key={s.id + s.start_at}
+                            mark={at < today + day ? "오늘" : undefined}
+                            title={s.title}
+                            hint="팀 일정에서 보기"
+                            meta={
+                              <>
+                                {dayText.format(Math.max(s.start_at, today))}{" "}
+                                {s.all_day
+                                  ? "종일"
+                                  : s.start_at < today
+                                    ? "진행 중"
+                                    : clockText.format(s.start_at)}
+                                {" · "}
+                                {room(s) ? (
+                                  <Room name={room(s)!.name} type={room(s)!.type} />
+                                ) : s.scope === "channel" ? (
+                                  "채널 일정"
+                                ) : (
+                                  "개인 일정"
+                                )}
+                                {s.scope === "channel" && " · " + s.display_name}
+                              </>
+                            }
+                            open={() => toCalendar(s)}
+                          />
+                        )
+                      }
                     </Section>
                     <Section
                       id="messages"
@@ -660,37 +732,63 @@ function Today({ offline, listen }: TodayProps) {
   );
 }
 
-// Later modules are added here as further pages of the same window.
-const pages = { today: { name: "오늘 할 일함", Page: Today } };
+// Each module is a page of this window, loaded when it is first opened.
+const Meetings = lazy(() =>
+  import("./meetings").then((m) => ({ default: m.Meetings })),
+);
+const pages = { today: "오늘 할 일함", meetings: "회의 허브" };
+type Page = keyof typeof pages;
 
-export function WorkHubApp({ exit }: { exit: () => void }) {
+export function WorkHubApp({
+  user,
+  exit,
+}: {
+  user: { Id: string; Role: string };
+  exit: () => void;
+}) {
   usePrefs();
-  const [page, turn] = useState<keyof typeof pages>("today");
+  const [page, turn] = useState<Page>("today"),
+    // A page that was opened stays: text and a running timer survive a look
+    // at the other one.
+    [opened, keep] = useState(false),
+    [target, aim] = useState<HubNav & { key: number }>();
   const readers = useRef(new Set<() => void>());
   const later = useRef(0);
   const offline = useSync(exit, () => {
     clearTimeout(later.current);
     later.current = window.setTimeout(refresh, 500);
   });
+  function go(nav: HubNav) {
+    const tab: Page = Object.hasOwn(pages, nav.tab) ? nav.tab : "today";
+    turn(tab);
+    if (tab !== "meetings") return;
+    keep(true);
+    if (nav.meeting_id || nav.channel_id)
+      aim((t) => ({ ...nav, key: (t?.key || 0) + 1 }));
+  }
+  useEffect(() => onHubNav(go), []);
   useEffect(() => () => clearTimeout(later.current), []);
   function refresh() {
     for (const fn of readers.current) fn();
   }
-  const { Page } = pages[page];
+  const listen = (fn: () => void) => {
+    readers.current.add(fn);
+    return () => void readers.current.delete(fn);
+  };
   return (
     <div className="workspace toolWin hubWin">
       <ToolWinBar icon={<Inbox aria-hidden="true" />} title="업무 허브">
         <div className="hubTabs" role="tablist" aria-label="업무 허브" onKeyDown={walkChoices}>
-          {(Object.keys(pages) as (keyof typeof pages)[]).map((id) => (
+          {(Object.keys(pages) as Page[]).map((id) => (
             <button
               type="button"
               role="tab"
               key={id}
               aria-selected={page === id}
               tabIndex={page === id ? 0 : -1}
-              onClick={() => turn(id)}
+              onClick={() => go({ tab: id })}
             >
-              {pages[id].name}
+              {pages[id]}
             </button>
           ))}
         </div>
@@ -706,13 +804,21 @@ export function WorkHubApp({ exit }: { exit: () => void }) {
         </button>
       </ToolWinBar>
       <OfflineBar offline={offline} />
-      <Page
-        offline={offline}
-        listen={(fn) => {
-          readers.current.add(fn);
-          return () => void readers.current.delete(fn);
-        }}
-      />
+      {page === "today" && <Today offline={offline} listen={listen} go={go} />}
+      {opened && (
+        <div className="hubPage" hidden={page !== "meetings"}>
+          <Suspense fallback={<p className="welcome">불러오는 중…</p>}>
+            <Meetings
+              me={user.Id}
+              admin={user.Role === "admin"}
+              offline={offline}
+              shown={page === "meetings"}
+              listen={listen}
+              target={target}
+            />
+          </Suspense>
+        </div>
+      )}
     </div>
   );
 }

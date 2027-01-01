@@ -18,6 +18,7 @@ import {
   LayoutGrid,
   ListTodo,
   Megaphone,
+  NotebookPen,
   Pencil,
   Pin,
   PinOff,
@@ -29,7 +30,7 @@ import {
 } from "lucide-react";
 import { Modal, Segments, useConfirm, RadioChips } from "./ui";
 import { due, useReminders } from "./chatExtras";
-import type { ToolWindow } from "./popup";
+import type { HubNav, ToolWindow } from "./popup";
 import {
   request,
   type Channel,
@@ -874,12 +875,15 @@ type Tool = {
   // A dialog of this window, or a window of its own.
   modal?: "notices" | "tasks" | "vault";
   win?: ToolWindow;
+  // The page of the work hub it opens.
+  page?: HubNav["tab"];
 };
 const launcher: [string, Tool[]][] = [
   [
     "업무 · 허브",
     [
-      { id: "workhub", name: "오늘 할 일함", Icon: Inbox, win: "workhub" },
+      { id: "workhub", name: "오늘 할 일함", Icon: Inbox, win: "workhub", page: "today" },
+      { id: "meetings", name: "회의 허브", Icon: NotebookPen, win: "workhub", page: "meetings" },
       { id: "notices", name: "공지사항", Icon: Megaphone, modal: "notices" },
       { id: "tasks", name: "업무 보드", Icon: ListTodo, modal: "tasks" },
     ],
@@ -917,7 +921,7 @@ export function ToolsButton({
   openWindow,
 }: {
   open: (what: "notices" | "tasks" | "vault") => void;
-  openWindow: (what: ToolWindow) => void;
+  openWindow: (what: ToolWindow, page?: HubNav["tab"]) => void;
 }) {
   const [menu, setMenu] = useState(false),
     [pins, setPins] = useState(readPins);
@@ -976,7 +980,7 @@ export function ToolsButton({
           {shown.map(([name, list], s) => (
             <section key={name} aria-label={name}>
               <h4>{name}</h4>
-              {list.map(({ id, name, Icon, modal, win }, i) => (
+              {list.map(({ id, name, Icon, modal, win, page }, i) => (
                 <div className="launchRow" key={id}>
                   <button
                     data-focus={!s && !i ? true : undefined}
@@ -986,7 +990,7 @@ export function ToolsButton({
                     onClick={() => {
                       setMenu(false);
                       if (modal) open(modal);
-                      else openWindow(win!);
+                      else openWindow(win!, page);
                     }}
                   >
                     <Icon />

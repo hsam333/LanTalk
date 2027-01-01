@@ -153,6 +153,10 @@ func exportEachRun(blocks []exportBlock, fn func(exportRun) error) error {
 	return nil
 }
 func (a *app) exportWord(dst io.Writer, budget *exportBudget, p wikiPage, blocks []exportBlock, user account, key string) error {
+	return a.writeWordDocument(dst, budget, p, exportMeta(p), blocks, user, key)
+}
+
+func (a *app) writeWordDocument(dst io.Writer, budget *exportBudget, p wikiPage, meta string, blocks []exportBlock, user account, key string) error {
 	z := zip.NewWriter(dst)
 	pack := exportPackage{z, budget, p.Updated}
 	defer z.Close()
@@ -218,7 +222,7 @@ func (a *app) exportWord(dst io.Writer, budget *exportBudget, p wikiPage, blocks
 		x.f(`<w:document xmlns:w="%s" xmlns:r="%s" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>`, wordNS, strings.TrimSuffix(officeRel, "/"))
 		d := &wordExport{x: x, images: images, names: names}
 		d.paragraph([]exportRun{{text: p.Title}}, wordPara{style: "Heading1"}, false)
-		d.paragraph([]exportRun{{text: exportMeta(p), mark: exportMark{color: "muted"}}}, wordPara{meta: true}, false)
+		d.paragraph([]exportRun{{text: meta, mark: exportMark{color: "muted"}}}, wordPara{meta: true}, false)
 		d.blocks(blocks, wordPara{})
 		x.raw(`<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1273" w:right="1273" w:bottom="1273" w:left="1273" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`)
 	}); e != nil {

@@ -1,0 +1,116 @@
+/* Phase 42: the meeting page of the work hub. A list on the left, the minutes
+   on the right; each scrolls by itself. */
+.hubPage { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
+.hubPage[hidden] { display: none; }
+.hubPage > .welcome { flex: 1 1 auto; }
+.meetSplit { display: grid; flex: 1 1 0; grid-template-columns: 264px minmax(0, 1fr); min-height: 0; }
+.meetRail { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--line); background: var(--bg); }
+.meetFind { display: grid; flex: none; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); }
+.meetFind > .solid { min-height: 29px; }
+.meetFind input { margin: 0; }
+.meetRail .combo, .meetDoc .combo { margin: 0; font-size: 12px; font-weight: 400; }
+.meetRail .combo > span, .meetDoc :is(.meetPeople, .meetItems, .meetAction) .combo > span,
+.meetAction .segments legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.meetRail .combo > div, .meetDoc :is(.meetPeople, .meetItems, .meetAction) .combo > div { margin: 0; }
+.meetList { flex: 1 1 0; min-height: 0; padding: 4px 8px 12px; overflow: hidden auto; overscroll-behavior: none; }
+.meetList h4 { display: flex; gap: 6px; margin: 0; padding: 10px 6px 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.meetList h4 span, .meetPart h3 span { font-weight: 400; font-variant-numeric: tabular-nums; }
+.meetList > .hubNone { padding: 12px 6px; }
+.meetList .outline { margin: 6px; }
+.workspace .meetRow { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; justify-items: start; gap: 1px; width: 100%; padding: 6px 8px; border: 1px solid transparent; border-radius: var(--radius); font-weight: 400; text-align: left; }
+.workspace .meetRow[aria-current] { border-color: var(--line-strong); background: var(--surface); }
+.meetRow > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meetRow b { font-weight: 600; }
+.meetRow span { font-size: 12px; font-variant-numeric: tabular-nums; }
+.meetRow em { margin-right: 6px; font-style: normal; font-weight: 700; }
+.meetRow small { color: var(--muted); font-size: 12px; }
+.meetRow small svg, .meetRoom svg { display: inline; width: 11px; height: 11px; margin-right: 3px; vertical-align: -1px; }
+
+.meetDoc { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.meetDoc > .modalBody { flex: 1 1 0; padding: 14px 10px 20px 20px; }
+.meetDoc > .modalBody > * { max-width: 1000px; }
+.meetEmpty { align-items: center; justify-content: center; padding: 16px; }
+.meetEmpty .emptyState { display: grid; justify-items: center; gap: 10px; text-align: center; }
+.meetEmpty p { margin: 0; line-height: 1.6; }
+body:has(dialog[open]) :is(.meetList, .meetDoc > .modalBody) { overflow: hidden; }
+.meetTitle { display: flex; align-items: center; gap: 8px; }
+.workspace .meetBack { display: none; flex: none; }
+.workspace .meetTitle > input { flex: 1 1 0; min-width: 0; margin: 0; padding: 5px 9px; font-size: 17px; font-weight: 700; }
+.meetWatch { display: flex; flex: none; align-items: center; gap: 2px; padding: 2px 2px 2px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.meetWatch > span { min-width: 46px; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.meetWhen { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 10px; margin-top: 10px; }
+.meetDoc .meetWhen :is(label, .segments) { display: grid; gap: 4px; margin: 0; color: var(--muted); font-size: 12px; font-weight: 400; }
+.meetDoc .meetWhen .segments legend { float: left; margin: 0 0 4px; font-size: 12px; font-weight: 400; }
+.meetDoc .meetWhen .segments { display: block; }
+.meetWhen .segments > div { clear: both; }
+.meetWhen .segments > div { align-items: center; min-height: 30px; }
+.meetWhen .combo { flex: 0 1 160px; color: var(--muted); }
+.meetWhen label input { margin: 0; }
+.meetWhen [type="date"] { width: 130px; }
+.meetWhen [type="time"] { width: 112px; }
+.meetRoom { flex: 1 1 100%; margin: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+
+.meetPart { margin-top: 18px; }
+.meetPart h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 13px; font-weight: 700; }
+.meetPart h3 span { color: var(--muted); }
+.meetPeople { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.meetPeople > small { color: var(--muted); }
+.meetPeople .combo { flex: 0 1 150px; }
+.meetPerson { display: inline-flex; align-items: center; gap: 2px; max-width: 220px; min-height: 27px; padding: 0 2px 0 10px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); }
+.workspace .meetPerson button { min-height: 21px; padding: 2px 4px; color: var(--muted); }
+.meetPerson svg { width: 12px; height: 12px; }
+.meetItems { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.meetItems > li { display: flex; align-items: flex-start; gap: 6px; }
+.meetItems > li > input[type="checkbox"] { flex: none; margin: 8px 2px 0; }
+.meetItems > li > svg { flex: none; width: 15px; height: 15px; margin: 7px 1px 0; color: var(--muted); }
+.meetItems > li > div:first-of-type:not(.meetAction) { display: grid; flex: 1 1 0; gap: 4px; min-width: 0; }
+.meetItems > li > .combo { flex: 0 0 140px; }
+.meetItems :is(input, textarea) { margin: 0; }
+.meetItems [data-done] input:not([type="checkbox"]), .meetItems [data-done] > div input { color: var(--muted); text-decoration: line-through; }
+.workspace .meetItems .hubIcon { min-height: 29px; color: var(--muted); }
+/* A field grows with its text where the browser can do that. */
+.meetDoc textarea { resize: vertical; field-sizing: content; }
+.meetItems textarea { min-height: 30px; max-height: 260px; }
+.meetDoc .meetNotes { min-height: 150px; max-height: 60vh; margin: 0; line-height: 1.6; }
+.meetAdd { display: flex; gap: 6px; }
+.meetItems:not(:empty) + .meetAdd, .meetItems:not(:empty) + .meetAction { margin-top: 8px; }
+.meetAdd input { flex: 1 1 0; min-width: 0; margin: 0; }
+.workspace .meetAdd .outline { flex: none; }
+.meetAction { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.meetAction input { margin: 0; }
+.meetAction > input:first-child { flex: 1 1 200px; width: auto; min-width: 0; }
+.meetAction > [type="date"] { flex: none; width: 130px; }
+.meetAction .combo { flex: 0 0 130px; }
+.meetDoc .meetAction .segments { flex: none; margin: 0; }
+.meetAction > span { display: flex; gap: 4px; margin-left: auto; }
+.meetAction > small { flex: 1 1 100%; color: var(--muted); }
+.meetItems > li > .meetAction { padding: 8px; border: 1px solid var(--line-strong); border-radius: var(--radius); }
+.meetItems > .meetTask { align-items: center; padding: 6px 6px 6px 10px; border: 1px solid var(--line); border-radius: var(--radius); }
+.meetItems > .meetTask > div { gap: 1px; }
+.meetTask b { font-weight: 600; overflow-wrap: anywhere; }
+.meetTask small { color: var(--muted); font-size: 12px; }
+.workspace .meetTask :is(.outline, .meetLinked) { flex: none; white-space: nowrap; }
+.workspace .meetLinked { padding: 3px 8px; border: 1px solid transparent; background: var(--accent-soft); color: var(--ink); font-size: 12px; }
+.meetDoc .modalFoot .footNote { margin-right: auto; color: var(--muted); }
+.hubNote .meter { flex: 0 1 160px; }
+.meetDoc > .warning { flex: none; }
+.meetAction { scroll-margin: 12px; }
+.meetSheet p { white-space: pre-wrap; }
+.meetSheet table { width: 100%; }
+
+@media (max-width: 800px) {
+  .meetSplit { grid-template-columns: minmax(0, 1fr); }
+  .meetSplit[data-open] > .meetRail, .meetSplit:not([data-open]) > .meetDoc { display: none; }
+  .meetRail { border-right: 0; }
+  .workspace .meetBack { display: inline-flex; }
+  .meetDoc > .modalBody { padding-left: 14px; }
+}
+@media (max-width: 560px) {
+  .meetTitle { flex-wrap: wrap; }
+  .meetWatch { margin-left: auto; }
+  .meetItems > li:has(> .combo) { flex-wrap: wrap; }
+  .meetItems > li > .combo { flex: 1 1 0; }
+  .meetItems > li:has(> .combo) > div:first-of-type { flex-basis: calc(100% - 30px); }
+  .meetItems > .meetTask { flex-wrap: wrap; }
+  .meetItems > .meetTask > div { flex-basis: 100%; }
+}

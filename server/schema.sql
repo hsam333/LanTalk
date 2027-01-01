@@ -445,3 +445,40 @@ CREATE TABLE whiteboards (
 CREATE INDEX idx_whiteboards_scope ON whiteboards(scope, channel_id, updated_at DESC, id);
 
 PRAGMA user_version=17;
+
+-- Migration v18
+CREATE TABLE meetings (
+  id TEXT PRIMARY KEY,
+  scope TEXT NOT NULL CHECK(scope IN ('personal','channel')),
+  channel_id TEXT REFERENCES channels(id) ON DELETE CASCADE,
+  creator_id TEXT NOT NULL REFERENCES users(id),
+  updated_by TEXT NOT NULL REFERENCES users(id),
+  title TEXT NOT NULL,
+  meeting_date TEXT NOT NULL,
+  start_time TEXT NOT NULL DEFAULT '',
+  end_time TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'scheduled' CHECK(status IN ('scheduled','in_progress','completed')),
+  attendees_json TEXT NOT NULL,
+  agenda_json TEXT NOT NULL,
+  decisions_json TEXT NOT NULL,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK ((scope='personal') = (channel_id IS NULL))
+);
+CREATE INDEX idx_meetings_scope_date ON meetings(scope, channel_id, meeting_date, updated_at);
+CREATE TABLE meeting_actions (
+  id TEXT PRIMARY KEY,
+  meeting_id TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  assignee_id TEXT REFERENCES users(id),
+  due_date TEXT NOT NULL DEFAULT '',
+  priority TEXT NOT NULL DEFAULT 'normal' CHECK(priority IN ('low','normal','high')),
+  task_id TEXT UNIQUE REFERENCES tasks(id) ON DELETE SET NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX idx_meeting_actions_meeting ON meeting_actions(meeting_id, sort_order, created_at);
+
+PRAGMA user_version=18;

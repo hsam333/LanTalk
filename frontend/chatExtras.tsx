@@ -8,6 +8,7 @@ import {
   Download,
   Ellipsis,
   Megaphone,
+  NotebookPen,
   Pencil,
   Send,
   Trash2,
@@ -891,12 +892,14 @@ export function ChatMore({
   exportChat,
   newPoll,
   newNotice,
+  openMeetings,
 }: {
   channel: Channel;
   goto: (r: PostRef) => void;
   exportChat: (c: Channel) => void;
   newPoll: () => void;
   newNotice: () => void;
+  openMeetings: () => void;
 }) {
   const [open, setOpen] = useState(false),
     [view, setView] = useState<"" | "reminders" | "scheduled">("");
@@ -962,6 +965,16 @@ export function ChatMore({
             >
               <Megaphone />
               공지 작성
+            </button>
+          )}
+          {channel.type !== "D" && (
+            <button
+              onClick={() => {
+                setOpen(false);
+                openMeetings();
+              }}
+            >
+              <NotebookPen />이 채널 회의록
             </button>
           )}
           <button

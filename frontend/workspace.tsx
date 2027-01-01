@@ -101,7 +101,15 @@ import { fields } from "./password";
 import { Preferences, SettingsPanel, Status, usePrefs, pref } from "./settings";
 import { WebClientDownload } from "./webClientDownload";
 import { Reminders } from "./calendar";
-import { onMainNav, openPopup, type MainNav, type ToolWindow } from "./popup";
+import {
+  askMain,
+  onMainNav,
+  openPopup,
+  tellHub,
+  type HubNav,
+  type MainNav,
+  type ToolWindow,
+} from "./popup";
 import { notify } from "./phase4";
 import "./phase4.css";
 import {
@@ -466,6 +474,16 @@ export function Workspace({
       openPopup(mode, () =>
         say({ text: "팝업이 차단되어 새 탭으로 엽니다.", key: Date.now() }),
       );
+  }
+  // The work hub, on a page of it. A conversation in a window of its own may
+  // not start another one, so the main window does.
+  function openHub(nav: HubNav) {
+    tellHub(nav);
+    if (desktop && popout)
+      askMain({ kind: "workhub" }, () =>
+        say({ text: "기본 창을 찾을 수 없습니다.", key: Date.now() }),
+      );
+    else openTool("workhub");
   }
   const frame = useFrame();
   const [editing, edit] = useState(""),
@@ -1598,7 +1616,8 @@ export function Workspace({
     },
     calendar: () => openTool("calendar"),
     main: (nav) => {
-      if (nav.kind === "calendar") return openTool("calendar");
+      if (nav.kind === "calendar" || nav.kind === "workhub")
+        return openTool(nav.kind);
       showFiles(false);
       setTool(nav.kind === "post" ? "" : nav.kind);
       if (nav.kind === "post") void gotoRef(nav.ref);
@@ -1706,7 +1725,9 @@ export function Workspace({
                     showNotice({ id: "", key: 0 });
                     setTool(what);
                   }}
-                  openWindow={openTool}
+                  openWindow={(win, tab) =>
+                    tab ? openHub({ tab }) : openTool(win)
+                  }
                 />
               </div>
             </div>
@@ -1832,6 +1853,9 @@ export function Workspace({
                   exportChat={exportOf}
                   newPoll={() => setPollOpen(true)}
                   newNotice={() => setNoticeNew(true)}
+                  openMeetings={() =>
+                    openHub({ tab: "meetings", channel_id: active.id })
+                  }
                 />
                 {active.type !== "D" && (
                   <button

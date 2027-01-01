@@ -44,3 +44,4 @@
   .hubWin .connection span { display: none; }
   .hubFilter input { flex: 1 1 100%; }
 }
+.hubOpen i { margin-right: 6px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--muted); font-size: 11px; font-style: normal; font-weight: 600; }

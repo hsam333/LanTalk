@@ -22,6 +22,7 @@ import {
   Hash,
   LockKeyhole,
   MessageSquare,
+  NotebookPen,
   Paperclip,
 } from "lucide-react";
 import {
@@ -30,6 +31,7 @@ import {
   type Profile,
   request,
   desktop,
+  type MeetingSummary,
   type Task,
 } from "./transport";
 import { Attachments, useAttachments } from "./extras";
@@ -43,7 +45,7 @@ import {
   type UserBirthday,
 } from "./holidays";
 import { HolidayAdmin } from "./holidayAdmin";
-import { OfflineBar, SyncState, useSync } from "./popup";
+import { OfflineBar, openHub, SyncState, useSync } from "./popup";
 import "./workspace.css";
 import "./phase4.css";
 import "./calendar.css";
@@ -68,6 +70,8 @@ type Item = {
   files: FileMeta[];
   // A task due that day; shown read-only (edited in the 업무 보드).
   task?: Task;
+  // Minutes of a meeting that day; kept in the 회의 허브 of the work hub.
+  meeting?: MeetingSummary;
 };
 type Source = {
   id: string;
@@ -145,6 +149,38 @@ function taskItem(t: Task): Item {
     remind_minutes: 0,
     files: [],
     task: t,
+  };
+}
+const meetingStatus = {
+  scheduled: "예정",
+  in_progress: "진행 중",
+  completed: "완료",
+};
+// A meeting without a start time stands at the top of its day.
+function meetingItem(m: MeetingSummary): Item {
+  const start = parse(m.meeting_date + "T" + (m.start_time || "00:00"));
+  return {
+    id: "meeting:" + m.id,
+    owner_id: m.creator_id,
+    display_name: m.creator_name,
+    channel_id: m.channel_id || "",
+    scope: "meeting",
+    title: "[회의] " + m.title,
+    memo: "",
+    color: "",
+    start_at: start,
+    end_at: m.start_time
+      ? m.end_time
+        ? parse(m.meeting_date + "T" + m.end_time)
+        : start
+      : start + day,
+    series_start: start,
+    all_day: !m.start_time,
+    repeat_rule: "",
+    repeat_until: 0,
+    remind_minutes: 0,
+    files: [],
+    meeting: m,
   };
 }
 const personal: Source = { id: "", name: "내 일정", tint: tint("") };
@@ -510,6 +546,7 @@ function Planner({
     [disabled, exclude] = useState<string[]>([]);
   const [rows, setRows] = useState<Item[]>([]),
     [tasks, setTasks] = useState<Task[]>([]),
+    [meetings, setMeetings] = useState<MeetingSummary[]>([]),
     [loading, busy] = useState(false),
     [error, warn] = useState("");
   const [editor, edit] = useState<Editor>(),
@@ -636,7 +673,7 @@ function Planner({
   }, [weekly, selected]);
   const visible = sources.filter((src) => !disabled.includes(src.id));
   const byId = new Map(visible.map((src) => [src.id, src]));
-  const filtered = [...rows, ...tasks.map(taskItem)]
+  const filtered = [...rows, ...tasks.map(taskItem), ...meetings.map(meetingItem)]
     .filter((s) => byId.has(s.channel_id))
     .sort((a, b) => a.start_at - b.start_at);
   const onDay = (d: number) =>
@@ -695,6 +732,19 @@ function Planner({
     return () => {
       ended = true;
       window.removeEventListener("lm-tasks", fetchTasks);
+    };
+  }, [from, to, revision, offline]);
+  useEffect(() => {
+    let ended = false;
+    const fetchMeetings = () =>
+      request("meetings?from=" + date(from) + "&to=" + date(to - day))
+        .then((r: MeetingSummary[]) => !ended && setMeetings(r))
+        .catch(() => !ended && setMeetings([]));
+    void fetchMeetings();
+    window.addEventListener("lm-meetings", fetchMeetings);
+    return () => {
+      ended = true;
+      window.removeEventListener("lm-meetings", fetchMeetings);
     };
   }, [from, to, revision, offline]);
   function refresh() {
@@ -764,6 +814,44 @@ function Planner({
           </div>
         </section>
       );
+    if (s.meeting) {
+      const m = s.meeting;
+      return (
+        <section
+          className="calCard calTask"
+          key={occurrence(s)}
+          style={{ "--tint": src.tint } as React.CSSProperties}
+        >
+          <small className="calSource">
+            <i />
+            <SourceMark src={src} />
+            {src.plain ?? src.name} · {s.display_name}
+          </small>
+          <strong>{s.title}</strong>
+          <div className="calMeta">
+            <Clock3 />
+            {m.start_time || (m.end_time ? "" : "시간 미정")}
+            {m.end_time && " – " + m.end_time} · {meetingStatus[m.status]}
+          </div>
+          <div className="calActions">
+            <button
+              onClick={() =>
+                openHub({ tab: "meetings", meeting_id: m.id }, () =>
+                  say(
+                    desktop
+                      ? "기본 창을 찾을 수 없습니다."
+                      : "팝업이 차단되어 새 탭으로 엽니다.",
+                  ),
+                )
+              }
+            >
+              <NotebookPen aria-hidden="true" />
+              회의록 열기
+            </button>
+          </div>
+        </section>
+      );
+    }
     const owns = s.owner_id === me || (!!s.channel_id && admin);
     // A channel's schedule belongs to its members until its owner locks it.
     const canEdit = owns || (!!s.channel_id && !s.is_locked);

@@ -67,6 +67,8 @@ type noticeCreate struct {
 // Select a narrow payload before the shared strict JSON decoder runs.
 func teamPayload(method string, p []string) any {
 	switch p[0] {
+	case "meetings":
+		return meetingPayload(method, p)
 	case "whiteboards":
 		if method == "POST" && len(p) == 1 {
 			return &boardCreate{}
@@ -131,6 +133,8 @@ type teamOp struct {
 	now              int64
 	kind, scope, cid string
 	pollSeq          int64
+	meetingID        string
+	taskCreated      bool
 }
 
 func validTeamID(raw string) bool {
@@ -163,6 +167,8 @@ func (a *app) teamAPI(w http.ResponseWriter, r *http.Request, p []string, user a
 	op := teamOp{operation: &operation{tx: tx, user: user, key: key, storage: a.storage}, now: time.Now().UnixMilli()}
 	var result any
 	switch p[0] {
+	case "meetings":
+		result, err = op.meetingRequest(r, p, body)
 	case "whiteboards":
 		op.kind = "whiteboard_change"
 		result, err = op.boardRequest(r, p, body)
@@ -191,23 +197,37 @@ func (a *app) teamAPI(w http.ResponseWriter, r *http.Request, p []string, user a
 	if op.channel != "" {
 		a.notifyChannel(op.channel)
 	}
+	if p[0] == "meetings" && len(p) == 3 && p[2] == "export" {
+		a.exportMeeting(w, r, result.(M), user, key)
+		return
+	}
 	if r.Method != "GET" && op.kind != "" {
-		event := M{"type": op.kind, "channel_id": op.cid}
-		if op.kind == "poll_change" {
-			event["_poll_seq"] = op.pollSeq
-		} else {
-			event["scope"] = op.scope
-		}
-		switch op.scope {
-		case "global":
-			a.broadcastEvent(event)
-		case "personal":
-			a.ownerEvent(user.Id, event)
-		case "channel":
-			a.channelEvent(op.cid, event)
+		a.emitTeamChange(&op, op.kind)
+		if op.taskCreated {
+			a.emitTeamChange(&op, "task_change")
 		}
 	}
 	reply(w, 200, result)
+}
+
+func (a *app) emitTeamChange(op *teamOp, kind string) {
+	event := M{"type": kind, "channel_id": op.cid}
+	if kind == "meeting_change" {
+		event["id"] = op.meetingID
+	}
+	if kind == "poll_change" {
+		event["_poll_seq"] = op.pollSeq
+	} else {
+		event["scope"] = op.scope
+	}
+	switch op.scope {
+	case "global":
+		a.broadcastEvent(event)
+	case "personal":
+		a.ownerEvent(op.user.Id, event)
+	case "channel":
+		a.channelEvent(op.cid, event)
+	}
 }
 
 func teamTitle(raw string, max int) (string, bool) {

@@ -32,7 +32,7 @@ var schema string
 //go:embed migrate_v3.sql
 var filesV3 string
 
-const currentSchemaVersion = 17
+const currentSchemaVersion = 18
 
 func lockData(dir string) (*os.File, error) {
 	dir, err := filepath.Abs(dir)
@@ -272,8 +272,18 @@ PRAGMA user_version=4;`); err != nil {
 		if !found {
 			return nil, errors.New("v17 migration missing")
 		}
+		migration, _, _ = strings.Cut(migration, "-- Migration v18")
 		if _, err = tx.Exec(migration); err != nil {
 			return nil, fmt.Errorf("v17 migration: %w", err)
+		}
+		fallthrough
+	case 17:
+		_, migration, found := strings.Cut(schema, "-- Migration v18")
+		if !found {
+			return nil, errors.New("v18 migration missing")
+		}
+		if _, err = tx.Exec(migration); err != nil {
+			return nil, fmt.Errorf("v18 migration: %w", err)
 		}
 	case currentSchemaVersion:
 	default:

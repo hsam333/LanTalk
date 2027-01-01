@@ -10,7 +10,7 @@ export type FileMeta = {
 export type Selection = { Key: string; Name: string };
 export type NativePrefs = { Close: string; Startup: boolean; Warning: string };
 // The one version of this build; versions.test.mjs holds the other three to it.
-export const APP_VERSION = "0.41.0.0";
+export const APP_VERSION = "0.42.0.0";
 let serverVersion = "";
 export const serverVersionSeen = () => serverVersion;
 export function noteServerVersion(v: unknown) {
@@ -84,6 +84,7 @@ type Native = {
     name: string,
     key: string,
   ) => Promise<string>;
+  ExportMeeting?: (id: string, name: string, key: string) => Promise<string>;
   ExportChat: (
     cid: string,
     format: string,
@@ -377,6 +378,59 @@ export type Task = {
   created_at: number;
   updated_at: number;
 };
+export type MeetingSummary = {
+  id: string;
+  scope: "personal" | "channel";
+  channel_id: string | null;
+  channel_name: string;
+  creator_id: string;
+  creator_name: string;
+  updated_by: string;
+  updated_by_name: string;
+  title: string;
+  meeting_date: string;
+  // "" or HH:MM
+  start_time: string;
+  end_time: string;
+  status: "scheduled" | "in_progress" | "completed";
+  attendee_count: number;
+  agenda_count: number;
+  decision_count: number;
+  action_count: number;
+  linked_action_count: number;
+  created_at: number;
+  updated_at: number;
+};
+export type MeetingAgenda = {
+  id: string;
+  title: string;
+  done: boolean;
+  notes: string;
+};
+export type MeetingDecision = { id: string; text: string; owner_id: string };
+export type MeetingAction = {
+  id: string;
+  meeting_id: string;
+  title: string;
+  assignee_id: string | null;
+  assignee_name: string | null;
+  due_date: string;
+  priority: Task["priority"];
+  // The card on the task board made from it, while that card exists.
+  task_id: string | null;
+  task_status: Task["status"] | null;
+  task_title: string | null;
+  sort_order: number;
+  created_at: number;
+  updated_at: number;
+};
+export type Meeting = MeetingSummary & {
+  attendees: { id: string; display_name: string }[];
+  agenda: MeetingAgenda[];
+  decisions: MeetingDecision[];
+  notes: string;
+  actions: MeetingAction[];
+};
 export type MemoFile = {
   id: string;
   name: string;
@@ -544,6 +598,8 @@ function event(f: any) {
     window.dispatchEvent(new Event("lm-notices"));
   if (kind === "task_change" || kind === "hello")
     window.dispatchEvent(new Event("lm-tasks"));
+  if (kind === "meeting_change" || kind === "hello")
+    window.dispatchEvent(new Event("lm-meetings"));
   if (kind === "memo_change" || kind === "hello")
     window.dispatchEvent(new Event("lm-memos"));
   if (kind === "whiteboard_change" || kind === "hello")
