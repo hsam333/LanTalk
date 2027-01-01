@@ -101,7 +101,7 @@ import { fields } from "./password";
 import { Preferences, SettingsPanel, Status, usePrefs, pref } from "./settings";
 import { WebClientDownload } from "./webClientDownload";
 import { Reminders } from "./calendar";
-import { openPopup, type ToolWindow } from "./popup";
+import { onMainNav, openPopup, type MainNav, type ToolWindow } from "./popup";
 import { notify } from "./phase4";
 import "./phase4.css";
 import {
@@ -444,11 +444,12 @@ export function Workspace({
   const [reminding, remindAt] = useState<Post>();
   // 협업 도구: the notice board, the task board and their editors.
   const [tool, setTool] = useState<"" | "notices" | "tasks" | "vault">("");
+  const [firstNotice, showNotice] = useState({ id: "", key: 0 });
   const [pollOpen, setPollOpen] = useState(false);
   const [noticeNew, setNoticeNew] = useState(false);
   const [todo, setTodo] = useState<TaskDraft>();
   const [exporting, exportOf] = useState<Channel>();
-  // Wiki, calendar, toolbox and whiteboard each have one window of their own.
+  // Every ToolWindow has one window of its own.
   function openTool(mode: ToolWindow) {
     if (desktop)
       void {
@@ -456,6 +457,8 @@ export function Workspace({
         calendar: () => desktop!.OpenCalendarWindow(),
         toolbox: () => desktop!.OpenToolboxWindow?.(),
         whiteboard: () => desktop!.OpenWhiteboardWindow?.(),
+        workhub: () => desktop!.OpenWorkhubWindow?.(),
+        reconcile: () => desktop!.OpenReconcileWindow?.(),
       }
         [mode]()
         ?.catch(report);
@@ -522,7 +525,11 @@ export function Workspace({
     }
   }
   // A clicked alert: the tray in the desktop app, the notification on the web.
-  const jumps = useRef({ room: (_: string) => {}, calendar: () => {} });
+  const jumps = useRef({
+    room: (_: string) => {},
+    calendar: () => {},
+    main: (_: MainNav) => {},
+  });
   useEffect(() => {
     if (popout) return;
     const room = (cid: string) => jumps.current.room(cid);
@@ -532,6 +539,7 @@ export function Workspace({
     const off = [
       runtime?.EventsOn("lm:open-channel", room),
       runtime?.EventsOn("lm:open-calendar", () => jumps.current.calendar()),
+      onMainNav((nav) => jumps.current.main(nav)),
     ];
     return () => {
       window.removeEventListener("lm-open-channel", web);
@@ -1589,6 +1597,14 @@ export function Workspace({
       choose(cid);
     },
     calendar: () => openTool("calendar"),
+    main: (nav) => {
+      if (nav.kind === "calendar") return openTool("calendar");
+      showFiles(false);
+      setTool(nav.kind === "post" ? "" : nav.kind);
+      if (nav.kind === "post") void gotoRef(nav.ref);
+      if (nav.kind === "notices")
+        showNotice((n) => ({ id: nav.id || "", key: n.key + 1 }));
+    },
   };
   function openConversation(next: string) {
     closeFinder();
@@ -1685,7 +1701,13 @@ export function Workspace({
                   <FolderOpen />
                   파일
                 </button>
-                <ToolsButton open={setTool} openWindow={openTool} />
+                <ToolsButton
+                  open={(what) => {
+                    showNotice({ id: "", key: 0 });
+                    setTool(what);
+                  }}
+                  openWindow={openTool}
+                />
               </div>
             </div>
             <Sidebar
@@ -2248,6 +2270,8 @@ export function Workspace({
         )}
         {tool === "notices" && (
           <NoticeBoard
+            key={firstNotice.key}
+            start={firstNotice.id}
             me={user.Id}
             admin={user.Role === "admin"}
             channels={channels}

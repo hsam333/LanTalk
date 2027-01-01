@@ -310,10 +310,16 @@ export function Modal({
           ...e.currentTarget.querySelectorAll<HTMLElement>(
             "button:not(:disabled)",
           ),
-        ].filter((b) => !b.closest(".subMenu"));
+        ].filter((b) => !b.closest(".subMenu") && !b.matches(".pinTool"));
         if (!items.length) return;
         e.preventDefault();
-        const at = items.indexOf(document.activeElement as HTMLElement);
+        // From a row's pin the arrows go on from that row.
+        const held = document.activeElement as HTMLElement;
+        const at = items.indexOf(
+          held.matches(".pinTool")
+            ? (held.previousElementSibling as HTMLElement)
+            : held,
+        );
         const to =
           e.key === "Home"
             ? 0

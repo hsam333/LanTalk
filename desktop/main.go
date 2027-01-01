@@ -46,6 +46,14 @@ func defaultAppOptions(client *Client, title, dir, runtimeDir string) *options.A
 		opts.Title = "화이트보드 · 랜톡"
 		opts.Width, opts.Height = 1140, 760
 		opts.MinWidth, opts.MinHeight = 760, 560
+	case workhubPopout:
+		opts.Title = "업무 허브 · 랜톡"
+		opts.Width, opts.Height = 1100, 740
+		opts.MinWidth, opts.MinHeight = 720, 540
+	case reconcilePopout:
+		opts.Title = "CSV 대사기 · 랜톡"
+		opts.Width, opts.Height = 1180, 760
+		opts.MinWidth, opts.MinHeight = 760, 560
 	case "":
 		// Main window uses the defaults above.
 	default:

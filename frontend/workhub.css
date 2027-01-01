@@ -1,0 +1,46 @@
+/* Phase 41: the work hub window and its first page, 오늘 할 일함. */
+.hubWin .toolWinBar > strong { margin-right: 8px; }
+.hubTabs { display: flex; gap: 2px; margin-right: auto; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+.workspace .hubTabs button { min-height: 24px; padding: 2px 10px; border: 1px solid transparent; border-radius: var(--radius); color: var(--muted); white-space: nowrap; }
+.workspace .hubTabs [aria-selected="true"] { border-color: var(--line-strong); background: var(--tab-on); color: var(--ink); font-weight: 700; }
+
+.hubTop { display: grid; flex: none; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.hubFilter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hubFilter .chipList { flex: 1 1 auto; }
+.hubFilter .chipList span { margin-left: 5px; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.hubFilter .chipList [aria-checked="true"] span { color: inherit; }
+.hubFilter input { flex: 0 1 240px; margin: 0; }
+
+.hubWin > .modalBody { flex: 1 1 0; min-height: 0; background: var(--bg); }
+.hubGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; }
+.hubGrid > div { display: grid; gap: 12px; min-width: 0; }
+.hubGrid[data-single] { grid-template-columns: minmax(0, 1fr); }
+.hubCard { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--card); background: var(--surface); }
+.hubCard h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 13px; font-weight: 700; }
+.hubCard h3 svg { width: 15px; height: 15px; }
+.hubCard h3 span { color: var(--muted); font-weight: 400; }
+.hubCard ul { margin: 0; padding: 0; list-style: none; }
+.hubCard li { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-top: 1px solid var(--line); }
+.hubCard > .outline { margin-top: 8px; }
+.hubNone { margin: 0; padding: 8px 0 4px; color: var(--muted); }
+.workspace .hubOpen { display: grid; flex: 1 1 0; grid-template-columns: minmax(0, 1fr); align-content: center; justify-content: stretch; justify-items: start; gap: 1px; min-width: 0; padding: 4px 6px; border-radius: var(--radius); font-weight: 400; text-align: left; }
+.hubOpen > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.hubOpen b { font-weight: 600; white-space: nowrap; }
+.hubOpen > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.hubOpen small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.hubOpen small svg { display: inline; width: 11px; height: 11px; margin-right: 2px; vertical-align: -1px; }
+.hubOpen em { margin-right: 6px; padding: 1px 6px; border-radius: 4px; background: var(--brand); color: var(--on-brand); font-size: 11px; font-style: normal; font-weight: 700; }
+.workspace .hubCard li > .outline { flex: none; white-space: nowrap; }
+.workspace .hubIcon { flex: none; }
+.hubNote { display: flex; flex: none; align-items: center; gap: 8px; padding: 6px 16px; border-top: 1px solid var(--line); background: var(--surface); }
+.hubNote > span { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hubNote[data-bad] > span { color: var(--danger-ink); white-space: normal; }
+.workspace .hubNote button { border: 1px solid var(--line-strong); }
+
+@media (max-width: 760px) {
+  .hubGrid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .hubWin .connection span { display: none; }
+  .hubFilter input { flex: 1 1 100%; }
+}

@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { Form, useConfirm } from "./ui";
-import React, { useState, useEffect, useRef } from "react";
+import React, { lazy, Suspense, useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowRight,
@@ -18,8 +18,6 @@ import { Workspace, UpdateCard } from "./workspace";
 import { WebClientDownload } from "./webClientDownload";
 import { WikiApp } from "./wiki";
 import { CalendarApp } from "./calendar";
-import { ToolboxApp } from "./miniToolbox";
-import { WhiteboardApp } from "./whiteboard";
 import { isToolWindow, toolWindows, type ToolWindow } from "./popup";
 import {
   webConnect,
@@ -35,6 +33,19 @@ import "./phase10.css";
 import "./phase11.css";
 import "./phase30.css";
 import { useMotion } from "./motion";
+// Each of these has a window of its own, so the chat never loads their code.
+const ToolboxApp = lazy(() =>
+  import("./miniToolbox").then((m) => ({ default: m.ToolboxApp })),
+);
+const WhiteboardApp = lazy(() =>
+  import("./whiteboard").then((m) => ({ default: m.WhiteboardApp })),
+);
+const WorkHubApp = lazy(() =>
+  import("./workhub").then((m) => ({ default: m.WorkHubApp })),
+);
+const ReconcileApp = lazy(() =>
+  import("./reconcile").then((m) => ({ default: m.ReconcileApp })),
+);
 type Nearby = { Name: string; Address: string };
 type Bridge = {
   PopoutChannel: () => Promise<string>;
@@ -269,15 +280,19 @@ function App() {
       calendar: CalendarApp,
       toolbox: ToolboxApp,
       whiteboard: WhiteboardApp,
+      workhub: WorkHubApp,
+      reconcile: ReconcileApp,
     }[tool];
     return (
-      <App
-        user={me}
-        exit={() => {
-          stopWeb();
-          set("ended");
-        }}
-      />
+      <Suspense fallback={<div className="welcome">불러오는 중…</div>}>
+        <App
+          user={me}
+          exit={() => {
+            stopWeb();
+            set("ended");
+          }}
+        />
+      </Suspense>
     );
   }
   if (page === "home")

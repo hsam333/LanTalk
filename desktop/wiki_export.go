@@ -151,20 +151,30 @@ func (c *Client) BeginLocalSave(defaultName, filterLabel, filterPattern string) 
 	if full {
 		return "", errors.New("동시 저장 한도 초과")
 	}
-	name := downloadCandidate(downloadName(defaultName), 0)
-	if filterPattern == "*.png" || filterPattern == "*.zip" {
-		name = wikiSaveName(defaultName, strings.TrimPrefix(filterPattern, "*."))
-	}
-	opts := runtime.SaveDialogOptions{Title: "위키 문서 내보내기", DefaultFilename: name}
-	if filterPattern != "" {
-		opts.Filters = []runtime.FileFilter{{DisplayName: filterLabel, Pattern: filterPattern}}
-	}
-	path, e := runtime.SaveFileDialog(c.ctx, opts)
+	path, e := runtime.SaveFileDialog(c.ctx, localSaveOptions(defaultName, filterLabel, filterPattern))
 	if e != nil || path == "" {
 		return "", e
 	}
 	return c.beginLocalSaveToPath(t, path)
 }
+
+func localSaveOptions(defaultName, filterLabel, filterPattern string) runtime.SaveDialogOptions {
+	opts := runtime.SaveDialogOptions{Title: "위키 문서 내보내기"}
+	if filterPattern == "*.csv" {
+		opts.Title = "CSV 파일 저장"
+	}
+	switch filterPattern {
+	case "*.png", "*.zip", "*.csv":
+		opts.DefaultFilename = wikiSaveName(defaultName, strings.TrimPrefix(filterPattern, "*."))
+	default:
+		opts.DefaultFilename = downloadCandidate(downloadName(defaultName), 0)
+	}
+	if filterPattern != "" {
+		opts.Filters = []runtime.FileFilter{{DisplayName: filterLabel, Pattern: filterPattern}}
+	}
+	return opts
+}
+
 func (c *Client) beginLocalSaveToPath(t transfer, path string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

@@ -10,7 +10,7 @@ export type FileMeta = {
 export type Selection = { Key: string; Name: string };
 export type NativePrefs = { Close: string; Startup: boolean; Warning: string };
 // The one version of this build; versions.test.mjs holds the other three to it.
-export const APP_VERSION = "0.40.0.0";
+export const APP_VERSION = "0.41.0.0";
 let serverVersion = "";
 export const serverVersionSeen = () => serverVersion;
 export function noteServerVersion(v: unknown) {
@@ -56,6 +56,8 @@ type Native = {
   OpenCalendarWindow: () => Promise<void>;
   OpenToolboxWindow?: () => Promise<void>;
   OpenWhiteboardWindow?: () => Promise<void>;
+  OpenWorkhubWindow?: () => Promise<void>;
+  OpenReconcileWindow?: () => Promise<void>;
   UploadWikiFile: (key: string) => Promise<string>;
   UploadMemoFile: (key: string) => Promise<string>;
   CaptureScreen?: (

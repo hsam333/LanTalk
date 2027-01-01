@@ -23,10 +23,12 @@ const wikiPopout = "wiki"
 const calendarPopout = "calendar"
 const toolboxPopout = "toolbox"
 const whiteboardPopout = "whiteboard"
+const workhubPopout = "workhub"
+const reconcilePopout = "reconcile"
 
 func isToolPopout(id string) bool {
 	switch id {
-	case wikiPopout, calendarPopout, toolboxPopout, whiteboardPopout:
+	case wikiPopout, calendarPopout, toolboxPopout, whiteboardPopout, workhubPopout, reconcilePopout:
 		return true
 	}
 	return false
@@ -169,6 +171,14 @@ func (c *Client) OpenToolboxWindow() error {
 
 func (c *Client) OpenWhiteboardWindow() error {
 	return c.openWindow("화이트보드", "--popout", "--whiteboard")
+}
+
+func (c *Client) OpenWorkhubWindow() error {
+	return c.openWindow("업무 허브", "--popout", "--"+workhubPopout)
+}
+
+func (c *Client) OpenReconcileWindow() error {
+	return c.openWindow("CSV 대사기", "--popout", "--"+reconcilePopout)
 }
 
 func (c *Client) openWindow(title string, args ...string) error {

@@ -145,7 +145,7 @@ const sendPresets: [string, () => number][] = [
 
 // ---- lists that follow the server --------------------------------------------
 
-function useServerList<T>(path: string, event: string) {
+export function useServerList<T>(path: string, event: string) {
   const [items, set] = useState<T[] | null>(null),
     [err, fail] = useState("");
   const load = useCallback(async () => {
@@ -164,6 +164,19 @@ function useServerList<T>(path: string, event: string) {
   return { items, err, load };
 }
 
+// The server announces only a reminder that comes due, so a change made in one
+// window is passed on to the others of this PC here.
+const remindersKey = "lm:touch:reminders";
+export function remindersChanged() {
+  window.dispatchEvent(new Event("lm-reminders"));
+  try {
+    localStorage.setItem(remindersKey, String(Date.now()));
+  } catch {}
+}
+window.addEventListener("storage", (e) => {
+  if (e.key === remindersKey) window.dispatchEvent(new Event("lm-reminders"));
+});
+
 export function useReminders() {
   return useServerList<Reminder>("reminders", "lm-reminders");
 }
@@ -173,9 +186,9 @@ export function useScheduled(cid?: string) {
     "lm-scheduled",
   );
 }
-const pending = (list: Scheduled[] | null) =>
+export const pending = (list: Scheduled[] | null) =>
   (list || []).filter((s) => s.status === "pending");
-const due = (list: Reminder[] | null) =>
+export const due = (list: Reminder[] | null) =>
   (list || []).filter((r) => r.fired_at > 0);
 
 // ---- reminder on one message -------------------------------------------------
@@ -201,7 +214,7 @@ export function ReminderDialog({
         remind_at: when,
         ...(note.trim() ? { note: note.trim() } : {}),
       });
-      window.dispatchEvent(new Event("lm-reminders"));
+      remindersChanged();
       close();
     } catch (e) {
       fail(message(e));
@@ -403,7 +416,7 @@ export function RemindersList({
     try {
       await run();
       await load();
-      window.dispatchEvent(new Event("lm-reminders"));
+      remindersChanged();
     } catch (e) {
       fail(message(e));
     } finally {
@@ -712,7 +725,7 @@ export function DueBanner({ goto }: { goto: (r: PostRef) => void }) {
             .catch(() => {})
             .then(() => {
               void load();
-              window.dispatchEvent(new Event("lm-reminders"));
+              remindersChanged();
             })
         }
       >

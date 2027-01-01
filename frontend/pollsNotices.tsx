@@ -13,11 +13,14 @@ import {
   Bookmark,
   Check,
   ChevronDown,
+  FileDiff,
+  Inbox,
   LayoutGrid,
   ListTodo,
   Megaphone,
   Pencil,
   Pin,
+  PinOff,
   Plus,
   Trash2,
   PenTool,
@@ -25,6 +28,8 @@ import {
   X,
 } from "lucide-react";
 import { Modal, Segments, useConfirm, RadioChips } from "./ui";
+import { due, useReminders } from "./chatExtras";
+import type { ToolWindow } from "./popup";
 import {
   request,
   type Channel,
@@ -735,6 +740,7 @@ export function NoticeBoard({
   channels,
   channel,
   compose,
+  start = "",
   close,
   goto,
 }: {
@@ -744,13 +750,15 @@ export function NoticeBoard({
   channel?: Channel;
   // Starts with the editor open.
   compose?: boolean;
+  // The notice to show first.
+  start?: string;
   close: () => void;
   goto: (n: Notice) => void;
 }) {
   const { items, err } = useNotices();
   const [filter, setFilter] = useState("all"),
     [unread, setUnread] = useState(false),
-    [open, setOpen] = useState(""),
+    [open, setOpen] = useState(start),
     [editor, setEditor] = useState<{ notice?: Notice } | undefined>(
       compose ? {} : undefined,
     );
@@ -859,23 +867,88 @@ export function NoticeBoard({
 
 // ---- the launcher ------------------------------------------------------------
 
+type Tool = {
+  id: string;
+  name: string;
+  Icon: typeof Wrench;
+  // A dialog of this window, or a window of its own.
+  modal?: "notices" | "tasks" | "vault";
+  win?: ToolWindow;
+};
+const launcher: [string, Tool[]][] = [
+  [
+    "업무 · 허브",
+    [
+      { id: "workhub", name: "오늘 할 일함", Icon: Inbox, win: "workhub" },
+      { id: "notices", name: "공지사항", Icon: Megaphone, modal: "notices" },
+      { id: "tasks", name: "업무 보드", Icon: ListTodo, modal: "tasks" },
+    ],
+  ],
+  [
+    "도구 · 분석",
+    [
+      { id: "toolbox", name: "미니 툴박스", Icon: Wrench, win: "toolbox" },
+      { id: "reconcile", name: "CSV 대사기", Icon: FileDiff, win: "reconcile" },
+    ],
+  ],
+  [
+    "시각화 · 보관",
+    [
+      { id: "whiteboard", name: "화이트보드", Icon: PenTool, win: "whiteboard" },
+      { id: "vault", name: "개인 보관함", Icon: Bookmark, modal: "vault" },
+    ],
+  ],
+];
+const allTools = launcher.flatMap(([, list]) => list);
+const pinsKey = "lm:pinnedTools";
+function readPins(): string[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(pinsKey) || "[]");
+    return Array.isArray(list)
+      ? [...new Set<string>(list)].filter((id) => allTools.some((t) => t.id === id))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 export function ToolsButton({
   open,
   openWindow,
 }: {
   open: (what: "notices" | "tasks" | "vault") => void;
-  // These two run in a window of their own.
-  openWindow: (what: "toolbox" | "whiteboard") => void;
+  openWindow: (what: ToolWindow) => void;
 }) {
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState(false),
+    [pins, setPins] = useState(readPins);
   const { items } = useNotices();
+  const reminders = useReminders();
   const unread = unreadNotices(items);
+  const waiting = unread + due(reminders.items).length;
+  const count: Record<string, number> = { workhub: waiting, notices: unread };
   const at = () => {
     const r = document
       .querySelector<HTMLElement>('.brandTools [aria-label="협업 도구"]')
       ?.getBoundingClientRect();
     return { x: r ? r.left : 8, y: r ? r.bottom + 4 : 40 };
   };
+  function pin(id: string) {
+    const now = readPins();
+    const next = now.includes(id) ? now.filter((x) => x !== id) : [...now, id];
+    setPins(next);
+    try {
+      localStorage.setItem(pinsKey, JSON.stringify(next));
+    } catch {}
+  }
+  // A pinned tool moves up instead of being listed twice.
+  const sections: [string, Tool[]][] = [
+    ["고정됨", pins.map((id) => allTools.find((t) => t.id === id)!)],
+    ...launcher.map(([name, list]): [string, Tool[]] => [
+      name,
+      list.filter((t) => !pins.includes(t.id)),
+    ]),
+  ];
+  const shown = sections.filter(([, list]) => list.length);
   return (
     <>
       <button
@@ -884,66 +957,59 @@ export function ToolsButton({
         aria-label="협업 도구"
         aria-haspopup="menu"
         aria-expanded={menu}
-        onClick={() => setMenu(true)}
+        onClick={() => {
+          setPins(readPins());
+          setMenu(true);
+        }}
       >
         <LayoutGrid />
         <span>협업 도구</span>
-        {unread > 0 && <em className="unreadBadge">{unread}</em>}
+        {waiting > 0 && <em className="unreadBadge">{waiting}</em>}
       </button>
       {menu && (
         <Modal
           label="협업 도구"
-          className="contextMenu"
+          className="contextMenu launcher"
           close={() => setMenu(false)}
           at={at()}
         >
-          <button
-            data-focus
-            onClick={() => {
-              setMenu(false);
-              open("notices");
-            }}
-          >
-            <Megaphone />
-            공지사항
-            {unread > 0 && <em className="unreadBadge">{unread}</em>}
-          </button>
-          <button
-            onClick={() => {
-              setMenu(false);
-              open("tasks");
-            }}
-          >
-            <ListTodo />
-            업무 보드
-          </button>
-          <button
-            onClick={() => {
-              setMenu(false);
-              open("vault");
-            }}
-          >
-            <Bookmark />
-            개인 보관함
-          </button>
-          <button
-            onClick={() => {
-              setMenu(false);
-              openWindow("toolbox");
-            }}
-          >
-            <Wrench />
-            미니 툴박스
-          </button>
-          <button
-            onClick={() => {
-              setMenu(false);
-              openWindow("whiteboard");
-            }}
-          >
-            <PenTool />
-            화이트보드
-          </button>
+          {shown.map(([name, list], s) => (
+            <section key={name} aria-label={name}>
+              <h4>{name}</h4>
+              {list.map(({ id, name, Icon, modal, win }, i) => (
+                <div className="launchRow" key={id}>
+                  <button
+                    data-focus={!s && !i ? true : undefined}
+                    // The count is read after the name, not as part of it.
+                    aria-label={name}
+                    aria-description={count[id] > 0 ? count[id] + "건" : undefined}
+                    onClick={() => {
+                      setMenu(false);
+                      if (modal) open(modal);
+                      else openWindow(win!);
+                    }}
+                  >
+                    <Icon />
+                    {name}
+                    {count[id] > 0 && (
+                      <em className="unreadBadge">{count[id]}</em>
+                    )}
+                  </button>
+                  {/* A switch, so that the row stays the one button of its name. */}
+                  <button
+                    className="pinTool"
+                    role="switch"
+                    aria-checked={pins.includes(id)}
+                    aria-label={name + (pins.includes(id) ? " 고정 해제" : " 고정")}
+                    title={pins.includes(id) ? "고정 해제" : "위에 고정"}
+                    onClick={() => pin(id)}
+                  >
+                    {pins.includes(id) ? <PinOff /> : <Pin />}
+                  </button>
+                </div>
+              ))}
+            </section>
+          ))}
         </Modal>
       )}
     </>

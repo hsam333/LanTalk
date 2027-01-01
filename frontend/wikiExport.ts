@@ -2,6 +2,7 @@
 // images are drawn here because only the browser can render a page.
 import { buildZip, type ZipEntry } from "./wikiZip";
 import { pagePng, type PngPage } from "./wikiPng";
+import { download, saveTarget } from "./localSave";
 import { desktop, request } from "./transport";
 
 export type ExportFormat = "docx" | "xlsx" | "png" | "txt" | "md";
@@ -40,15 +41,6 @@ const safeName = (title: string) =>
     .slice(0, 80)
     .join("")
     .replace(/^ +|[ .]+$/g, "") || "문서";
-
-function download(name: string, blob: Blob) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-}
 
 async function fromServer(job: ExportJob) {
   const { id, format, tree, signal } = job;
@@ -116,51 +108,16 @@ async function fromServer(job: ExportJob) {
   return name;
 }
 
-// The desktop asks where to save before any drawing, so that cancelling there
-// costs nothing. Returns undefined when the user closed that dialog.
-async function target(name: string, zip: boolean) {
-  if (!desktop)
-    return {
-      write: async (data: Uint8Array) => {
-        download(
-          name,
-          new Blob([data as BlobPart], {
-            type: zip ? "application/zip" : "image/png",
-          }),
-        );
-        return name;
-      },
-      cancel: async () => {},
-    };
-  const handle = await desktop.BeginLocalSave(
-    name,
-    zip ? "ZIP 압축 파일 (*.zip)" : "PNG 이미지 (*.png)",
-    zip ? "*.zip" : "*.png",
-  );
-  if (!handle) return;
-  return {
-    write: async (data: Uint8Array) => {
-      // 196608 bytes become 262144 base64 characters, under the binding's cap.
-      for (let at = 0; at < data.length; at += 196608) {
-        const piece = data.subarray(at, at + 196608);
-        let raw = "";
-        for (let i = 0; i < piece.length; i += 8192)
-          raw += String.fromCharCode(...piece.subarray(i, i + 8192));
-        await desktop!.WriteLocalSaveChunk(handle, btoa(raw));
-      }
-      return desktop!.FinishLocalSave(handle);
-    },
-    // Safe after a finished save too.
-    cancel: () => desktop!.CancelLocalSave(handle),
-  };
-}
-
 async function images(job: ExportJob) {
   let tree: Subtree | undefined;
   if (job.tree) tree = await request("wiki/pages/" + job.id + "/subtree");
   const zip = !!tree?.is_tree;
   const single = tree ? tree.pages[0].file_stem : safeName(job.title);
-  const out = await target(zip ? tree!.zip_name : single + ".png", zip);
+  // Asked before any drawing, so that cancelling there costs nothing.
+  const out = await saveTarget(
+    zip ? tree!.zip_name : single + ".png",
+    zip ? "zip" : "png",
+  );
   if (!out) return "";
   try {
     job.signal.throwIfAborted();

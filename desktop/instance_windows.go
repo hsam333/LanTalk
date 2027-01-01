@@ -26,6 +26,10 @@ func instanceName(target string) string {
 		return "LanTalk-Desktop-Toolbox-v1"
 	case whiteboardPopout:
 		return "LanTalk-Desktop-Whiteboard-v1"
+	case workhubPopout:
+		return "LanTalk-Desktop-Workhub-v1"
+	case reconcilePopout:
+		return "LanTalk-Desktop-Reconcile-v1"
 	default:
 		return ""
 	}

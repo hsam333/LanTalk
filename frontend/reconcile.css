@@ -1,0 +1,78 @@
+/* Phase 41: the offline CSV reconciler. Files and settings keep their height;
+   the result table takes what is left and is the part that scrolls. */
+.csvWin > .modalBody { display: flex; flex: 1 1 0; flex-direction: column; gap: 10px; min-height: 0; padding: 12px 16px; scrollbar-gutter: auto; }
+.csvWin > .modalBody > * { flex: none; }
+.csvSlots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.csvSlot { display: grid; align-content: start; gap: 8px; min-width: 0; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: var(--card); background: var(--bg); }
+.csvSlot:has(.csvFacts) { border-style: solid; border-color: var(--line); background: var(--surface); }
+.csvSlot[data-over] { border-color: var(--brand); background: var(--accent-soft); }
+.csvSlot > header { display: flex; align-items: center; gap: 8px; min-height: 25px; }
+.csvSlot h3 { flex: none; margin: 0; font-size: 13px; font-weight: 700; }
+.csvSlot header > :is(b, small) { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.csvSlot header > b { font-weight: 500; }
+.csvSlot small { color: var(--muted); }
+.csvSlot small.refused { color: var(--danger-ink); }
+.csvSlot > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.csvSlot .segments { display: flex; align-items: center; gap: 6px; margin: 0 0 0 auto; }
+.csvSlot .segments legend { float: left; margin: 0; }
+.csvFacts em { margin-left: 8px; color: var(--danger-ink); font-style: normal; }
+.csvSlots[data-compact] .csvSlot { display: flex; align-items: center; padding: 4px 12px; }
+.csvSlots[data-compact] .csvSlot > div { display: none; }
+.csvSlots[data-compact] .csvSlot > header { display: contents; }
+.csvSlots[data-compact] .csvFacts { order: 1; flex: none; white-space: nowrap; }
+.csvSlots[data-compact] header > button { order: 2; }
+.csvSlots[data-compact] .csvSlot:has(> .refused) .csvFacts { display: none; }
+.csvPaste textarea { font-family: Consolas, monospace; white-space: pre; }
+.csvWin .emptyState { display: grid; flex: 1 1 auto; align-content: center; justify-items: center; gap: 6px; text-align: center; }
+.csvWin .emptyState small { color: var(--muted); }
+
+.csvWin > .modalBody > .csvSetup { display: flex; flex: 0 1 auto; flex-direction: column; gap: 8px; }
+.csvWin > .modalBody > .csvSetup:has(.csvColumns) { min-height: 210px; }
+.csvSetup > * { flex: none; }
+.csvSetup > .csvColumns { flex: 0 1 auto; min-height: 130px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); overscroll-behavior: none; }
+.csvColumns table { width: 100%; border-collapse: collapse; }
+.csvColumns :is(th, td) { padding: 4px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+.csvColumns tr:last-child td { border-bottom: 0; }
+.csvColumns th { position: sticky; z-index: 1; top: 0; background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; }
+.csvColumns :is(th, td):nth-child(-n + 2) { width: 52px; text-align: center; }
+.csvColumns td:nth-child(3) { max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.csvColumns td small { margin-left: 8px; color: var(--muted); }
+.csvColumns :is(th, td):nth-child(4) { width: 42%; }
+.csvColumns .combo { margin: 0; }
+.csvColumns .combo > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.csvColumns .combo > div { margin: 0; }
+.csvColumns input[type="checkbox"] { margin: 0; vertical-align: middle; }
+.csvOptions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.csvOptions > small { flex: 1 1 160px; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
+.csvWin label.check { display: inline-flex; flex: none; grid-template-columns: none; align-items: center; gap: 6px; margin: 0; color: var(--ink); font-weight: 400; }
+.csvWin label.check input { margin: 0; }
+
+.csvWin > .modalBody > .csvResult { display: flex; flex: 1 1 0; flex-direction: column; gap: 8px; min-height: 250px; }
+.csvResult > * { flex: none; }
+.csvFilter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.csvFilter .chipList { flex: 1 1 auto; }
+.csvFilter .chipList span { margin-left: 5px; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.csvFilter .chipList [aria-checked="true"] span { color: inherit; }
+.csvFilter input { flex: 0 1 220px; margin: 0; }
+.csvResult > .csvTable { flex: 1 1 0; min-height: 110px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); overscroll-behavior: none; }
+.csvTable table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
+.csvTable :is(th, td) { max-width: 320px; overflow: hidden; padding: 5px 10px; border-bottom: 1px solid var(--line); text-align: left; text-overflow: ellipsis; white-space: pre; }
+.csvTable thead th { position: sticky; z-index: 1; top: 0; background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; }
+.csvTable thead small { margin-left: 6px; font-weight: 400; }
+.csvTable tbody th { font-weight: 600; }
+.csvTable :is(th, td):nth-child(-n + 2) { width: 1px; color: var(--muted); font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; }
+.csvTable tbody tr:hover > * { background: var(--hover); }
+.csvTable td[data-diff] { background: var(--accent-soft); }
+.csvTable del { color: var(--danger-ink); }
+.csvTable ins { font-weight: 700; text-decoration: none; }
+.csvTable i { color: var(--muted); font-size: 12px; font-style: normal; }
+.csvTable .csvRepeat { max-width: none; }
+.csvNone { margin: 0; padding: 28px; color: var(--muted); text-align: center; }
+.csvPages { display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-variant-numeric: tabular-nums; }
+.csvPages > [role="status"] { margin-right: auto; color: var(--muted); }
+body:has(dialog[open]) :is(.csvTable, .csvColumns) { overflow: hidden; }
+
+@media (max-width: 640px) {
+  .csvSlots { grid-template-columns: minmax(0, 1fr); }
+  .csvColumns td small { display: none; }
+}

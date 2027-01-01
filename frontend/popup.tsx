@@ -1,7 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Hash, LockKeyhole, UserRound } from "lucide-react";
 import { ThemeToggle } from "./settings";
-import { Failure, generation, reconnect, type Channel } from "./transport";
+import {
+  desktop,
+  Failure,
+  generation,
+  reconnect,
+  type Channel,
+} from "./transport";
 
 // The tools with a window of their own. Titles and sizes match the desktop's.
 export const toolWindows = {
@@ -9,6 +15,8 @@ export const toolWindows = {
   calendar: { title: "팀 일정", width: 980, height: 680 },
   toolbox: { title: "미니 툴박스", width: 880, height: 680 },
   whiteboard: { title: "화이트보드", width: 1140, height: 760 },
+  workhub: { title: "업무 허브", width: 1100, height: 740 },
+  reconcile: { title: "CSV 대사기", width: 1180, height: 760 },
 };
 export type ToolWindow = keyof typeof toolWindows;
 export const isToolWindow = (mode: unknown): mode is ToolWindow =>
@@ -34,6 +42,55 @@ export function openPopup(mode: ToolWindow, blocked: () => void) {
   }
   if (!win.location.search.includes("popout=" + mode)) win.location.href = url;
   win.focus();
+}
+
+// What a tool window asks the main window to show. Only ids travel; the main
+// window reads the target again with the user's own rights.
+export type MainNav =
+  | { kind: "post"; ref: { channel_id: string; post_id: string; root_id: string | null } }
+  | { kind: "notices"; id?: string }
+  | { kind: "tasks" }
+  | { kind: "calendar" };
+const navKey = "lm:nav:main";
+// lost() is called when no main window has taken the request.
+export function askMain(nav: MainNav, lost: () => void) {
+  const raw = JSON.stringify({ ...nav, ts: Date.now() });
+  try {
+    localStorage.setItem(navKey, raw);
+  } catch {
+    lost();
+    return;
+  }
+  // Allowed only from a click here, and only in the browser.
+  if (!desktop) window.opener?.focus();
+  setTimeout(() => {
+    try {
+      if (localStorage.getItem(navKey) !== raw) return;
+      localStorage.removeItem(navKey);
+      lost();
+    } catch {}
+  }, 2000);
+}
+export function onMainNav(go: (nav: MainNav) => void) {
+  function consume() {
+    try {
+      const raw = localStorage.getItem(navKey);
+      if (!raw) return;
+      localStorage.removeItem(navKey);
+      const nav = JSON.parse(raw);
+      if (typeof nav?.ts !== "number" || Date.now() - nav.ts > 30000) return;
+      const runtime = (window as any).runtime;
+      runtime?.WindowUnminimise?.();
+      runtime?.WindowShow?.();
+      go(nav);
+    } catch {}
+  }
+  window.addEventListener("storage", consume);
+  window.addEventListener("focus", consume);
+  return () => {
+    window.removeEventListener("storage", consume);
+    window.removeEventListener("focus", consume);
+  };
 }
 
 // One light loop per tool window. Chat history is never requested here.

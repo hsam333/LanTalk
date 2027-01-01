@@ -918,3 +918,25 @@ body:has(dialog[open]) .toolWin > .modalBody { overflow: hidden; }
 .whiteboardWin .stageStroke { padding: 0 3px; }
 .whiteboardWin .stageScroll { display: grid; flex: 1 1 0; min-height: 200px; place-items: center; container-type: size; }
 .whiteboardWin .canvasStage { width: min(100cqw, 160cqh - 2px); }
+
+/* Phase 41: the 협업 도구 menu in groups, each row with its own pin. */
+.launcher { width: 218px; }
+.launcher section + section { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+.launcher h4 { margin: 0; padding: 4px 8px 2px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.launchRow { display: flex; align-items: center; gap: 2px; }
+.workspace .launcher .launchRow > button:first-child { flex: 1 1 0; min-width: 0; min-height: 28px; }
+.workspace .launcher .pinTool { flex: none; justify-content: center; width: 26px; min-height: 26px; padding: 0; color: var(--muted); opacity: 0.45; }
+.workspace .launcher .pinTool svg { width: 13px; height: 13px; }
+.workspace .launcher :is(.launchRow:hover .pinTool, .pinTool:focus-visible) { opacity: 1; }
+
+/* A row of plain numbers above a list, in the work hub and the CSV tool. */
+.numberStrip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; border: 1px solid var(--line); border-radius: var(--card); background: var(--bg); }
+.numberStrip > div { min-width: 0; padding: 8px 14px; }
+.numberStrip > div + div { border-left: 1px solid var(--line); }
+.numberStrip dt { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.numberStrip dd { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) {
+  .numberStrip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .numberStrip > :nth-child(odd) { border-left: 0; }
+  .numberStrip > :nth-child(n + 3) { border-top: 1px solid var(--line); }
+}
