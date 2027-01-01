@@ -52,13 +52,14 @@ Go 단일 서버(`lantalk-server-v0.40.0.0.exe`) + SQLite WAL 저장소 + React/
 
 ---
 
-## 배포 패키지 안내
+## 배포 패키지 다운로드 ([GitHub Releases](https://github.com/hsam333/LanTalk/releases/latest))
 
 | 패키지 | 권장 대상 |
 |---|---|
 | **`lantalk-v0.40.0.0-x64-light.zip`** | Windows 11 또는 WebView2 런타임이 설치된 Windows 10 PC (경량판) |
 | **`lantalk-v0.40.0.0-x64-fixed.zip`** | WebView2가 없거나 구버전인 폐쇄망 Windows 10 PC (고정 런타임 동봉판) |
 
+최신 실행 파일 ZIP은 [GitHub Releases](https://github.com/hsam333/LanTalk/releases/latest)에서 바로 내려받을 수 있습니다.  
 자세한 설치·초기 관리자 등록·백업·현장 운영 절차는 [`docs/GUIDE.md`](docs/GUIDE.md)를 참고하세요.
 
 ---
@@ -67,16 +68,15 @@ Go 단일 서버(`lantalk-server-v0.40.0.0.exe`) + SQLite WAL 저장소 + React/
 
 ```text
 .
-├── server/              # Go HTTPS/WSS 서버, SQLite WAL 스키마/마이그레이션, CLI 콘솔, Go 테스트
-├── desktop/             # Wails v2 데스크톱 클라이언트, DPAPI, 트레이, 단일 인스턴스 잠금, WebView2 스모크
-├── frontend/            # React + TypeScript + Vite UI, Chrome E2E 스모크(smoke.mjs)
+├── server/              # Go HTTPS/WSS 서버, SQLite WAL 저장소, CLI 콘솔
+├── desktop/             # Wails v2 데스크톱 클라이언트, DPAPI, 트레이, 단일 인스턴스 잠금
+├── frontend/            # React + TypeScript + Vite UI
 ├── discovery/           # LAN UDP 서버 자동 검색 (local-messenger/1)
 ├── trust/               # TLS 1.3 인증서 검증 및 SHA-256 지문 핀닝
+├── internal/            # 클라이언트 자동 업데이트 PE 버전 검사
 ├── assets/              # 임베드 정적 자산 (빌드된 frontend 번들, 아이콘)
 ├── tools/resources/     # Windows PE 아이콘(.ico) 및 버전 리소스(.syso) 생성기
-├── tools/smoke-linux/   # Linux Chrome 스모크 (개발용)
-├── scripts/             # Windows 전체 검증 스크립트 (verify.cmd / verify.ps1)
-├── docs/                # 설계, 명세, 운영 안내서
+├── docs/                # 사용 안내(GUIDE.md), 설계서, 요구사항, 브랜드 아이콘
 ├── CHANGELOG.md         # 버전별 사용자용 변경 이력
 ├── build.ps1            # 프론트엔드 + Windows amd64/arm64 서버·데스크톱 빌드 스크립트
 ├── LanTalk-Firewall.cmd # 배포 ZIP에 동봉하는 Windows 방화벽 허용 등록 스크립트
@@ -85,29 +85,18 @@ Go 단일 서버(`lantalk-server-v0.40.0.0.exe`) + SQLite WAL 저장소 + React/
 
 ---
 
-## 빌드 및 검증 (Windows PowerShell)
+## 직접 빌드 (Windows PowerShell)
 
 ### 사전 요구 사항
-- Go 1.24+ (검증 환경: Go 1.27.5)
+- Go 1.24+
 - Node.js 22+ & npm
 - (동봉판 `fixed` 패키징 시) Microsoft Edge WebView2 Fixed Version Runtime
 
-### 빌드 및 테스트
+### 빌드 및 패키징
 ```powershell
-# 1. 프론트엔드 빌드 + Windows amd64 / arm64 서버·데스크톱 빌드
+# 1. 프론트엔드 빌드 + Windows x64 서버·데스크톱 실행 파일 빌드
 .\build.ps1
 
-# 2. Go 정적 검사 및 단위·통합 테스트
-go vet ./...
-go test ./server ./desktop ./discovery ./trust
-
-# 3. 프론트엔드 타입 검사 및 단위 테스트
-npm --prefix frontend run typecheck
-npm --prefix frontend test
-
-# 4. Windows 전체 검증 + 패키징 한 번에 실행 (결과: .tools\verify-*.log)
-.\scripts\verify.cmd
-
-# 5. 버전명 배포 ZIP 생성 (build\bin\lantalk-v{버전}-x64-light.zip / fixed.zip)
+# 2. 버전명 배포 ZIP 생성 (build\bin\lantalk-v{버전}-x64-light.zip / fixed.zip)
 .\package.ps1
 ```
