@@ -10,6 +10,7 @@ import {
   CalendarDays,
   Check,
   CircleCheck,
+  ClipboardCheck,
   Clock,
   Inbox,
   ListTodo,
@@ -25,6 +26,7 @@ import {
   type Channel,
   type MeetingSummary,
   type Notice,
+  type RunbookRunSummary,
   type Task,
 } from "./transport";
 import {
@@ -205,10 +207,14 @@ function Today({ offline, listen, go }: TodayProps) {
       "meetings?from=" + date(now) + "&to=" + date(now + 7 * day),
       "lm-meetings",
     ),
+    runs = useServerList<RunbookRunSummary>(
+      "runbook-runs?status=in_progress",
+      "lm-runbooks",
+    ),
     messages = useServerList<Scheduled>("scheduled-posts", "lm-scheduled"),
     // Schedules come without the names of their rooms.
     rooms = useServerList<Channel>("channels", "lm-profiles");
-  const sources = [notices, reminders, tasks, schedules, meetings, messages];
+  const sources = [notices, reminders, tasks, runs, schedules, meetings, messages];
   const [filter, choose] = useState<Filter>("all"),
     [query, search] = useState(""),
     [busy, wait] = useState(""),
@@ -311,6 +317,10 @@ function Today({ offline, listen, go }: TodayProps) {
           meeting,
         })),
     ],
+    // A run waits for an approval by anyone, or for a step of this user.
+    openRuns = (runs.items || []).filter(
+      (r) => r.pending_signoff_count > 0 || r.my_pending_steps > 0,
+    ),
     waiting = pending(messages.items),
     ringing = due(reminders.items),
     late = openTasks.filter((t) => t.due_date && t.due_date <= date0);
@@ -326,6 +336,13 @@ function Today({ offline, listen, go }: TodayProps) {
           (a.due_date || "9999").localeCompare(b.due_date || "9999") ||
           weight[a.priority] - weight[b.priority] ||
           b.updated_at - a.updated_at,
+      ),
+    runs: openRuns
+      .filter((r) => hit(r.title, r.category, r.channel_name, "절차서"))
+      .sort(
+        (a, b) =>
+          Number(!a.pending_signoff_count) - Number(!b.pending_signoff_count) ||
+          a.started_at - b.started_at,
       ),
     reminders: (reminders.items || [])
       .filter((r) => hit(r.snippet, r.note, r.author_name, r.channel_name))
@@ -344,7 +361,7 @@ function Today({ offline, listen, go }: TodayProps) {
   };
   const counts = {
     notices: shown.notices.length,
-    tasks: shown.tasks.length,
+    tasks: shown.tasks.length + shown.runs.length,
     reminders: shown.reminders.length,
     dates: shown.schedules.length + shown.messages.length,
   };
@@ -460,6 +477,46 @@ function Today({ offline, listen, go }: TodayProps) {
                           <Check /> 확인했습니다
                         </button>
                       </Row>
+                    )}
+                  </Section>
+                )}
+                {on("tasks") && (runs.err || openRuns.length > 0) && (
+                  <Section
+                    id="runs"
+                    title="업무 절차서"
+                    Icon={ClipboardCheck}
+                    source={runs}
+                    rows={shown.runs}
+                    none="진행할 절차서가 없습니다."
+                    searching={!!key}
+                  >
+                    {(r) => (
+                      <Row
+                        key={r.id}
+                        mark={r.pending_signoff_count > 0 ? "승인 대기" : undefined}
+                        tag={r.pending_signoff_count > 0 ? undefined : "절차서"}
+                        title={r.title}
+                        hint="절차서 열기"
+                        meta={
+                          <>
+                            완료 {r.done_steps} / {r.total_steps}단계
+                            {r.pending_signoff_count > 0 &&
+                              ` · 승인 대기 ${r.pending_signoff_count}건`}
+                            {r.my_pending_steps > 0 &&
+                              ` · 내 단계 ${r.my_pending_steps}개`}
+                            {" · "}
+                            {r.scope === "channel" ? (
+                              <Room
+                                name={r.channel_name}
+                                type={rooms.items?.find((c) => c.id === r.channel_id)?.type}
+                              />
+                            ) : (
+                              "개인"
+                            )}
+                          </>
+                        }
+                        open={() => go({ tab: "runbooks", run_id: r.id })}
+                      />
                     )}
                   </Section>
                 )}
@@ -736,7 +793,15 @@ function Today({ offline, listen, go }: TodayProps) {
 const Meetings = lazy(() =>
   import("./meetings").then((m) => ({ default: m.Meetings })),
 );
-const pages = { today: "오늘 할 일함", meetings: "회의 허브" };
+const Runbooks = lazy(() =>
+  import("./runbooks").then((m) => ({ default: m.Runbooks })),
+);
+const editors = { meetings: Meetings, runbooks: Runbooks };
+const pages = {
+  today: "오늘 할 일함",
+  meetings: "회의 허브",
+  runbooks: "업무 절차서",
+};
 type Page = keyof typeof pages;
 
 export function WorkHubApp({
@@ -750,7 +815,7 @@ export function WorkHubApp({
   const [page, turn] = useState<Page>("today"),
     // A page that was opened stays: text and a running timer survive a look
     // at the other one.
-    [opened, keep] = useState(false),
+    [opened, keep] = useState<Page[]>([]),
     [target, aim] = useState<HubNav & { key: number }>();
   const readers = useRef(new Set<() => void>());
   const later = useRef(0);
@@ -761,9 +826,9 @@ export function WorkHubApp({
   function go(nav: HubNav) {
     const tab: Page = Object.hasOwn(pages, nav.tab) ? nav.tab : "today";
     turn(tab);
-    if (tab !== "meetings") return;
-    keep(true);
-    if (nav.meeting_id || nav.channel_id)
+    if (tab === "today") return;
+    keep((old) => (old.includes(tab) ? old : [...old, tab]));
+    if (nav.meeting_id || nav.run_id || nav.channel_id)
       aim((t) => ({ ...nav, key: (t?.key || 0) + 1 }));
   }
   useEffect(() => onHubNav(go), []);
@@ -805,20 +870,23 @@ export function WorkHubApp({
       </ToolWinBar>
       <OfflineBar offline={offline} />
       {page === "today" && <Today offline={offline} listen={listen} go={go} />}
-      {opened && (
-        <div className="hubPage" hidden={page !== "meetings"}>
-          <Suspense fallback={<p className="welcome">불러오는 중…</p>}>
-            <Meetings
-              me={user.Id}
-              admin={user.Role === "admin"}
-              offline={offline}
-              shown={page === "meetings"}
-              listen={listen}
-              target={target}
-            />
-          </Suspense>
-        </div>
-      )}
+      {opened.map((id) => {
+        const Page = editors[id as keyof typeof editors];
+        return (
+          <div className="hubPage" key={id} data-page={id} hidden={page !== id}>
+            <Suspense fallback={<p className="welcome">불러오는 중…</p>}>
+              <Page
+                me={user.Id}
+                admin={user.Role === "admin"}
+                offline={offline}
+                shown={page === id}
+                listen={listen}
+                target={target?.tab === id ? target : undefined}
+              />
+            </Suspense>
+          </div>
+        );
+      })}
     </div>
   );
 }

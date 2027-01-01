@@ -13,6 +13,7 @@ import {
   Bookmark,
   Check,
   ChevronDown,
+  ClipboardCheck,
   FileDiff,
   Inbox,
   LayoutGrid,
@@ -884,6 +885,7 @@ const launcher: [string, Tool[]][] = [
     [
       { id: "workhub", name: "오늘 할 일함", Icon: Inbox, win: "workhub", page: "today" },
       { id: "meetings", name: "회의 허브", Icon: NotebookPen, win: "workhub", page: "meetings" },
+      { id: "runbooks", name: "업무 절차서", Icon: ClipboardCheck, win: "workhub", page: "runbooks" },
       { id: "notices", name: "공지사항", Icon: Megaphone, modal: "notices" },
       { id: "tasks", name: "업무 보드", Icon: ListTodo, modal: "tasks" },
     ],

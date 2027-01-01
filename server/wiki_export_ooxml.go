@@ -153,10 +153,19 @@ func exportEachRun(blocks []exportBlock, fn func(exportRun) error) error {
 	return nil
 }
 func (a *app) exportWord(dst io.Writer, budget *exportBudget, p wikiPage, blocks []exportBlock, user account, key string) error {
-	return a.writeWordDocument(dst, budget, p, exportMeta(p), blocks, user, key)
+	return a.writeWordDocument(dst, budget, p, exportMeta(p), blocks, func(pack exportPackage, id, stem string) (int, int, string, error) {
+		b, w, h, ext := a.exportWordImage(budget, p, id, user, key)
+		if b == nil {
+			return 0, 0, "", nil
+		}
+		return w, h, ext, pack.binary(stem+"."+ext, b)
+	})
 }
 
-func (a *app) writeWordDocument(dst io.Writer, budget *exportBudget, p wikiPage, meta string, blocks []exportBlock, user account, key string) error {
+// A loader owns its source ACL and writes only to the provided ZIP entry stem.
+type wordImageLoader func(pack exportPackage, id, stem string) (width, height int, ext string, err error)
+
+func (a *app) writeWordDocument(dst io.Writer, budget *exportBudget, p wikiPage, meta string, blocks []exportBlock, load wordImageLoader) error {
 	z := zip.NewWriter(dst)
 	pack := exportPackage{z, budget, p.Updated}
 	defer z.Close()
@@ -170,19 +179,19 @@ func (a *app) writeWordDocument(dst io.Writer, budget *exportBudget, p wikiPage,
 	}
 	order := []exportImage{}
 	e := exportEachRun(blocks, func(r exportRun) error {
-		if r.image == "" || attempted[r.image] {
+		if load == nil || r.image == "" || attempted[r.image] {
 			return nil
 		}
 		attempted[r.image] = true
-		b, w, h, ext := a.exportWordImage(budget, p, r.image, user, key)
-		if b == nil {
+		i := len(order) + 1
+		w, h, ext, err := load(pack, r.image, fmt.Sprintf("word/media/image%d", i))
+		if err != nil {
+			return err
+		}
+		if ext == "" {
 			return nil
 		}
-		i := len(order) + 1
 		img := exportImage{file: fmt.Sprintf("image%d.%s", i, ext), rel: fmt.Sprintf("rIdImage%d", i), name: names[r.image], width: w, height: h}
-		if e := pack.binary("word/media/"+img.file, b); e != nil {
-			return e
-		}
 		images[r.image] = img
 		order = append(order, img)
 		return nil

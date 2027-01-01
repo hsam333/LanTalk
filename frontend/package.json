@@ -1,6 +1,6 @@
 {
   "scripts": {
-    "typecheck": "tsc --noEmit --target es2022 --module esnext --moduleResolution bundler --jsx react-jsx --skipLibCheck src.tsx",
+    "typecheck": "tsc --noEmit --target es2022 --module esnext --moduleResolution bundler --jsx react-jsx --skipLibCheck --allowImportingTsExtensions src.tsx",
     "build": "vite build",
     "test": "node --test"
   },

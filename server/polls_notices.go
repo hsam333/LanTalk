@@ -67,6 +67,8 @@ type noticeCreate struct {
 // Select a narrow payload before the shared strict JSON decoder runs.
 func teamPayload(method string, p []string) any {
 	switch p[0] {
+	case "runbook-templates", "runbook-runs":
+		return runbookPayload(method, p)
 	case "meetings":
 		return meetingPayload(method, p)
 	case "whiteboards":
@@ -134,6 +136,7 @@ type teamOp struct {
 	kind, scope, cid string
 	pollSeq          int64
 	meetingID        string
+	runbookID        string
 	taskCreated      bool
 }
 
@@ -167,6 +170,8 @@ func (a *app) teamAPI(w http.ResponseWriter, r *http.Request, p []string, user a
 	op := teamOp{operation: &operation{tx: tx, user: user, key: key, storage: a.storage}, now: time.Now().UnixMilli()}
 	var result any
 	switch p[0] {
+	case "runbook-templates", "runbook-runs":
+		result, err = op.runbookRequest(r, p, body)
 	case "meetings":
 		result, err = op.meetingRequest(r, p, body)
 	case "whiteboards":
@@ -197,6 +202,10 @@ func (a *app) teamAPI(w http.ResponseWriter, r *http.Request, p []string, user a
 	if op.channel != "" {
 		a.notifyChannel(op.channel)
 	}
+	if p[0] == "runbook-runs" && len(p) == 3 && p[2] == "export" {
+		a.exportRunbook(w, r, result.(M), user, key)
+		return
+	}
 	if p[0] == "meetings" && len(p) == 3 && p[2] == "export" {
 		a.exportMeeting(w, r, result.(M), user, key)
 		return
@@ -212,6 +221,9 @@ func (a *app) teamAPI(w http.ResponseWriter, r *http.Request, p []string, user a
 
 func (a *app) emitTeamChange(op *teamOp, kind string) {
 	event := M{"type": kind, "channel_id": op.cid}
+	if kind == "runbook_change" {
+		event["id"] = op.runbookID
+	}
 	if kind == "meeting_change" {
 		event["id"] = op.meetingID
 	}

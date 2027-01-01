@@ -1,0 +1,75 @@
+/* Phase 43: the runbook page of the work hub. The list, the title row and the
+   bar at the bottom come from meetings.css. */
+.meetFind .segments { margin: 0; }
+.meetFind .segments legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.meetFind .segments > div { display: flex; width: 100%; }
+.workspace .meetFind .segments button { flex: 1 1 0; }
+.meetFind .segments + .solid + .combo + .chipList { gap: 4px; }
+.workspace .meetFind .segments + .solid + .combo + .chipList button { padding-inline: 5px; font-size: 12px; }
+.runCategory input { width: 150px; }
+.meetWhen .chipList { align-self: end; padding: 2px; margin: -2px; }
+.workspace .meetWhen .chipList button { min-height: 30px; }
+.meetDoc .runAbout { min-height: 62px; max-height: 240px; margin: 0; }
+
+.runSteps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.meetPart + .runSteps { margin-top: 18px; }
+.runSteps:not(:empty) + .meetAdd { margin-top: 10px; }
+.runCard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--card); background: var(--surface); scroll-margin: 12px; }
+.runCard.dropping { border-color: var(--brand); background: var(--accent-soft); }
+.runCard > header { display: flex; align-items: center; gap: 8px; min-height: 29px; }
+.runCard > header > input { flex: 1 1 0; min-width: 0; margin: 0; font-weight: 600; }
+.runCard h4 { flex: 1 1 0; min-width: 0; margin: 0; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.runCard > header > em { flex: none; padding: 1px 7px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--muted); font-size: 11px; font-style: normal; font-weight: 600; }
+.runNumber { display: grid; flex: none; place-items: center; width: 22px; height: 22px; border: 1px solid var(--line-strong); border-radius: 50%; font-size: 12px; font-variant-numeric: tabular-nums; }
+.runNumber svg { width: 13px; height: 13px; }
+.runCard[data-status="done"] .runNumber { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+.runCard[data-status="skipped"] :is(h4, .runGuide) { color: var(--muted); }
+.runCard textarea { margin: 0; max-height: 300px; }
+.runCard textarea[readonly], .meetPart > textarea[readonly] { background: var(--bg); resize: none; }
+.runCard .hubIcon { color: var(--muted); }
+.runGuide { margin: 0; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.runRules { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.meetDoc .runRules label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; font-weight: 400; }
+.runBar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.runBar .segments legend, .runBar .combo > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.meetDoc .runBar .combo { flex: 0 1 160px; }
+.runBar .combo > div { margin: 0; }
+.runBar > small, .runTools > small { color: var(--muted); }
+.runTools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.runCard > .chips:empty { display: none; }
+.runEvidence { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.runShot { position: relative; }
+.workspace .runShot .thumb { display: block; width: 132px; height: 88px; padding: 0; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface-2); }
+.runShot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.workspace .runDrop { min-height: 21px; padding: 2px 4px; color: var(--muted); }
+.workspace .runShot .runDrop { position: absolute; top: 4px; right: 4px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); }
+.runDrop svg { width: 12px; height: 12px; }
+.runFile { display: flex; align-items: center; gap: 2px; max-width: 100%; min-height: 29px; padding: 0 4px 0 10px; border: 1px solid var(--line-strong); border-radius: var(--radius); }
+.runFile .attachment { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; margin: 0; padding: 2px 0; overflow-wrap: anywhere; }
+.runSign { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--bg); }
+.runSign > svg { flex: none; width: 16px; height: 16px; }
+.runSign > span { flex: 1 1 160px; min-width: 0; }
+.runSign[data-signed] > span { font-weight: 600; }
+.runCard > .warning { margin: 0; }
+.workspace .runClash button { border: 1px solid var(--line-strong); color: var(--ink); }
+.runClash { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; color: var(--danger-ink); font-size: 12px; overflow-wrap: anywhere; }
+
+.runState { flex: none; padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius); font-size: 12px; font-weight: 700; }
+.runState[data-state="in_progress"] { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+.runFacts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 8px; overflow: visible; }
+.runFacts em { padding: 1px 7px; border: 1px solid var(--line-strong); border-radius: 4px; font-size: 11px; font-style: normal; }
+.runProgress { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.runProgress > span { flex: none; font-variant-numeric: tabular-nums; }
+.runProgress > i { flex: 1 1 0; height: 6px; overflow: hidden; border-radius: 3px; background: var(--accent-soft); }
+.runProgress > i > i { display: block; height: 100%; background: var(--brand); }
+
+@media print {
+  .runSheet > section { break-inside: auto; }
+  .runSheet figure { margin: 2mm 0; break-inside: avoid; }
+  .runSheet figure img { max-height: 110mm; border: 1px solid #999; }
+  .runSheet figcaption { color: #555; font-size: 9pt; }
+  .runSheet .runGuide { color: #333; }
+}
+@media (max-width: 560px) {
+  .meetDoc .runBar .combo { flex: 1 1 130px; }
+}

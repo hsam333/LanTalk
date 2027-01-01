@@ -53,6 +53,10 @@ func (ch conversation) manage(method string) (any, error) {
 	if _, e = ch.tx.Exec("delete from file_infos where channel_id=? and delete_at>0", ch.id); e != nil {
 		return nil, e
 	}
+	// Evidence belongs to its run, never to the preserved chat archive.
+	if e = ch.eraseRunbookFiles("", ch.id); e != nil {
+		return nil, e
+	}
 	if *i.DeleteFiles {
 		// File paths are derived from UUIDs by erase, never from user filenames.
 		files, e := ch.rows("delete from file_infos where channel_id=? returning id", ch.id)

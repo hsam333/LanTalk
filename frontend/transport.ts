@@ -10,7 +10,7 @@ export type FileMeta = {
 export type Selection = { Key: string; Name: string };
 export type NativePrefs = { Close: string; Startup: boolean; Warning: string };
 // The one version of this build; versions.test.mjs holds the other three to it.
-export const APP_VERSION = "0.42.0.0";
+export const APP_VERSION = "0.43.0.0";
 let serverVersion = "";
 export const serverVersionSeen = () => serverVersion;
 export function noteServerVersion(v: unknown) {
@@ -60,6 +60,7 @@ type Native = {
   OpenReconcileWindow?: () => Promise<void>;
   UploadWikiFile: (key: string) => Promise<string>;
   UploadMemoFile: (key: string) => Promise<string>;
+  UploadRunbookFile?: (key: string) => Promise<string>;
   CaptureScreen?: (
     hideWindow: boolean,
   ) => Promise<{ data_url: string; width: number; height: number }>;
@@ -85,6 +86,7 @@ type Native = {
     key: string,
   ) => Promise<string>;
   ExportMeeting?: (id: string, name: string, key: string) => Promise<string>;
+  ExportRunbook?: (id: string, name: string, key: string) => Promise<string>;
   ExportChat: (
     cid: string,
     format: string,
@@ -431,6 +433,76 @@ export type Meeting = MeetingSummary & {
   notes: string;
   actions: MeetingAction[];
 };
+// What the lists of templates and runs have in common.
+type RunbookHead = {
+  id: string;
+  scope: "personal" | "channel";
+  channel_id: string | null;
+  channel_name: string;
+  creator_id: string;
+  creator_name: string;
+  updated_by: string;
+  updated_by_name: string;
+  title: string;
+  category: string;
+  updated_at: number;
+};
+export type RunbookTemplateStep = {
+  id: string;
+  title: string;
+  guide: string;
+  require_evidence: boolean;
+  require_signoff: boolean;
+};
+export type RunbookTemplateSummary = RunbookHead & {
+  description: string;
+  step_count: number;
+  created_at: number;
+};
+export type RunbookTemplate = RunbookTemplateSummary & {
+  steps: RunbookTemplateStep[];
+};
+export type RunbookRunSummary = RunbookHead & {
+  // Null once the template is deleted; the run keeps its own steps.
+  template_id: string | null;
+  status: "in_progress" | "completed" | "aborted";
+  summary_note: string;
+  started_at: number;
+  completed_at: number;
+  total_steps: number;
+  done_steps: number;
+  skipped_steps: number;
+  pending_signoff_count: number;
+  my_pending_steps: number;
+};
+export type RunbookStep = {
+  id: string;
+  run_id: string;
+  step_order: number;
+  title: string;
+  guide: string;
+  require_evidence: boolean;
+  require_signoff: boolean;
+  assignee_id: string | null;
+  assignee_name: string | null;
+  status: "pending" | "done" | "skipped";
+  result_note: string;
+  done_by: string | null;
+  done_by_name: string | null;
+  done_at: number;
+  signoff_by: string | null;
+  signoff_by_name: string | null;
+  signoff_at: number;
+  updated_at: number;
+  files: {
+    id: string;
+    name: string;
+    size: number;
+    mime: string;
+    has_thumb: boolean;
+  }[];
+};
+export type RunbookRun = RunbookRunSummary & { steps: RunbookStep[] };
 export type MemoFile = {
   id: string;
   name: string;
@@ -600,6 +672,8 @@ function event(f: any) {
     window.dispatchEvent(new Event("lm-tasks"));
   if (kind === "meeting_change" || kind === "hello")
     window.dispatchEvent(new Event("lm-meetings"));
+  if (kind === "runbook_change" || kind === "hello")
+    window.dispatchEvent(new Event("lm-runbooks"));
   if (kind === "memo_change" || kind === "hello")
     window.dispatchEvent(new Event("lm-memos"));
   if (kind === "whiteboard_change" || kind === "hello")
@@ -664,6 +738,8 @@ export async function upload(
           ? desktop!.UploadWikiFile(file.Key)
           : scope === "memo"
             ? desktop!.UploadMemoFile(file.Key)
+            : scope === "runbook"
+            ? desktop!.UploadRunbookFile!(file.Key)
             : scope
             ? desktop!.UploadScheduleFile(scope, cid, file.Key)
             : desktop!.UploadFile(cid, file.Key),
@@ -676,9 +752,9 @@ export async function upload(
       throw Error(
         "붙여넣기는 50MB 이하 이미지만 가능합니다. 다른 파일은 드롭하거나 선택하세요.",
       );
-    // A pasted wiki image stays in the wiki scope from the first byte.
+    // A pasted image stays in its own scope from the first byte.
     const id =
-      scope === "wiki" || scope === "memo"
+      scope === "wiki" || scope === "memo" || scope === "runbook"
         ? await desktop.BeginScopedFile(scope, "", file.name)
         : await desktop.BeginFile(cid, file.name);
     try {
@@ -714,6 +790,8 @@ export async function upload(
         ? "/api/v1/wiki/files?name="
         : scope === "memo"
           ? "/api/v1/memos/files?name="
+          : scope === "runbook"
+          ? "/api/v1/runbooks/files?name="
           : scope
           ? "/api/v1/schedules/files?scope=" +
             scope +

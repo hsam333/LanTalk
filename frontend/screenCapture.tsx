@@ -73,10 +73,13 @@ const TOOLS: { id: Tool; name: string; icon: React.ReactNode }[] = [
 export function ScreenCapture({
   close,
   add,
+  action = "채팅에 첨부",
 }: {
   close: () => void;
-  // The message box's attach: standard encrypted upload.
+  // The attach of whatever opened this: a standard encrypted upload. A
+  // rejection keeps the picture here, with the reason.
   add: (files: File[]) => Promise<unknown>;
+  action?: string;
 }) {
   const first = useRef<HTMLCanvasElement | null>(null);
   const hist = useRef<HistoryStack<State> | null>(null);
@@ -192,7 +195,8 @@ export function ScreenCapture({
     restore(next);
     say("잘랐습니다.");
   }
-  const stamp = () => "캡처-" + new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-");
+  // Korean time, as everywhere else a time is shown.
+  const stamp = () => "캡처-" + new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 19).replace(/[T:]/g, "-");
   async function attach() {
     await guard(async () => {
       const blob = await redraw();
@@ -241,7 +245,7 @@ export function ScreenCapture({
                 <Download /> PNG 저장
               </button>
               <button type="button" className="solid" disabled={busy} onClick={() => void attach()}>
-                <Paperclip /> 채팅에 첨부
+                <Paperclip /> {action}
               </button>
             </>
           ) : (

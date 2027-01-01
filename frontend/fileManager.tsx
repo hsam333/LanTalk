@@ -33,6 +33,11 @@ const sources: Record<string, string> = {
   archive: "삭제됨",
   pending: "미연결",
 };
+// Attachments that only their own screen lists; here they only take up space.
+const unlisted: Record<string, string> = {
+  memo: "개인 보관함",
+  runbook: "절차서 증빙",
+};
 export const bytes = (n: number) =>
   n < 1024
     ? n + " B"
@@ -279,7 +284,7 @@ function Storage({ stats: s }: { stats: Stats }) {
         </small>
         <h4>첨부 원본 소속별 사용량</h4>
         <small>
-          {Object.entries(sources)
+          {Object.entries({ ...sources, ...unlisted })
             .map(
               ([k, name]) =>
                 name +

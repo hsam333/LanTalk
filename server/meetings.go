@@ -52,7 +52,7 @@ type meetingCreate struct {
 	Scope   string `json:"scope"`
 	Channel string `json:"channel_id"`
 }
-type meetingShare struct {
+type summaryShare struct {
 	Channel   string `json:"channel_id"`
 	RequestID string `json:"client_request_id"`
 }
@@ -68,7 +68,7 @@ func meetingPayload(method string, p []string) any {
 	case method == "PATCH" && len(p) == 4 && p[2] == "actions":
 		return &actionPatch{}
 	case method == "POST" && len(p) == 3 && p[2] == "share":
-		return &meetingShare{}
+		return &summaryShare{}
 	}
 	return &struct{}{}
 }
@@ -79,7 +79,7 @@ func meetingDate(s string) bool {
 }
 func meetingStatus(s string) bool { return s == "scheduled" || s == "in_progress" || s == "completed" }
 
-func meetingItemID(id string, seen map[string]bool) bool {
+func teamItemID(id string, seen map[string]bool) bool {
 	if seen[id] || strings.TrimSpace(id) == "" || len(id) > 128 {
 		return false
 	}
@@ -123,7 +123,7 @@ func (o *teamOp) validateMeeting(b *meetingFields, start, end string) error {
 			return invalid
 		}
 		for _, id := range *b.Attendees {
-			if !meetingItemID(id, users) {
+			if !teamItemID(id, users) {
 				return invalid
 			}
 		}
@@ -136,7 +136,7 @@ func (o *teamOp) validateMeeting(b *meetingFields, start, end string) error {
 		for i := range *b.Agenda {
 			item := &(*b.Agenda)[i]
 			title, ok := teamTitle(item.Title, 200)
-			if !ok || !meetingItemID(item.ID, seen) || utf8.RuneCountInString(item.Notes) > 2000 {
+			if !ok || !teamItemID(item.ID, seen) || utf8.RuneCountInString(item.Notes) > 2000 {
 				return invalid
 			}
 			item.Title = title
@@ -148,7 +148,7 @@ func (o *teamOp) validateMeeting(b *meetingFields, start, end string) error {
 		}
 		seen := map[string]bool{}
 		for _, item := range *b.Decisions {
-			if !meetingItemID(item.ID, seen) || strings.TrimSpace(item.Text) == "" || utf8.RuneCountInString(item.Text) > 500 {
+			if !teamItemID(item.ID, seen) || strings.TrimSpace(item.Text) == "" || utf8.RuneCountInString(item.Text) > 500 {
 				return invalid
 			}
 			if item.Owner != "" {
@@ -165,7 +165,7 @@ func (o *teamOp) validateMeeting(b *meetingFields, start, end string) error {
 }
 
 // A nil patch field leaves its encrypted column intact.
-func meetingJSON[T any](items *[]T) *string {
+func teamJSONArray[T any](items *[]T) *string {
 	if items == nil {
 		return nil
 	}
@@ -191,7 +191,7 @@ func (o *teamOp) createMeeting(b *meetingCreate) error {
  select ?1,?2,nullif(?3,''),?4,?4,lt_enc(?5),?6,coalesce(?7,''),coalesce(?8,''),coalesce(?9,'scheduled'),
  lt_enc(coalesce(?10,'[]')),lt_enc(coalesce(?11,'[]')),lt_enc(coalesce(?12,'[]')),lt_enc(coalesce(?13,'')),?14,?14
  where (select count(*) from meetings where scope=?2 and channel_id is nullif(?3,'') and (scope='channel' or creator_id=?4))<300`,
-		o.meetingID, o.scope, o.cid, o.user.Id, b.Title, b.Date, b.Start, b.End, b.Status, meetingJSON(b.Attendees), meetingJSON(b.Agenda), meetingJSON(b.Decisions), b.Notes, o.now)
+		o.meetingID, o.scope, o.cid, o.user.Id, b.Title, b.Date, b.Start, b.End, b.Status, teamJSONArray(b.Attendees), teamJSONArray(b.Agenda), teamJSONArray(b.Decisions), b.Notes, o.now)
 	if err != nil {
 		return err
 	}
@@ -209,7 +209,7 @@ func (o *teamOp) patchMeeting(b *meetingFields, start, end string) error {
  start_time=coalesce(?,start_time),end_time=coalesce(?,end_time),status=coalesce(?,status),
  attendees_json=coalesce(lt_enc(?),attendees_json),agenda_json=coalesce(lt_enc(?),agenda_json),
  decisions_json=coalesce(lt_enc(?),decisions_json),notes=coalesce(lt_enc(?),notes),updated_by=?,updated_at=? where id=?`,
-		b.Title, b.Date, b.Start, b.End, b.Status, meetingJSON(b.Attendees), meetingJSON(b.Agenda), meetingJSON(b.Decisions), b.Notes, o.user.Id, o.now, o.meetingID)
+		b.Title, b.Date, b.Start, b.End, b.Status, teamJSONArray(b.Attendees), teamJSONArray(b.Agenda), teamJSONArray(b.Decisions), b.Notes, o.user.Id, o.now, o.meetingID)
 	return err
 }
 
@@ -272,7 +272,17 @@ func (o *teamOp) meetingDetail() (M, error) {
 	return m, err
 }
 
-func (o *teamOp) shareMeeting(b *meetingShare) (M, error) {
+func (o *teamOp) shareMeeting(b *summaryShare) (M, error) {
+	var title, date, status string
+	var count int
+	err := o.tx.QueryRow(`select lt_dec(title),meeting_date,status,(select count(*) from meeting_actions where meeting_id=meetings.id) from meetings where id=?`, o.meetingID).Scan(&title, &date, &status, &count)
+	if err != nil {
+		return nil, err
+	}
+	return o.shareSummary(b, fmt.Sprintf("[회의] %s\n%s · %s · 후속 업무 %d건", title, date, meetingLabels[status], count))
+}
+
+func (o *teamOp) shareSummary(b *summaryShare, message string) (M, error) {
 	if o.scope == "channel" {
 		if b.Channel != "" && b.Channel != o.cid {
 			return nil, forbidden
@@ -286,16 +296,10 @@ func (o *teamOp) shareMeeting(b *meetingShare) (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	var title, date, status string
-	var count int
-	err = o.tx.QueryRow(`select lt_dec(title),meeting_date,status,(select count(*) from meeting_actions where meeting_id=meetings.id) from meetings where id=?`, o.meetingID).Scan(&title, &date, &status, &count)
-	if err != nil {
-		return nil, err
-	}
 	if b.RequestID == "" {
 		b.RequestID = rand.Text()
 	}
-	o.input = input{RequestID: b.RequestID, Message: fmt.Sprintf("[회의] %s\n%s · %s · 후속 업무 %d건", title, date, meetingLabels[status], count)}
+	o.input = input{RequestID: b.RequestID, Message: message}
 	post, err := ch.send()
 	if err != nil {
 		return nil, err
@@ -343,7 +347,7 @@ func (o *teamOp) meetingRequest(r *http.Request, p []string, body any) (any, err
 		return M{"ok": true}, err
 	case len(p) == 3 && p[2] == "share" && r.Method == "POST":
 		o.kind = ""
-		return o.shareMeeting(body.(*meetingShare))
+		return o.shareMeeting(body.(*summaryShare))
 	case len(p) == 3 && p[2] == "export" && r.Method == "GET":
 		q, e := url.ParseQuery(r.URL.RawQuery)
 		if e != nil || len(q) != 1 || len(q["format"]) != 1 || q.Get("format") != "docx" {

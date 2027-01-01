@@ -24,7 +24,7 @@ import { Uploads } from "./uploads";
 // map the moment it settles, and a sign-out or unmount empties it.
 const previews = new Map<string, Promise<string>>();
 export const clearPreviewFlights = () => previews.clear();
-function previewUrl(id: string) {
+export function previewUrl(id: string) {
   let flight = previews.get(id);
   if (!flight) {
     flight = desktop!.Preview(id);

@@ -106,9 +106,10 @@ export const onMainNav = (go: (nav: MainNav) => void) =>
 // Which page of the work hub to show, and what on it. A hub that is open hears
 // it at once; one that is just being opened finds it waiting.
 export type HubNav = {
-  tab: "today" | "meetings";
+  tab: "today" | "meetings" | "runbooks";
   channel_id?: string;
   meeting_id?: string;
+  run_id?: string;
 };
 const hubKey = "lm:nav:workhub";
 export function tellHub(nav: HubNav) {

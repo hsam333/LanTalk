@@ -545,7 +545,7 @@ func (ch conversation) send() (any, error) {
 		return nil, e
 	}
 	for _, fid := range i.Files {
-		res, err := ch.tx.Exec("update file_infos set post_id=? where id=? and uploader_id=? and channel_id=? and post_id is null and schedule_id is null and memo_id is null and pending_scope!='memo' and delete_at=0", id, fid, ch.user.Id, ch.id)
+		res, err := ch.tx.Exec("update file_infos set post_id=? where id=? and uploader_id=? and channel_id=? and post_id is null and schedule_id is null and memo_id is null and runbook_step_id is null and pending_scope not in ('memo','runbook') and delete_at=0", id, fid, ch.user.Id, ch.id)
 		if err != nil {
 			return nil, err
 		}

@@ -611,6 +611,9 @@ func (c *Client) UploadScheduleFile(scope, cid, key string) (string, error) {
 func (c *Client) UploadWikiFile(key string) (string, error) {
 	return c.uploadSelected("wiki", "", key)
 }
+func (c *Client) UploadRunbookFile(key string) (string, error) {
+	return c.uploadSelected("runbook", "", key)
+}
 func (c *Client) UploadMemoFile(key string) (string, error) {
 	return c.uploadSelected("memo", "", key)
 }
@@ -636,6 +639,9 @@ func (c *Client) uploadSelected(scope, cid, key string) (string, error) {
 func (c *Client) uploadScoped(t transfer, scope, cid, name string, f *os.File, key string) (string, error) {
 	if !validUploadScope(scope, cid) {
 		return "", errors.New("첨부 대상 오류")
+	}
+	if scope == "runbook" {
+		return c.uploadPath(t, "runbooks/files?name=", name, f, key)
 	}
 	if scope == "memo" {
 		return c.uploadPath(t, "memos/files?name=", name, f, key)

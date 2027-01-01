@@ -482,3 +482,61 @@ CREATE TABLE meeting_actions (
 CREATE INDEX idx_meeting_actions_meeting ON meeting_actions(meeting_id, sort_order, created_at);
 
 PRAGMA user_version=18;
+
+-- Migration v19
+CREATE TABLE runbook_templates (
+  id TEXT PRIMARY KEY,
+  scope TEXT NOT NULL CHECK(scope IN ('personal','channel')),
+  channel_id TEXT REFERENCES channels(id) ON DELETE CASCADE,
+  creator_id TEXT NOT NULL REFERENCES users(id),
+  updated_by TEXT NOT NULL REFERENCES users(id),
+  title TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  steps_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK ((scope='personal') = (channel_id IS NULL))
+);
+CREATE INDEX idx_runbook_templates_scope ON runbook_templates(scope,channel_id,updated_at);
+
+CREATE TABLE runbook_runs (
+  id TEXT PRIMARY KEY,
+  template_id TEXT REFERENCES runbook_templates(id) ON DELETE SET NULL,
+  scope TEXT NOT NULL CHECK(scope IN ('personal','channel')),
+  channel_id TEXT REFERENCES channels(id) ON DELETE CASCADE,
+  creator_id TEXT NOT NULL REFERENCES users(id),
+  updated_by TEXT NOT NULL REFERENCES users(id),
+  title TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'in_progress' CHECK(status IN ('in_progress','completed','aborted')),
+  summary_note TEXT NOT NULL DEFAULT '',
+  started_at INTEGER NOT NULL,
+  completed_at INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  CHECK ((scope='personal') = (channel_id IS NULL))
+);
+CREATE INDEX idx_runbook_runs_scope ON runbook_runs(scope,channel_id,status,updated_at);
+
+CREATE TABLE runbook_run_steps (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES runbook_runs(id) ON DELETE CASCADE,
+  step_order INTEGER NOT NULL CHECK(step_order BETWEEN 0 AND 49),
+  title TEXT NOT NULL,
+  guide TEXT NOT NULL DEFAULT '',
+  require_evidence INTEGER NOT NULL DEFAULT 0 CHECK(require_evidence IN (0,1)),
+  require_signoff INTEGER NOT NULL DEFAULT 0 CHECK(require_signoff IN (0,1)),
+  assignee_id TEXT REFERENCES users(id),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','done','skipped')),
+  result_note TEXT NOT NULL DEFAULT '',
+  done_by TEXT REFERENCES users(id),
+  done_at INTEGER NOT NULL DEFAULT 0,
+  signoff_by TEXT REFERENCES users(id),
+  signoff_at INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX idx_runbook_run_steps_run ON runbook_run_steps(run_id,step_order);
+ALTER TABLE file_infos ADD COLUMN runbook_step_id TEXT REFERENCES runbook_run_steps(id) ON DELETE SET NULL;
+CREATE INDEX idx_file_infos_runbook_step ON file_infos(runbook_step_id) WHERE runbook_step_id IS NOT NULL;
+
+PRAGMA user_version=19;

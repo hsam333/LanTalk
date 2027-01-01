@@ -413,7 +413,7 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	if parts0[0] == "wiki" {
 		wikiBody = wikiPayload(parts0)
 	}
-	upload := r.Method == "POST" && (path == "memos/files" || path == "wiki/files" || path == "schedules/files" || path == "users/me/avatar" || len(parts0) == 3 && parts0[0] == "channels" && parts0[2] == "files")
+	upload := r.Method == "POST" && (path == "runbooks/files" || path == "memos/files" || path == "wiki/files" || path == "schedules/files" || path == "users/me/avatar" || len(parts0) == 3 && parts0[0] == "channels" && parts0[2] == "files")
 	if mut && !upload && (r.Method != "DELETE" || r.ContentLength != 0) {
 		if r.Header.Get("Content-Type") != "application/json" {
 			reject(w, 415, "JSON 요청이 필요합니다")
@@ -438,8 +438,8 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 		profilePatch := action == "PATCH auth/profile" || r.Method == "PATCH" && len(parts0) == 4 && parts0[0] == "admin" && parts0[1] == "users" && parts0[3] == "profile"
 		if teamBody != nil {
 			target = &teamJSON{teamBody}
-			if parts0[0] == "meetings" {
-				limit = 4 << 20 // Bounded agenda, decisions and notes including JSON escapes.
+			if parts0[0] == "meetings" || parts0[0] == "runbook-templates" {
+				limit = 4 << 20 // Bounded meeting and runbook content including JSON escapes.
 			} else if parts0[0] == "whiteboards" {
 				limit = (1 << 20) + 8192
 			} else if parts0[0] == "memos" {
@@ -576,6 +576,10 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(parts0) == 3 && parts0[0] == "users" && parts0[2] == "avatar" {
 		a.avatar(w, r, parts0[1], user.Id, key)
+		return
+	}
+	if upload && path == "runbooks/files" {
+		a.upload(w, r, "", user.Id, key, "runbook")
 		return
 	}
 	if upload && path == "memos/files" {

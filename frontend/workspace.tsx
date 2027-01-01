@@ -1856,6 +1856,9 @@ export function Workspace({
                   openMeetings={() =>
                     openHub({ tab: "meetings", channel_id: active.id })
                   }
+                  openRunbooks={() =>
+                    openHub({ tab: "runbooks", channel_id: active.id })
+                  }
                 />
                 {active.type !== "D" && (
                   <button

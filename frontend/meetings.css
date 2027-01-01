@@ -1,5 +1,6 @@
-/* Phase 42: the meeting page of the work hub. A list on the left, the minutes
-   on the right; each scrolls by itself. */
+/* Phase 42: the meeting page of the work hub, also the frame of the runbook
+   page (Phase 43). A list on the left, the document on the right; each scrolls
+   by itself. */
 .hubPage { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
 .hubPage[hidden] { display: none; }
 .hubPage > .welcome { flex: 1 1 auto; }
@@ -28,6 +29,9 @@
 
 .meetDoc { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .meetDoc > .modalBody { flex: 1 1 0; padding: 14px 10px 20px 20px; }
+/* The hidden captions below are placed against these, not against the window,
+   which would otherwise grow and scroll as a whole. */
+.meetFind, .meetList, .meetDoc > .modalBody { position: relative; }
 .meetDoc > .modalBody > * { max-width: 1000px; }
 .meetEmpty { align-items: center; justify-content: center; padding: 16px; }
 .meetEmpty .emptyState { display: grid; justify-items: center; gap: 10px; text-align: center; }
@@ -91,7 +95,7 @@ body:has(dialog[open]) :is(.meetList, .meetDoc > .modalBody) { overflow: hidden;
 .meetTask small { color: var(--muted); font-size: 12px; }
 .workspace .meetTask :is(.outline, .meetLinked) { flex: none; white-space: nowrap; }
 .workspace .meetLinked { padding: 3px 8px; border: 1px solid transparent; background: var(--accent-soft); color: var(--ink); font-size: 12px; }
-.meetDoc .modalFoot .footNote { margin-right: auto; color: var(--muted); }
+.meetDoc .modalFoot .footNote { flex: 1 1 60px; min-width: 0; margin-right: auto; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 .hubNote .meter { flex: 0 1 160px; }
 .meetDoc > .warning { flex: none; }
 .meetAction { scroll-margin: 12px; }

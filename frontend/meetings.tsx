@@ -32,7 +32,14 @@ import {
 } from "./transport";
 import { useServerList } from "./chatExtras";
 import { Combo } from "./combo";
-import { serverFile, type ExportProgress } from "./localSave";
+import {
+  message,
+  NoteBar,
+  ShareDialog,
+  todayText,
+  useWordFile,
+  type Note,
+} from "./hubParts";
 import {
   changes,
   fieldNames,
@@ -44,9 +51,8 @@ import {
   type FieldName,
   type Fields,
 } from "./meetingLogic";
-import { Meter } from "./motion";
-import { askMain, RoomTargets, type HubNav, type MainNav } from "./popup";
-import { Modal, RadioChips, Segments, useConfirm } from "./ui";
+import { askMain, type HubNav, type MainNav } from "./popup";
+import { RadioChips, Segments, useConfirm } from "./ui";
 import { printable } from "./wikiPrint";
 import "./meetings.css";
 
@@ -54,17 +60,9 @@ import "./meetings.css";
 // follow-up work that goes to the task board. Everything but the follow-up
 // work is edited here and sent by one save; follow-up work is stored at once.
 
-const message = (e: unknown) =>
-  e instanceof TypeError && /fetch/i.test(e.message)
-    ? "서버에 연결할 수 없습니다. 연결된 뒤 다시 시도하세요."
-    : e instanceof Error
-      ? e.message
-      : String(e);
 const statuses = { scheduled: "예정", in_progress: "진행 중", completed: "완료" };
 const priorities = { low: "낮음", normal: "보통", high: "높음" };
 const taskStates = { todo: "대기", doing: "진행", done: "완료" };
-// Calendar days are Korean days, as in the calendar window.
-const todayText = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
 // "1월 3일 (일)", with the year when it is not this one.
 const dayText = (date: string) => {
   const at = Date.parse(date + "T00:00Z");
@@ -91,12 +89,6 @@ type Open = {
   base: Fields;
   mine: Fields;
 };
-type Note = {
-  text: string;
-  bad?: boolean;
-  action?: [string, () => void];
-};
-
 // What was typed and not saved yet, kept in this browser profile like a wiki
 // draft: one per account, gone with the next save.
 const draftKey = (me: string) => "meetingDraft:" + me;
@@ -141,10 +133,9 @@ export function Meetings({
     [clash, warn] = useState<{ names: FieldName[]; who: string; theirs: Meeting }>(),
     [note, say] = useState<Note>(),
     [busy, wait] = useState(""),
-    [progress, step] = useState<ExportProgress>(),
     [sharing, share] = useState(false),
     [ready, start] = useState(false);
-  const stop = useRef<AbortController>(undefined);
+  const word = useWordFile(say);
   const { ask, dialog } = useConfirm();
   const now = useRef(open);
   now.current = open;
@@ -537,38 +528,16 @@ export function Meetings({
   async function exportWord() {
     const doc = await saved();
     if (!doc) return;
-    const ctl = new AbortController();
-    stop.current = ctl;
     wait("export");
-    say(undefined);
-    step({ text: "문서를 만드는 중…" });
-    const fallback =
-      "회의록_" +
-      (doc.title.replace(/[\u0000-\u001f<>:"/\\|?*]/g, "_").slice(0, 80) || "회의") +
-      ".docx";
-    try {
-      const name = await serverFile({
-        path: "meetings/" + doc.id + "/export?format=docx",
-        native: async (key) => {
-          if (!desktop!.ExportMeeting)
-            throw Error("앱을 업데이트한 뒤 사용할 수 있습니다.");
-          return desktop!.ExportMeeting(doc.id, fallback, key);
-        },
-        fallback,
-        signal: ctl.signal,
-        progress: step,
-      });
-      if (name) say({ text: `‘${name}’ 파일로 저장했습니다.` });
-    } catch (e) {
-      say(
-        ctl.signal.aborted
-          ? { text: "저장을 취소했습니다." }
-          : { text: message(e), bad: true },
-      );
-    } finally {
-      step(undefined);
-      wait("");
-    }
+    await word.save({
+      path: "meetings/" + doc.id + "/export?format=docx",
+      prefix: "회의록_",
+      title: doc.title,
+      native:
+        desktop?.ExportMeeting &&
+        ((name, key) => desktop!.ExportMeeting!(doc.id, name, key)),
+    });
+    wait("");
   }
   async function send(doc: Meeting, to: string, id: string) {
     const r: { post_id: string; channel_id: string } = await request(
@@ -939,40 +908,21 @@ export function Meetings({
           </section>
         )}
       </div>
-      {progress ? (
-        <div className="hubNote" role="status">
-          <span>{progress.text}</span>
-          {progress.percent !== undefined && <Meter value={progress.percent} />}
-          <button type="button" onClick={() => stop.current?.abort()}>
-            취소
-          </button>
-        </div>
-      ) : (
-        note && (
-          <div
-            className="hubNote"
-            role={note.bad ? "alert" : "status"}
-            data-bad={note.bad || undefined}
-          >
-            <span>{note.text}</span>
-            {note.action && (
-              <button type="button" onClick={note.action[1]}>
-                {note.action[0]}
-              </button>
-            )}
-            <button type="button" onClick={() => say(undefined)}>
-              닫기
-            </button>
-          </div>
-        )
-      )}
+      <NoteBar
+        note={note}
+        progress={word.progress}
+        cancel={word.cancel}
+        clear={() => say(undefined)}
+      />
       {sharing && open?.doc && (
         <ShareDialog
-          title={open.doc.title}
           rooms={joined}
           close={() => share(false)}
           send={(to, id) => send(open.doc!, to, id)}
-        />
+        >
+          ‘{open.doc.title}’ 회의의 제목, 날짜, 상태와 후속 업무 수를 보냅니다.
+          회의록 내용은 나만 볼 수 있습니다.
+        </ShareDialog>
       )}
       {dialog}
     </>
@@ -1748,78 +1698,7 @@ function Actions({
   );
 }
 
-// ---- sharing and paper -----------------------------------------------------
-
-function ShareDialog({
-  title,
-  rooms,
-  close,
-  send,
-}: {
-  title: string;
-  rooms: Channel[];
-  close: () => void;
-  send: (to: string, id: string) => Promise<void>;
-}) {
-  const [to, pick] = useState(""),
-    [busy, wait] = useState(false),
-    [err, fail] = useState("");
-  // The same id for a repeated press, so that one message is posted at most.
-  const id = useRef(crypto.randomUUID());
-  async function go() {
-    wait(true);
-    fail("");
-    try {
-      await send(to, id.current);
-      close();
-    } catch (e) {
-      fail(message(e));
-      wait(false);
-    }
-  }
-  return (
-    <Modal
-      label="채팅 공유"
-      className="panel chatExtra"
-      close={close}
-      title="채팅 공유"
-      foot={
-        <>
-          {err && (
-            <small role="alert" className="footNote refused">
-              {err}
-            </small>
-          )}
-          <button type="button" data-dismiss disabled={busy}>
-            취소
-          </button>
-          <button
-            type="button"
-            className="solid"
-            disabled={!to || busy}
-            onClick={() => void go()}
-          >
-            <Send /> 공유
-          </button>
-        </>
-      }
-    >
-      <p>
-        ‘{title}’ 회의의 제목, 날짜, 상태와 후속 업무 수를 보냅니다. 회의록 내용은
-        나만 볼 수 있습니다.
-      </p>
-      <RoomTargets
-        rooms={rooms}
-        chosen={to}
-        pick={(room) => {
-          if (busy) return;
-          pick(room);
-          id.current = crypto.randomUUID();
-        }}
-      />
-    </Modal>
-  );
-}
+// ---- paper -----------------------------------------------------
 
 // What is printed: the same order as the Word file, without the controls.
 const Sheet = ({

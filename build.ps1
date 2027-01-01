@@ -7,7 +7,7 @@ Push-Location $PSScriptRoot
 try {
  Set-Location frontend
  if (!(Test-Path node_modules\@tiptap\core)) { npm.cmd ci --no-audit --no-fund; if ($LASTEXITCODE) {throw 'npm ci failed'} }
- .\node_modules\.bin\tsc.cmd --noEmit --target es2022 --module esnext --moduleResolution bundler --jsx react-jsx --skipLibCheck src.tsx
+ .\node_modules\.bin\tsc.cmd --noEmit --target es2022 --module esnext --moduleResolution bundler --jsx react-jsx --allowImportingTsExtensions --skipLibCheck src.tsx
  if ($LASTEXITCODE) {throw 'TypeScript check failed'}
  .\node_modules\.bin\vite.cmd build
  if ($LASTEXITCODE) {throw 'UI build failed'}

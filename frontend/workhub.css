@@ -41,6 +41,8 @@
   .hubGrid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 560px) {
+  /* The tabs name the page; the title would push the last button out. */
+  .hubWin .toolWinBar > strong { width: 16px; margin-right: 2px; overflow: hidden; gap: 0; color: transparent; }
   .hubWin .connection span { display: none; }
   .hubFilter input { flex: 1 1 100%; }
 }

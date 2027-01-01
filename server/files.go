@@ -140,7 +140,7 @@ func (a *app) upload(w http.ResponseWriter, r *http.Request, cid, uid, key, scop
 		return
 	}
 	var joined int64
-	withoutChannel := scope == "personal" || scope == "wiki" || scope == "memo"
+	withoutChannel := scope == "personal" || scope == "wiki" || scope == "memo" || scope == "runbook"
 	if !withoutChannel && a.db.QueryRow("select joined_seq from channel_members m join channels c on c.id=m.channel_id where m.channel_id=? and m.user_id=? and (?='' or c.type!='D')", cid, uid, scope).Scan(&joined) != nil {
 		reject(w, 403, forbidden.text)
 		return
@@ -322,7 +322,7 @@ const visibleFilesSQL = `with viewer(id) as (values (?)), visible as (
  left join wiki_pages w on w.id=f.wiki_id and f.post_id is null and f.schedule_id is null
  left join posts p on p.id=f.post_id and p.channel_id=f.channel_id
  left join posts root on root.id=p.root_id and root.channel_id=p.channel_id
- where f.delete_at=0 and f.is_preserved=0 and f.memo_id is null and f.pending_scope!='memo' and (
+ where f.delete_at=0 and f.is_preserved=0 and f.memo_id is null and f.runbook_step_id is null and f.pending_scope not in ('memo','runbook') and (
    (s.scope='personal' and f.channel_id is null and s.owner_id=viewer.id)
    or (s.scope='channel' and s.channel_id=m.channel_id)
    or (w.deleted_at=0 and f.channel_id is null)
@@ -569,13 +569,19 @@ func (a *app) deleteOwnFiles(w http.ResponseWriter, r *http.Request, uid, key st
 }
 
 // Downloads and bookmarks must apply the same live membership and ownership checks.
-// ?1 is the viewer and ?2 is the file ID. Memo scope wins over every other grant.
+// ?1 is the viewer and ?2 is the file ID. Private attachment scopes take precedence over general grants.
 const downloadableFileSQL = `select lt_dec(f.original_name_nfc),f.preview_path,f.size_bytes from file_infos f
  left join channel_members m on m.channel_id=f.channel_id and m.user_id=?1 left join channels c on c.id=m.channel_id
  left join schedules s on s.id=f.schedule_id
  left join wiki_pages w on w.id=f.wiki_id
  left join posts p on p.id=f.post_id and f.channel_id=p.channel_id left join posts root on root.id=p.root_id
  where f.id=?2 and f.delete_at=0 and case
+ when f.runbook_step_id is not null then exists(
+ select 1 from runbook_run_steps st join runbook_runs b on b.id=st.run_id
+ left join channels rc on rc.id=b.channel_id
+ left join channel_members rm on rm.channel_id=b.channel_id and rm.user_id=?1
+ where st.id=f.runbook_step_id and ((b.scope='personal' and b.creator_id=?1) or (b.scope='channel' and rc.type!='D' and rm.user_id is not null)))
+ when f.pending_scope='runbook' then f.uploader_id=?1
  when f.memo_id is not null then exists(select 1 from personal_memos where id=f.memo_id and user_id=?1)
  when f.pending_scope='memo' then f.uploader_id=?1
  else (f.is_preserved=1 and exists(select 1 from users where id=?1 and role='admin' and is_active=1))
@@ -585,7 +591,7 @@ const downloadableFileSQL = `select lt_dec(f.original_name_nfc),f.preview_path,f
  end`
 
 func (a *app) download(w http.ResponseWriter, r *http.Request, parts []string, uid string) {
-	if len(parts) != 2 && !(len(parts) == 3 && parts[2] == "preview") {
+	if len(parts) != 2 && !(len(parts) == 3 && (parts[2] == "preview" || parts[2] == "thumb")) {
 		reject(w, 404, missing.text)
 		return
 	}

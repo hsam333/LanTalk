@@ -115,7 +115,7 @@ func (a *app) exportMeeting(w http.ResponseWriter, r *http.Request, m M, user ac
 	var buf bytes.Buffer
 	budget := &exportBudget{ctx: r.Context(), left: meetingExportLimit}
 	dst := exportBounded{w: &buf, budget: &exportBudget{ctx: r.Context(), left: meetingExportLimit}}
-	if err := a.writeWordDocument(dst, budget, page, meta, blocks, user, key); err != nil {
+	if err := a.writeWordDocument(dst, budget, page, meta, blocks, nil); err != nil {
 		if errors.Is(err, exportTooLarge) {
 			reject(w, 413, "회의록 내보내기 용량 한도(32MB)를 초과했습니다.")
 		} else {

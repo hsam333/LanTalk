@@ -1,5 +1,6 @@
 // What the meeting page edits, apart from the page itself: the fields that one
 // save sends, and how they meet what someone else saved in the meantime.
+import { changedFields, rebaseFields } from "./rebase.ts";
 import type { Meeting, MeetingAgenda, MeetingDecision } from "./transport";
 
 export type Fields = {
@@ -26,8 +27,6 @@ export const fieldNames: Record<FieldName, string> = {
   decisions: "결정 사항",
   notes: "회의 메모",
 };
-const names = Object.keys(fieldNames) as FieldName[];
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export const fieldsOf = (m: Meeting): Fields => ({
   title: m.title,
@@ -42,62 +41,13 @@ export const fieldsOf = (m: Meeting): Fields => ({
   notes: m.notes,
 });
 
-// Only what differs is sent, so a save never rewrites the other fields.
-export function changes(base: Fields, mine: Fields): Partial<Fields> {
-  return Object.fromEntries(
-    names.filter((k) => !same(base[k], mine[k])).map((k) => [k, mine[k]]),
-  );
-}
-
-// Items are followed by their id: additions and removals of both sides stay,
-// and only an item that both sides wrote differently is a clash (mine is kept).
-function mergeItems<T>(base: T[], mine: T[], theirs: T[], id: (x: T) => string) {
-  const before = new Map(base.map((x) => [id(x), x])),
-    other = new Map(theirs.map((x) => [id(x), x])),
-    here = new Set(mine.map(id));
-  let clash = false;
-  const items: T[] = [];
-  for (const x of mine) {
-    const was = before.get(id(x)),
-      now = other.get(id(x));
-    if (was === undefined) items.push(x);
-    else if (now === undefined) {
-      // Removed there. What was rewritten here is not thrown away.
-      if (!same(was, x)) items.push(x);
-    } else if (same(was, x)) items.push(now);
-    else {
-      if (!same(was, now) && !same(x, now)) clash = true;
-      items.push(x);
-    }
-  }
-  for (const x of theirs)
-    if (!here.has(id(x)) && !before.has(id(x))) items.push(x);
-  return { items, clash };
-}
-
-// Puts unsaved edits on top of a newer version of the same meeting.
-export function rebase(base: Fields, mine: Fields, theirs: Fields) {
-  const fields = { ...theirs },
-    clash: FieldName[] = [];
-  const list = <K extends "attendees" | "agenda" | "decisions">(
-    k: K,
-    id: (x: Fields[K][number]) => string,
-  ) => {
-    const r = mergeItems<Fields[K][number]>(base[k], mine[k], theirs[k], id);
-    fields[k] = r.items as Fields[K];
-    if (r.clash) clash.push(k);
-  };
-  for (const k of names) {
-    if (k === "attendees") list(k, (x) => x);
-    else if (k === "agenda" || k === "decisions")
-      list(k, (x) => (x as { id: string }).id);
-    else if (!same(base[k], mine[k])) {
-      (fields as Record<string, unknown>)[k] = mine[k];
-      if (!same(base[k], theirs[k]) && !same(mine[k], theirs[k])) clash.push(k);
-    }
-  }
-  return { fields, clash };
-}
+export const changes = (base: Fields, mine: Fields) => changedFields(base, mine);
+export const rebase = (base: Fields, mine: Fields, theirs: Fields) =>
+  rebaseFields(base, mine, theirs, {
+    attendees: (id: string) => id,
+    agenda: (x: MeetingAgenda) => x.id,
+    decisions: (x: MeetingDecision) => x.id,
+  });
 
 // The server takes titles of one line only, and no empty items.
 const line = (s: string) => s.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim();

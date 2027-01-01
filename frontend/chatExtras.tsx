@@ -4,6 +4,7 @@ import {
   BarChart3,
   BellRing,
   CalendarClock,
+  ClipboardCheck,
   Clock,
   Download,
   Ellipsis,
@@ -893,6 +894,7 @@ export function ChatMore({
   newPoll,
   newNotice,
   openMeetings,
+  openRunbooks,
 }: {
   channel: Channel;
   goto: (r: PostRef) => void;
@@ -900,6 +902,7 @@ export function ChatMore({
   newPoll: () => void;
   newNotice: () => void;
   openMeetings: () => void;
+  openRunbooks: () => void;
 }) {
   const [open, setOpen] = useState(false),
     [view, setView] = useState<"" | "reminders" | "scheduled">("");
@@ -975,6 +978,17 @@ export function ChatMore({
               }}
             >
               <NotebookPen />이 채널 회의록
+            </button>
+          )}
+          {channel.type !== "D" && (
+            <button
+              onClick={() => {
+                setOpen(false);
+                openRunbooks();
+              }}
+            >
+              <ClipboardCheck />
+              절차서 실행
             </button>
           )}
           <button

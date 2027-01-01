@@ -213,7 +213,7 @@ func (o *teamOp) saveMemo(id, kind string, b memoFields, add, remove []string) (
 			return nil, invalid
 		}
 		res, err := o.tx.Exec(`update file_infos set memo_id=?,pending_scope='' where id=? and uploader_id=? and pending_scope='memo'
- and channel_id is null and post_id is null and schedule_id is null and wiki_id is null and memo_id is null and delete_at=0 and is_preserved=0`, id, fid, uid)
+ and channel_id is null and post_id is null and schedule_id is null and wiki_id is null and memo_id is null and runbook_step_id is null and delete_at=0 and is_preserved=0`, id, fid, uid)
 		if err != nil {
 			return nil, err
 		}
