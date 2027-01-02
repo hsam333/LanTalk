@@ -160,11 +160,14 @@ func (c *Client) BeginLocalSave(defaultName, filterLabel, filterPattern string) 
 
 func localSaveOptions(defaultName, filterLabel, filterPattern string) runtime.SaveDialogOptions {
 	opts := runtime.SaveDialogOptions{Title: "위키 문서 내보내기"}
-	if filterPattern == "*.csv" {
+	switch filterPattern {
+	case "*.csv":
 		opts.Title = "CSV 파일 저장"
+	case "*.json":
+		opts.Title = "다이어그램 JSON 저장"
 	}
 	switch filterPattern {
-	case "*.png", "*.zip", "*.csv":
+	case "*.png", "*.zip", "*.csv", "*.json":
 		opts.DefaultFilename = wikiSaveName(defaultName, strings.TrimPrefix(filterPattern, "*."))
 	default:
 		opts.DefaultFilename = downloadCandidate(downloadName(defaultName), 0)

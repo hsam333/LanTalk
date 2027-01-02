@@ -26,6 +26,7 @@ import {
   Plus,
   Trash2,
   PenTool,
+  Workflow,
   Wrench,
   X,
 } from "lucide-react";
@@ -901,6 +902,7 @@ const launcher: [string, Tool[]][] = [
     "시각화 · 보관",
     [
       { id: "whiteboard", name: "화이트보드", Icon: PenTool, win: "whiteboard" },
+      { id: "diagram", name: "다이어그램", Icon: Workflow, win: "diagram" },
       { id: "vault", name: "개인 보관함", Icon: Bookmark, modal: "vault" },
     ],
   ],

@@ -15,6 +15,7 @@ export const toolWindows = {
   calendar: { title: "팀 일정", width: 980, height: 680 },
   toolbox: { title: "미니 툴박스", width: 880, height: 680 },
   whiteboard: { title: "화이트보드", width: 1140, height: 760 },
+  diagram: { title: "다이어그램", width: 1200, height: 780 },
   workhub: { title: "업무 허브", width: 1100, height: 740 },
   reconcile: { title: "CSV 대사기", width: 1180, height: 760 },
 };

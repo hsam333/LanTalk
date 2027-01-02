@@ -50,6 +50,10 @@ func defaultAppOptions(client *Client, title, dir, runtimeDir string) *options.A
 		opts.Title = "업무 허브 · 랜톡"
 		opts.Width, opts.Height = 1100, 740
 		opts.MinWidth, opts.MinHeight = 720, 540
+	case diagramPopout:
+		opts.Title = "다이어그램 · 랜톡"
+		opts.Width, opts.Height = 1200, 780
+		opts.MinWidth, opts.MinHeight = 780, 580
 	case reconcilePopout:
 		opts.Title = "CSV 대사기 · 랜톡"
 		opts.Width, opts.Height = 1180, 760

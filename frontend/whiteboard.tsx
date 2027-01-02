@@ -21,13 +21,11 @@ import {
   Type,
   Undo2,
 } from "lucide-react";
-import { Modal, Segments, useConfirm, RadioChips, walkChoices } from "./ui";
+import { Segments, useConfirm, RadioChips, walkChoices } from "./ui";
 import { usePrefs } from "./settings";
 import {
   request,
-  upload,
   type Channel,
-  type FileMeta,
   type Whiteboard,
   type WhiteboardSummary,
 } from "./transport";
@@ -39,7 +37,9 @@ import {
   type CanvasElement,
 } from "./canvasEngine";
 import { CanvasStage, StrokeControls, type Tool } from "./canvasStage";
-import { OfflineBar, RoomTargets, SyncState, ToolWinBar, useSync } from "./popup";
+import { OfflineBar, SyncState, ToolWinBar, useSync } from "./popup";
+import { message } from "./hubParts";
+import { SendPicture } from "./sendPicture";
 import "./workspace.css";
 import "./phase4.css";
 
@@ -49,12 +49,6 @@ import "./phase4.css";
 
 const W = 1600, H = 1000;
 const MAX_BYTES = 1048576, MAX_BODY = 1056768;
-const message = (e: unknown) =>
-  e instanceof TypeError && /fetch/i.test(e.message)
-    ? "서버에 연결할 수 없습니다. 연결된 뒤 다시 시도하세요."
-    : e instanceof Error
-      ? e.message
-      : String(e);
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 
 const TOOLS: { id: Tool; name: string; key: string; icon: React.ReactNode }[] = [
@@ -114,101 +108,6 @@ type Draft = { id: string; scope: "personal" | "channel"; channel_id: string; ti
 const blank = (scope: Draft["scope"] = "personal", channel_id = ""): Draft => ({
   id: "", scope, channel_id, title: "새 보드", updated_at: 0,
 });
-
-// Sends the picture as an ordinary message with one attachment.
-function SendToChat({
-  title,
-  rooms,
-  start,
-  picture,
-  close,
-  done,
-}: {
-  title: string;
-  rooms: Channel[];
-  start: string;
-  picture: () => Promise<Blob>;
-  close: () => void;
-  done: () => void;
-}) {
-  const [chosen, pick] = useState(start);
-  const [busy, setBusy] = useState(false);
-  const [pct, show] = useState(0);
-  const [err, fail] = useState("");
-  const target = rooms.find((c) => c.id === chosen);
-  const stop = useRef(new AbortController());
-  // A second try at the same room repeats the same message with the same file,
-  // so one that got through without its answer is not posted twice.
-  const held = useRef<{ cid: string; key: string; file?: FileMeta } | null>(null);
-  function discard() {
-    const file = held.current?.file;
-    held.current = null;
-    // Refused by the server once the file belongs to a message.
-    if (file) void request("files/" + file.id, "DELETE").catch(() => {});
-  }
-  useEffect(
-    () => () => {
-      stop.current.abort();
-      discard();
-    },
-    [],
-  );
-  async function send() {
-    if (!target || busy) return;
-    setBusy(true);
-    show(0);
-    fail("");
-    try {
-      if (held.current?.cid !== target.id) {
-        discard();
-        held.current = { cid: target.id, key: crypto.randomUUID() };
-      }
-      const job = held.current!;
-      job.file ??= await upload(
-        target.id,
-        new File([await picture()], "화이트보드-" + Date.now() + ".png", { type: "image/png" }),
-        stop.current.signal,
-        show,
-      );
-      await request("channels/" + target.id + "/posts", "POST", {
-        message: "화이트보드: " + title,
-        client_request_id: job.key,
-        file_ids: [job.file.id],
-      });
-      held.current = null;
-      done();
-    } catch (e) {
-      if (stop.current.signal.aborted) return;
-      fail(message(e));
-      setBusy(false);
-    }
-  }
-  return (
-    <Modal
-      label="채팅에 보내기"
-      title="채팅에 보내기"
-      className="panel chatExtra"
-      close={close}
-      guard={() => !busy}
-      foot={
-        <>
-          {err ? (
-            <small role="alert" className="footNote refused">{err}</small>
-          ) : (
-            busy && <small role="status" className="footNote">보내는 중 {pct}%</small>
-          )}
-          <button type="button" data-dismiss disabled={busy}>취소</button>
-          <button type="button" className="solid" disabled={!target || busy} onClick={() => void send()}>
-            <Send /> 보내기
-          </button>
-        </>
-      }
-    >
-      <p>‘{title}’ 보드를 PNG 이미지로 보냅니다.</p>
-      <RoomTargets rooms={rooms} chosen={chosen} pick={(id) => !busy && pick(id)} />
-    </Modal>
-  );
-}
 
 export function WhiteboardApp({
   user,
@@ -642,7 +541,9 @@ export function WhiteboardApp({
         </button>
       </div>
       {sending && (
-        <SendToChat
+        <SendPicture
+          noun="화이트보드"
+          object="보드를"
           title={cur.title.trim() || "새 보드"}
           rooms={joined}
           start={

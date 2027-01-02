@@ -5,6 +5,7 @@ import { desktop } from "./transport";
 const kinds = {
   png: ["PNG 이미지 (*.png)", "image/png"],
   zip: ["ZIP 압축 파일 (*.zip)", "application/zip"],
+  json: ["JSON 파일 (*.json)", "application/json;charset=utf-8"],
   csv: ["CSV 파일 (*.csv)", "text/csv;charset=utf-8"],
 } as const;
 

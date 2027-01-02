@@ -1,0 +1,130 @@
+/* Phase 44: the diagram window. The list, the sheet and the properties share
+   the height; the sheet never scrolls, it is moved. */
+.diagramWin .toolWinBar > strong { margin-right: 8px; }
+.dgPill { margin-right: auto; padding: 2px 9px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 12px; white-space: nowrap; }
+.dgPill[data-empty] { visibility: hidden; }
+.dgSplit { position: relative; display: grid; flex: 1 1 0; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+.dgSplit[data-rail] { grid-template-columns: 210px minmax(0, 1fr); }
+/* News lies over the sheet, which keeps its size and its place. */
+.dgSplit > .hubNote { position: absolute; z-index: 2; inset: auto 0 0; }
+.dgMain { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.dgMain > * { flex: none; }
+.dgTop { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 6px 10px; }
+.dgTop > input { flex: 1 1 120px; min-width: 0; margin: 0; padding: 4px 9px; font-size: 15px; font-weight: 700; }
+.dgTop > b { font-size: 15px; }
+.dgTop .segments legend, .dgTop .combo > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.dgTop, .dgSide { position: relative; }
+.dgTop .combo { flex: 0 1 180px; margin: 0; }
+.dgTop .combo > div { margin: 0; }
+.dgInfo { flex: 0 1 auto; max-width: 50%; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.dgInfo svg { display: inline; width: 11px; height: 11px; margin-right: 3px; vertical-align: -1px; }
+.dgTools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px 8px; border-block: 1px solid var(--line); background: var(--bg); }
+.dgTools > i { width: 1px; height: 16px; margin: 0 5px; background: var(--line-strong); }
+.dgTools > span { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
+.dgTools button { white-space: nowrap; }
+.workspace .dgTools .dgZoom { min-width: 48px; justify-content: center; font-variant-numeric: tabular-nums; }
+
+.dgMain > .dgWork { display: grid; flex: 1 1 0; grid-template-columns: minmax(0, 1fr) 284px; min-height: 0; }
+.dgStage { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); }
+.workspace .dgCanvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; max-width: none; letter-spacing: 0; cursor: default; touch-action: none; user-select: none; }
+.dgCanvas:focus { outline: none; }
+.dgCanvas:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.workspace [data-panning] .dgCanvas { cursor: grabbing; }
+.workspace [data-linking] .dgCanvas { cursor: crosshair; }
+#dgDots circle { fill: var(--line-strong); }
+:is(.dgCanvas, .dgMini) text { fill: var(--ink); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.dgNode { cursor: move; }
+.dgStage[data-linking] .dgNode { cursor: crosshair; }
+.dgBody { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+.dgNode[data-tint] .dgBody { fill: color-mix(in srgb, var(--tint) 12%, var(--surface)); stroke: var(--dg-line, var(--tint)); }
+[data-theme="dark"] :is(.dgNode, .dgEdge)[data-tint] { --dg-line: color-mix(in srgb, var(--tint) 72%, white); }
+.dgNode[data-type="root"] .dgBody { fill: var(--brand); stroke: none; }
+.dgNode[data-type="root"][data-tint] .dgBody { fill: var(--tint); }
+:is(.dgCanvas, .dgMini) [data-type="root"] .dgLabel { fill: var(--on-brand); }
+.dgHead { fill: var(--accent-soft); stroke: var(--muted); stroke-width: 1.5; }
+.dgNode[data-tint] .dgHead { fill: color-mix(in srgb, var(--tint) 26%, var(--surface)); stroke: var(--dg-line, var(--tint)); }
+.dgField line { stroke: var(--line); }
+:is(.dgCanvas, .dgMini) :is(.dgField text, .dgNone) { text-anchor: start; }
+:is(.dgCanvas, .dgMini) .dgField .dgKind { fill: var(--muted); text-anchor: end; }
+:is(.dgCanvas, .dgMini) .dgNone { fill: var(--muted); }
+.dgHalo { fill: none; stroke: var(--brand); stroke-width: 1.5; }
+.dgNode[data-state="from"] .dgHalo, .dgNode[data-state="to"] .dgHalo { stroke-dasharray: 5 4; }
+.dgEdge { cursor: pointer; }
+.dgEdge path { fill: none; }
+.dgReach { stroke: transparent; stroke-width: 14; pointer-events: stroke; }
+.dgLine { stroke: var(--muted); stroke-width: 1.5; }
+.dgEdge polygon { fill: var(--muted); }
+.dgEdge:hover .dgLine { stroke: var(--ink); }
+.dgEdge:hover polygon { fill: var(--ink); }
+:is(.dgCanvas, .dgMini)[data-kind="mindmap"] .dgLine { stroke-width: 2; }
+.dgEdge[data-tint] .dgLine { stroke: var(--dg-line, var(--tint)); }
+.dgEdge[data-tint] polygon { fill: var(--dg-line, var(--tint)); }
+.dgEdge[data-state] .dgLine { stroke: var(--brand); stroke-width: 3; }
+.dgEdge[data-state] polygon { fill: var(--brand); }
+.dgWords { cursor: pointer; }
+.dgWords rect { fill: var(--bg); }
+.dgMini .dgWords rect { fill: var(--surface); }
+.dgTrail { fill: none; stroke: var(--brand); stroke-width: 2; stroke-dasharray: 6 5; pointer-events: none; }
+.dgPort { fill: var(--surface); stroke: var(--brand); stroke-width: 1.5; cursor: crosshair; }
+.dgPort:hover { fill: var(--brand); }
+.workspace .dgEdit { position: absolute; z-index: 1; margin: 0; padding: 4px 6px; border: 2px solid var(--brand); border-radius: var(--radius); background: var(--surface); color: var(--ink); line-height: 1.35; text-align: center; resize: none; overflow: hidden auto; overscroll-behavior: contain; }
+
+.dgSide { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; padding: 12px; border-left: 1px solid var(--line); overflow: hidden auto; overscroll-behavior: none; }
+.dgSide > * { flex: none; }
+.dgSide h3 { margin: 0; font-size: 13px; font-weight: 700; }
+.dgSide h4 { display: flex; gap: 6px; margin: 4px 0 0; color: var(--muted); font-size: 12px; font-weight: 600; }
+.dgSide h4 span { font-weight: 400; font-variant-numeric: tabular-nums; }
+.dgSide label { display: grid; gap: 4px; margin: 0; color: var(--muted); font-size: 12px; font-weight: 400; }
+.dgSide :is(input, textarea) { margin: 0; }
+.dgSide textarea { min-height: 48px; max-height: 160px; resize: vertical; field-sizing: content; overscroll-behavior: contain; }
+.dgSide .segments { margin: 0; }
+.dgSide .segments legend { margin: 0 0 4px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.workspace .dgSide > :is(.danger, .outline) { align-self: start; }
+.dgTypes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.workspace .dgTypes button { justify-content: start; border: 1px solid var(--line-strong); }
+.workspace .dgTypes [aria-pressed="true"] { border-color: var(--brand); font-weight: 650; }
+.dgSwatches { display: flex; gap: 7px; padding: 3px; }
+.workspace .dgSwatches button { width: 22px; height: 22px; min-width: 22px; min-height: 22px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface); }
+.workspace .dgSwatches [aria-pressed="true"] { outline: 2px solid var(--brand); outline-offset: 2px; }
+.dgFields { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.dgFields li { display: grid; grid-template-columns: 24px 24px minmax(0, 1.05fr) minmax(0, 1fr) 20px; align-items: center; gap: 3px; }
+.dgFields input { min-width: 0; padding: 3px 4px; font-size: 12px; }
+.workspace .dgFields button { min-width: 0; min-height: 24px; padding: 0; justify-content: center; color: var(--muted); font-size: 10.5px; font-weight: 700; }
+.workspace .dgFields [aria-pressed="true"] { background: var(--brand); color: var(--on-brand); }
+.dgFields svg { width: 13px; height: 13px; }
+.dgEnds { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 6px; margin: 0; }
+.dgEnds span { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dgEnds button { grid-area: 1 / 2 / 3 / 3; }
+.dgTips { display: grid; gap: 5px; margin: 0; padding: 0; color: var(--muted); font-size: 12px; list-style: none; }
+.dgTips kbd { display: inline-block; margin-right: 4px; padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface); color: var(--ink); font: inherit; font-size: 11px; }
+.dgOutline { display: grid; grid-template-columns: minmax(0, 1fr); }
+.workspace .dgOutline button { justify-content: start; gap: 7px; min-height: 26px; font-weight: 400; }
+.dgOutline svg { flex: none; width: 13px; height: 13px; color: var(--muted); }
+.dgOutline span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.dgMain > .dgStart { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: safe center; gap: 18px; min-height: 0; padding: 20px; overflow: auto; overscroll-behavior: none; }
+.dgStart > div { display: grid; grid-template-columns: repeat(3, minmax(0, 250px)); gap: 14px; width: 100%; justify-content: center; }
+.workspace .dgCard { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 170px auto auto; gap: 4px; justify-items: start; padding: 14px; border: 1px solid var(--line-strong); border-radius: var(--card); background: var(--surface); font-weight: 400; text-align: left; white-space: normal; }
+.workspace .dgCard:hover { border-color: var(--ink); background: var(--surface); }
+.dgCard b { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 14px; }
+.dgCard small { color: var(--muted); font-size: 12px; }
+.workspace .dgCard .dgMini { width: 100%; height: 100%; max-width: none; min-width: 0; min-height: 0; pointer-events: none; }
+.dgStart .segments { display: flex; align-items: center; gap: 8px; margin: 0; }
+.dgStart .segments legend { float: left; margin: 0; }
+.dgMain > .warning { border-bottom: 1px solid var(--line); }
+.diagramWin > .modalFoot .footNote { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body:has(dialog[open]) :is(.dgSide, .dgStart) { overflow: hidden; }
+
+@media (max-width: 999px) {
+  .dgSplit[data-rail] { grid-template-columns: 180px minmax(0, 1fr); }
+  .dgMain > .dgWork { grid-template-columns: minmax(0, 1fr) 236px; }
+}
+@media (max-width: 700px) {
+  .dgSplit[data-rail] { grid-template-columns: minmax(0, 1fr); }
+  .dgSplit[data-rail] > .dgMain { display: none; }
+  .dgMain > .dgWork { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 38%); }
+  .dgSide { border-top: 1px solid var(--line); border-left: 0; }
+  .dgStart > div { grid-template-columns: minmax(0, 300px); }
+  .workspace .dgCard { grid-template-rows: 110px auto auto; }
+  .dgInfo { max-width: 40%; }
+}

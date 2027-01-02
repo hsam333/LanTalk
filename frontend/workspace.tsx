@@ -465,6 +465,7 @@ export function Workspace({
         calendar: () => desktop!.OpenCalendarWindow(),
         toolbox: () => desktop!.OpenToolboxWindow?.(),
         whiteboard: () => desktop!.OpenWhiteboardWindow?.(),
+        diagram: () => desktop!.OpenDiagramWindow?.(),
         workhub: () => desktop!.OpenWorkhubWindow?.(),
         reconcile: () => desktop!.OpenReconcileWindow?.(),
       }

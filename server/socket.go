@@ -244,7 +244,7 @@ func (a *app) servePeer(c *websocket.Conn, key, uid string, exp int64) {
 			}
 		case m := <-p.transient:
 			switch m["type"] {
-			case "runbook_change", "meeting_change", "whiteboard_change", "poll_change", "notice_change", "task_change":
+			case "diagram_change", "runbook_change", "meeting_change", "whiteboard_change", "poll_change", "notice_change", "task_change":
 				if !a.canWriteTeamEvent(uid, m) {
 					continue
 				}

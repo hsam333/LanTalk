@@ -25,10 +25,11 @@ const toolboxPopout = "toolbox"
 const whiteboardPopout = "whiteboard"
 const workhubPopout = "workhub"
 const reconcilePopout = "reconcile"
+const diagramPopout = "diagram"
 
 func isToolPopout(id string) bool {
 	switch id {
-	case wikiPopout, calendarPopout, toolboxPopout, whiteboardPopout, workhubPopout, reconcilePopout:
+	case wikiPopout, calendarPopout, toolboxPopout, whiteboardPopout, workhubPopout, reconcilePopout, diagramPopout:
 		return true
 	}
 	return false
@@ -179,6 +180,10 @@ func (c *Client) OpenWorkhubWindow() error {
 
 func (c *Client) OpenReconcileWindow() error {
 	return c.openWindow("CSV 대사기", "--popout", "--"+reconcilePopout)
+}
+
+func (c *Client) OpenDiagramWindow() error {
+	return c.openWindow("다이어그램", "--popout", "--"+diagramPopout)
 }
 
 func (c *Client) openWindow(title string, args ...string) error {

@@ -40,6 +40,9 @@ const ToolboxApp = lazy(() =>
 const WhiteboardApp = lazy(() =>
   import("./whiteboard").then((m) => ({ default: m.WhiteboardApp })),
 );
+const DiagramApp = lazy(() =>
+  import("./diagram").then((m) => ({ default: m.DiagramApp })),
+);
 const WorkHubApp = lazy(() =>
   import("./workhub").then((m) => ({ default: m.WorkHubApp })),
 );
@@ -280,6 +283,7 @@ function App() {
       calendar: CalendarApp,
       toolbox: ToolboxApp,
       whiteboard: WhiteboardApp,
+      diagram: DiagramApp,
       workhub: WorkHubApp,
       reconcile: ReconcileApp,
     }[tool];

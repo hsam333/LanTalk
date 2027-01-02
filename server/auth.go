@@ -438,7 +438,7 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 		profilePatch := action == "PATCH auth/profile" || r.Method == "PATCH" && len(parts0) == 4 && parts0[0] == "admin" && parts0[1] == "users" && parts0[3] == "profile"
 		if teamBody != nil {
 			target = &teamJSON{teamBody}
-			if parts0[0] == "meetings" || parts0[0] == "runbook-templates" {
+			if parts0[0] == "diagrams" || parts0[0] == "meetings" || parts0[0] == "runbook-templates" {
 				limit = 4 << 20 // Bounded meeting and runbook content including JSON escapes.
 			} else if parts0[0] == "whiteboards" {
 				limit = (1 << 20) + 8192

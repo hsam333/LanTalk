@@ -71,6 +71,13 @@ func teamPayload(method string, p []string) any {
 		return runbookPayload(method, p)
 	case "meetings":
 		return meetingPayload(method, p)
+	case "diagrams":
+		if method == "POST" && len(p) == 1 {
+			return &diagramCreate{}
+		}
+		if method == "PATCH" && len(p) == 2 {
+			return &diagramFields{}
+		}
 	case "whiteboards":
 		if method == "POST" && len(p) == 1 {
 			return &boardCreate{}
@@ -137,6 +144,7 @@ type teamOp struct {
 	pollSeq          int64
 	meetingID        string
 	runbookID        string
+	diagramID        string
 	taskCreated      bool
 }
 
@@ -174,6 +182,9 @@ func (a *app) teamAPI(w http.ResponseWriter, r *http.Request, p []string, user a
 		result, err = op.runbookRequest(r, p, body)
 	case "meetings":
 		result, err = op.meetingRequest(r, p, body)
+	case "diagrams":
+		op.kind = "diagram_change"
+		result, err = op.diagramRequest(r, p, body)
 	case "whiteboards":
 		op.kind = "whiteboard_change"
 		result, err = op.boardRequest(r, p, body)
@@ -221,6 +232,9 @@ func (a *app) teamAPI(w http.ResponseWriter, r *http.Request, p []string, user a
 
 func (a *app) emitTeamChange(op *teamOp, kind string) {
 	event := M{"type": kind, "channel_id": op.cid}
+	if kind == "diagram_change" {
+		event["id"] = op.diagramID
+	}
 	if kind == "runbook_change" {
 		event["id"] = op.runbookID
 	}

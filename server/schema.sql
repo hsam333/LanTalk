@@ -540,3 +540,21 @@ ALTER TABLE file_infos ADD COLUMN runbook_step_id TEXT REFERENCES runbook_run_st
 CREATE INDEX idx_file_infos_runbook_step ON file_infos(runbook_step_id) WHERE runbook_step_id IS NOT NULL;
 
 PRAGMA user_version=19;
+
+-- Migration v20
+CREATE TABLE diagrams (
+  id TEXT PRIMARY KEY,
+  scope TEXT NOT NULL CHECK(scope IN ('personal','channel')),
+  channel_id TEXT REFERENCES channels(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'flowchart' CHECK(kind IN ('flowchart','mindmap','erd')),
+  creator_id TEXT NOT NULL REFERENCES users(id),
+  updated_by TEXT NOT NULL REFERENCES users(id),
+  title TEXT NOT NULL,
+  data_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK ((scope='personal') = (channel_id IS NULL))
+);
+CREATE INDEX idx_diagrams_scope ON diagrams(scope,channel_id,updated_at);
+
+PRAGMA user_version=20;

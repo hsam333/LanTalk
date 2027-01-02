@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.43.0.0"
+const appVersion = "0.44.0.0"
 
 func main() {
 	if e := run(); e != nil {

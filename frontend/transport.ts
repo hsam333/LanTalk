@@ -10,7 +10,7 @@ export type FileMeta = {
 export type Selection = { Key: string; Name: string };
 export type NativePrefs = { Close: string; Startup: boolean; Warning: string };
 // The one version of this build; versions.test.mjs holds the other three to it.
-export const APP_VERSION = "0.43.0.0";
+export const APP_VERSION = "0.44.0.0";
 let serverVersion = "";
 export const serverVersionSeen = () => serverVersion;
 export function noteServerVersion(v: unknown) {
@@ -56,6 +56,7 @@ type Native = {
   OpenCalendarWindow: () => Promise<void>;
   OpenToolboxWindow?: () => Promise<void>;
   OpenWhiteboardWindow?: () => Promise<void>;
+  OpenDiagramWindow?: () => Promise<void>;
   OpenWorkhubWindow?: () => Promise<void>;
   OpenReconcileWindow?: () => Promise<void>;
   UploadWikiFile: (key: string) => Promise<string>;
@@ -552,6 +553,10 @@ export type WhiteboardSummary = {
   updated_at: number;
 };
 export type Whiteboard = WhiteboardSummary & { data_json: string };
+export type DiagramSummary = WhiteboardSummary & {
+  kind: "flowchart" | "mindmap" | "erd";
+};
+export type Diagram = DiagramSummary & { data_json: string };
 export type Webhook = {
   id: string;
   channel_id: string;
@@ -678,6 +683,8 @@ function event(f: any) {
     window.dispatchEvent(new Event("lm-memos"));
   if (kind === "whiteboard_change" || kind === "hello")
     window.dispatchEvent(new Event("lm-whiteboards"));
+  if (kind === "diagram_change" || kind === "hello")
+    window.dispatchEvent(new Event("lm-diagrams"));
   if (kind === "reminder_due")
     window.dispatchEvent(new CustomEvent("lm-reminders", { detail: f }));
   if (kind === "hello")
