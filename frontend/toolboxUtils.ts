@@ -1,37 +1,104 @@
 // Pure logic of the offline mini toolbox. No DOM, no network, no dependencies:
 // everything here also runs under `node --test`.
 
-// ---- text diff (line based LCS) ------------------------------------------------
+// ---- text diff (line based) ----------------------------------------------------
 
-export type DiffLine = { op: " " | "+" | "-"; text: string };
+// Line numbers count from 1; 0 stands for "not on this side". `old` is the left
+// text of a line that only counts as equal because something was ignored.
+export type DiffLine = { op: " " | "+" | "-"; text: string; a: number; b: number; old?: string };
+export type DiffOptions = { space?: boolean; letters?: boolean };
+const textLines = (s: string) => (s === "" ? [] : s.split(/\r\n|\r|\n/));
 
-export function diffLines(before: string, after: string): DiffLine[] {
-  const a = before === "" ? [] : before.split(/\r?\n/);
-  const b = after === "" ? [] : after.split(/\r?\n/);
-  if (a.length * b.length > 4_000_000)
-    throw Error("줄 수가 너무 많습니다. 2,000줄 이하로 줄여 주세요.");
-  const w = b.length + 1;
-  const table = new Uint32Array((a.length + 1) * w);
-  for (let i = a.length - 1; i >= 0; i--)
-    for (let j = b.length - 1; j >= 0; j--)
-      table[i * w + j] =
-        a[i] === b[j]
-          ? table[(i + 1) * w + j + 1] + 1
-          : Math.max(table[(i + 1) * w + j], table[i * w + j + 1]);
-  const out: DiffLine[] = [];
-  let i = 0,
-    j = 0;
-  while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) {
-      out.push({ op: " ", text: a[i] });
-      i++;
-      j++;
-    } else if (table[(i + 1) * w + j] >= table[i * w + j + 1])
-      out.push({ op: "-", text: a[i++] });
-    else out.push({ op: "+", text: b[j++] });
+export function diffLines(before: string, after: string, ignore: DiffOptions = {}): DiffLine[] {
+  const A = textLines(before), B = textLines(after);
+  if (A.length + B.length > 200_000)
+    throw Error("줄 수가 너무 많습니다. 두 글을 합쳐 200,000줄 이하로 줄여 주세요.");
+  // Equal lines get equal numbers, so that comparing them is cheap.
+  const ids = new Map<string, number>();
+  const number = (s: string) => {
+    if (ignore.space) s = s.replace(/\s+/g, "");
+    if (ignore.letters) s = s.toLowerCase();
+    let id = ids.get(s);
+    if (id === undefined) ids.set(s, (id = ids.size));
+    return id;
+  };
+  const a = A.map(number), b = B.map(number);
+  const same = new Int32Array(a.length).fill(-1);
+  // Stretches that still have to be compared.
+  const open: [number, number, number, number][] = [[0, a.length, 0, b.length]];
+  while (open.length) {
+    let [a0, a1, b0, b1] = open.pop()!;
+    while (a0 < a1 && b0 < b1 && a[a0] === b[b0]) same[a0++] = b0++;
+    while (a0 < a1 && b0 < b1 && a[a1 - 1] === b[b1 - 1]) same[--a1] = --b1;
+    const n = a1 - a0, m = b1 - b0;
+    if (!n || !m) continue;
+    if (n * m <= 4_000_000) {
+      const w = m + 1, table = new Uint32Array((n + 1) * w);
+      for (let i = n - 1; i >= 0; i--)
+        for (let j = m - 1; j >= 0; j--)
+          table[i * w + j] =
+            a[a0 + i] === b[b0 + j]
+              ? table[(i + 1) * w + j + 1] + 1
+              : Math.max(table[(i + 1) * w + j], table[i * w + j + 1]);
+      for (let i = 0, j = 0; i < n && j < m; )
+        if (a[a0 + i] === b[b0 + j]) same[a0 + i++] = b0 + j++;
+        else if (table[(i + 1) * w + j] >= table[i * w + j + 1]) i++;
+        else j++;
+      continue;
+    }
+    // Too large for a table: lines that occur once on both sides, in the same
+    // order, divide it into smaller stretches.
+    const seen = new Map<number, [number, number, number, number]>();
+    for (let i = a0; i < a1; i++) {
+      const s = seen.get(a[i]);
+      if (s) s[0]++;
+      else seen.set(a[i], [1, i, 0, 0]);
+    }
+    for (let j = b0; j < b1; j++) {
+      const s = seen.get(b[j]);
+      if (s) {
+        s[2]++;
+        s[3] = j;
+      }
+    }
+    const pairs = [...seen.values()].filter((s) => s[0] === 1 && s[2] === 1).map((s) => [s[1], s[3]]);
+    const tails: number[] = [], from: number[] = new Array(pairs.length).fill(-1);
+    pairs.forEach(([, j], k) => {
+      let lo = 0, hi = tails.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (pairs[tails[mid]][1] < j) lo = mid + 1;
+        else hi = mid;
+      }
+      if (lo) from[k] = tails[lo - 1];
+      tails[lo] = k;
+    });
+    if (!tails.length) continue;
+    const chain: number[][] = [];
+    for (let k = tails[tails.length - 1]; k >= 0; k = from[k]) chain.push(pairs[k]);
+    chain.reverse();
+    let pa = a0, pb = b0;
+    for (const [i, j] of chain) {
+      same[i] = j;
+      open.push([pa, i, pb, j]);
+      [pa, pb] = [i + 1, j + 1];
+    }
+    open.push([pa, a1, pb, b1]);
   }
-  while (i < a.length) out.push({ op: "-", text: a[i++] });
-  while (j < b.length) out.push({ op: "+", text: b[j++] });
+  const out: DiffLine[] = [];
+  let j = 0;
+  for (let i = 0; i <= A.length; i++) {
+    const to = i < A.length ? same[i] : B.length;
+    if (to < 0) {
+      out.push({ op: "-", text: A[i], a: i + 1, b: 0 });
+      continue;
+    }
+    while (j < to) out.push({ op: "+", text: B[j], a: 0, b: ++j });
+    if (i < A.length) {
+      out.push({ op: " ", text: B[j], a: i + 1, b: j + 1, ...(A[i] !== B[j] ? { old: A[i] } : {}) });
+      j++;
+    }
+  }
   return out;
 }
 

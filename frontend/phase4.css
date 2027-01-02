@@ -95,8 +95,8 @@
 .post .text pre {
   white-space: pre;
   overflow: auto;
-  background: #18181b;
-  color: #f3f3f6;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
   border-radius: 8px;
   margin: 4px 0;
   padding: 8px 10px;
@@ -179,9 +179,6 @@
 [data-theme="dark"] .workspace .warning {
   color: #fbbf24;
   background: #fbbf2422;
-}
-[data-theme="dark"] .post .text pre {
-  background: #0b0b0d;
 }
 [data-theme="dark"] .workspace .composeBox:focus-within {
   border-color: var(--brand);

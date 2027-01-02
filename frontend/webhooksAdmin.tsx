@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Bot, KeyRound, Plus, Power, Trash2 } from "lucide-react";
 import { useConfirm, RadioChips } from "./ui";
+import { CodeBlock } from "./codeView";
 import { CopyButton } from "./phase4";
 import { request, type Channel, type Webhook } from "./transport";
 
@@ -26,9 +27,9 @@ const base = () => {
 
 function Issued({ hook, close }: { hook: Webhook; close: () => void }) {
   const url = base() + (hook.url_path || "");
-  const sample =
-    "curl -k -X POST -H \"Content-Type: application/json\" -d '{\"text\":\"배포가 끝났습니다\"}' " +
-    url;
+  const text = "배포가 끝났습니다";
+  const sample = `curl -k -X POST -H "Content-Type: application/json" -d '${JSON.stringify({ text })}' ${url}`;
+  const payload = JSON.stringify({ text }, null, 2);
   return (
     <section className="webhookIssued" role="status" aria-label="발급된 웹훅 주소">
       <strong>{hook.name} 웹훅 주소</strong>
@@ -41,7 +42,8 @@ function Issued({ hook, close }: { hook: Webhook; close: () => void }) {
           닫기
         </button>
       </div>
-      <pre className="webhookSample">{sample}</pre>
+      <CodeBlock text={sample} tag="bash" />
+      <CodeBlock text={payload} tag="json" />
     </section>
   );
 }

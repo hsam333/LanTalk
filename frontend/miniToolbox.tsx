@@ -1,5 +1,36 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Pause, Play, RotateCcw, Wrench } from "lucide-react";
+import React, {
+  memo,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
+import {
+  ChevronDown,
+  ChevronUp,
+  Download,
+  FileUp,
+  Pause,
+  Play,
+  RotateCcw,
+  Wrench,
+  X,
+} from "lucide-react";
+import {
+  decodeText,
+  detectLanguage,
+  diffWords,
+  highlight,
+  highlightPattern,
+  pairLines,
+  type LangChoice,
+  type LangId,
+  type Line,
+  type Range,
+} from "./codeHighlight";
+import { CodeLine, CodeText, LangPicker } from "./codeView";
 import { Segments, walkChoices } from "./ui";
 import { CopyButton } from "./phase4";
 import { alertSound, usePrefs } from "./settings";
@@ -22,6 +53,7 @@ import {
   xmlFormat,
   xmlMinify,
   xmlValidate,
+  type DiffLine,
 } from "./toolboxUtils";
 
 // Seven small tools that work with no network at all. Everything runs on the
@@ -65,38 +97,349 @@ function Area({
   );
 }
 
+// One of the two texts: typed, pasted, or from a file. A file also says by its
+// name which language it is in.
+type Slot = { text: string; name: string; encoding: string };
+const MAX_FILE = 2 * 1024 * 1024;
+function DiffSlot({
+  label,
+  slot,
+  set,
+}: {
+  label: string;
+  slot: Slot;
+  set: (s: Slot) => void;
+}) {
+  const [over, hover] = useState(false),
+    [err, fail] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  async function load(file?: File) {
+    if (!file) return;
+    try {
+      if (file.size > MAX_FILE) throw Error("2MB 이하 파일만 비교할 수 있습니다.");
+      const { text, encoding } = decodeText(new Uint8Array(await file.arrayBuffer()));
+      set({ text, encoding, name: file.name });
+      fail("");
+    } catch (e) {
+      fail(message(e));
+    }
+  }
+  return (
+    <section
+      className="toolSlot"
+      aria-label={label + " 입력"}
+      data-over={over || undefined}
+      onDragEnter={(e) => e.dataTransfer.types.includes("Files") && hover(true)}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) hover(false);
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        // Read right here; the window's own handler would upload it.
+        e.preventDefault();
+        e.stopPropagation();
+        hover(false);
+        void load(e.dataTransfer.files[0]);
+      }}
+    >
+      <header>
+        <b>{label}</b>
+        {err ? (
+          <small role="alert" title={err}>
+            {err}
+          </small>
+        ) : (
+          <small title={slot.name}>{slot.name && slot.name + " · " + slot.encoding}</small>
+        )}
+        <button
+          type="button"
+          aria-label={label + " 파일 열기"}
+          title="파일 열기 (끌어 놓아도 됩니다)"
+          onClick={() => input.current?.click()}
+        >
+          <FileUp /> 파일
+        </button>
+        {(slot.text || slot.name) && (
+          <button
+            type="button"
+            aria-label={label + " 지우기"}
+            title="지우기"
+            onClick={() => {
+              set(blank);
+              fail("");
+            }}
+          >
+            <X />
+          </button>
+        )}
+        <input
+          ref={input}
+          hidden
+          type="file"
+          aria-label={label + " 파일 선택"}
+          onChange={(e) => {
+            void load(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+      </header>
+      <textarea
+        aria-label={label}
+        value={slot.text}
+        spellCheck={false}
+        wrap="off"
+        onChange={(e) => set({ ...slot, text: e.target.value })}
+      />
+    </section>
+  );
+}
+const blank: Slot = { text: "", name: "", encoding: "" };
+
+// What is drawn: a line that is on both sides, a changed line with the words
+// that changed, or a fold of unchanged lines.
+type Side = { no: number; line: Line; ranges?: Range[] };
+type Item =
+  | { kind: "row"; op: " " | "+" | "-"; a?: Side; b?: Side; block: number }
+  | { kind: "gap"; at: number; size: number };
+const AROUND = 3, PAGE = 2000;
+
+function diffItems(
+  rows: DiffLine[], left: Line[], right: Line[], split: boolean, only: boolean, opened: Set<number>,
+): { items: Item[]; starts: number[] } {
+  const items: Item[] = [], starts: number[] = [];
+  const a = (r: DiffLine, ranges?: Range[]): Side => ({ no: r.a, line: left[r.a - 1] ?? [], ranges });
+  const b = (r: DiffLine, ranges?: Range[]): Side => ({ no: r.b, line: right[r.b - 1] ?? [], ranges });
+  for (let i = 0; i < rows.length; ) {
+    let end = i;
+    while (end < rows.length && rows[end].op === " ") end++;
+    if (end > i) {
+      const from = i ? i + AROUND : i, to = end < rows.length ? end - AROUND : end;
+      const fold = only && to - from > 1 && !opened.has(i);
+      for (let k = i; k < end; k++) {
+        if (fold && k === from) {
+          items.push({ kind: "gap", at: i, size: to - from });
+          k = to - 1;
+          continue;
+        }
+        items.push({ kind: "row", op: " ", a: a(rows[k]), b: b(rows[k]), block: -1 });
+      }
+      i = end;
+      continue;
+    }
+    while (end < rows.length && rows[end].op !== " ") end++;
+    const dels = rows.slice(i, end).filter((r) => r.op === "-"), adds = rows.slice(i, end).filter((r) => r.op === "+");
+    const block = starts.length;
+    starts.push(items.length);
+    const pairs = pairLines(dels.map((r) => r.text), adds.map((r) => r.text));
+    const inDel = new Map<number, Range[]>(), inAdd = new Map<number, Range[]>();
+    for (const [x, y] of pairs) {
+      const d = diffWords(dels[x].text, adds[y].text);
+      if (!d) continue;
+      inDel.set(x, d.before);
+      inAdd.set(y, d.after);
+    }
+    if (!split) {
+      dels.forEach((r, k) => items.push({ kind: "row", op: "-", a: a(r, inDel.get(k)), block }));
+      adds.forEach((r, k) => items.push({ kind: "row", op: "+", b: b(r, inAdd.get(k)), block }));
+    } else {
+      // Lines that belong together stand side by side, the others fill up.
+      let x = 0, y = 0;
+      for (const [px, py] of [...pairs, [dels.length, adds.length]]) {
+        while (x < px || y < py)
+          items.push({
+            kind: "row", op: "-", block,
+            a: x < px ? a(dels[x], inDel.get(x++)) : undefined,
+            b: y < py ? b(adds[y], inAdd.get(y++)) : undefined,
+          });
+        if (px < dels.length)
+          items.push({ kind: "row", op: "-", block, a: a(dels[x], inDel.get(x++)), b: b(adds[y], inAdd.get(y++)) });
+      }
+    }
+    i = end;
+  }
+  return { items, starts };
+}
+const DiffRow = memo(function DiffRow({ item, split, here }: { item: Item & { kind: "row" }; split: boolean; here: boolean }) {
+  const cell = (s?: Side) => <span>{s && <CodeLine line={s.line} ranges={s.ranges} />}</span>;
+  if (!split)
+    return (
+      <div className="diffRow" data-op={item.op} data-here={here || undefined}>
+        <i>{item.a?.no}</i>
+        <i>{item.b?.no}</i>
+        <b aria-label={{ " ": "", "+": "추가", "-": "삭제" }[item.op]}>{{ " ": " ", "+": "+", "-": "−" }[item.op]}</b>
+        {cell(item.op === "-" ? item.a : item.b)}
+      </div>
+    );
+  const same = item.op === " ";
+  return (
+    <div className="diffRow" data-here={here || undefined}>
+      <i>{item.a?.no}</i>
+      <span data-op={same ? undefined : item.a ? "-" : "0"}>
+        {item.a && <CodeLine line={item.a.line} ranges={item.a.ranges} />}
+      </span>
+      <i>{item.b?.no}</i>
+      <span data-op={same ? undefined : item.b ? "+" : "0"}>
+        {item.b && <CodeLine line={item.b.line} ranges={item.b.ranges} />}
+      </span>
+    </div>
+  );
+});
+
 function Diff() {
-  const [a, setA] = useState(""),
-    [b, setB] = useState("");
+  const [a, setA] = useState(blank),
+    [b, setB] = useState(blank),
+    [view, setView] = useState("unified"),
+    [choice, choose] = useState<LangChoice>("auto"),
+    [space, setSpace] = useState(false),
+    [letters, setLetters] = useState(false),
+    [only, setOnly] = useState(false),
+    [opened, open] = useState<Set<number>>(new Set()),
+    [room, more] = useState(PAGE),
+    [at, go] = useState(-1);
+  const pane = useRef<HTMLDivElement>(null);
+  // Typing stays quick: the comparison follows when there is time.
+  const left = useDeferredValue(a), right = useDeferredValue(b);
   const result = useMemo(() => {
     try {
-      return { lines: diffLines(a, b), err: "" };
+      return { rows: diffLines(left.text, right.text, { space, letters }), err: "" };
     } catch (e) {
-      return { lines: [], err: message(e) };
+      return { rows: [], err: message(e) };
     }
-  }, [a, b]);
-  const changed = result.lines.filter((l) => l.op !== " ").length;
+  }, [left.text, right.text, space, letters]);
+  const foundA = useMemo(() => detectLanguage(left.text, left.name), [left]),
+    foundB = useMemo(() => detectLanguage(right.text, right.name), [right]);
+  const linesA = useMemo(() => highlight(left.text, choice === "auto" ? foundA : choice), [left.text, choice, foundA]),
+    linesB = useMemo(() => highlight(right.text, choice === "auto" ? foundB : choice), [right.text, choice, foundB]);
+  const split = view === "split";
+  const { items, starts } = useMemo(
+    () => diffItems(result.rows, linesA, linesB, split, only, opened),
+    [result, linesA, linesB, split, only, opened],
+  );
+  useEffect(() => {
+    open(new Set());
+    more(PAGE);
+    go(-1);
+    if (pane.current) pane.current.scrollTop = 0;
+  }, [result]);
+  const added = result.rows.filter((r) => r.op === "+").length,
+    removed = result.rows.filter((r) => r.op === "-").length;
+  function jump(d: number) {
+    if (!starts.length) return;
+    const to = at < 0 ? (d > 0 ? 0 : starts.length - 1) : (at + d + starts.length) % starts.length;
+    flushSync(() => {
+      go(to);
+      more((n) => Math.max(n, starts[to] + 200));
+    });
+    pane.current?.querySelector("[data-here]")?.scrollIntoView({ block: "center" });
+  }
+  const digits = String(Math.max(linesA.length, linesB.length, 10)).length;
+  const any = !!(left.text || right.text);
   return (
     <>
       <div className="toolPair">
-        <Area label="원본" value={a} set={setA} />
-        <Area label="비교 대상" value={b} set={setB} />
+        <DiffSlot label="원본" slot={a} set={setA} />
+        <DiffSlot label="비교 대상" slot={b} set={setB} />
       </div>
       {result.err && (
         <p role="alert" className="warning">
           {result.err}
         </p>
       )}
-      <small>변경 {changed}줄</small>
-      <pre className="diffView" aria-label="비교 결과">
-        {result.lines.map((l, i) => (
-          <div key={i} data-op={l.op}>
-            <b>{l.op}</b>
-            {l.text}
-          </div>
+      <div className="toolButtons diffBar">
+        <Segments
+          label="보기"
+          choices={{ unified: "통합 보기", split: "좌우 분할" }}
+          value={view}
+          onChange={setView}
+        />
+        <LangPicker
+          value={choice}
+          found={foundA === "none" ? foundB : foundA}
+          onChange={choose}
+        />
+        {(
+          [
+            ["공백 무시", space, setSpace],
+            ["대소문자 무시", letters, setLetters],
+            ["변경만 보기", only, setOnly],
+          ] as const
+        ).map(([name, on, set]) => (
+          <button type="button" key={name} aria-pressed={on} onClick={() => set(!on)}>
+            {name}
+          </button>
         ))}
-      </pre>
+        <small className="pushed" role="status">
+          {starts.length
+            ? `변경 ${at < 0 ? "" : at + 1 + " / "}${starts.length}곳 · +${added} −${removed}`
+            : any && !result.err && "차이 없음"}
+        </small>
+        <button type="button" aria-label="이전 변경" title="이전 변경" disabled={!starts.length} onClick={() => jump(-1)}>
+          <ChevronUp />
+        </button>
+        <button type="button" aria-label="다음 변경" title="다음 변경" disabled={!starts.length} onClick={() => jump(1)}>
+          <ChevronDown />
+        </button>
+        {any && !result.err && (
+          <CopyButton text={() => result.rows.map((r) => r.op + " " + r.text).join("\n")} label="결과 복사" />
+        )}
+      </div>
+      <div
+        ref={pane}
+        className="diffPane diffView"
+        data-view={view}
+        role="region"
+        aria-label="비교 결과"
+        tabIndex={0}
+        style={{ ["--digits" as string]: digits + "ch" }}
+      >
+        {!any && <p>두 글을 입력하거나 파일을 끌어 놓으면 여기에서 비교합니다.</p>}
+        {items.slice(0, room).map((it, i) =>
+          it.kind === "gap" ? (
+            <button
+              type="button"
+              key={"gap" + it.at}
+              onClick={() => open(new Set(opened).add(it.at))}
+            >
+              … {it.size.toLocaleString("ko-KR")}줄 펼치기
+            </button>
+          ) : (
+            <DiffRow key={i} item={it} split={split} here={at >= 0 && it.block === at} />
+          ),
+        )}
+        {items.length > room && (
+          <button type="button" onClick={() => more(room + PAGE)}>
+            다음 {Math.min(PAGE, items.length - room).toLocaleString("ko-KR")}줄 보기 (남은{" "}
+            {(items.length - room).toLocaleString("ko-KR")}줄)
+          </button>
+        )}
+      </div>
     </>
+  );
+}
+
+// A result with its colours; the text itself is what gets copied.
+function Result({ text, found }: { text: string; found: LangId }) {
+  const [choice, choose] = useState<LangChoice>("auto");
+  return (
+    <section className="toolResult">
+      <header>
+        <b>결과</b>
+        <LangPicker value={choice} found={text ? found : "none"} onChange={choose} />
+        {text && <CopyButton text={text} label="결과 복사" />}
+      </header>
+      <CodeText
+        text={text}
+        lang={choice === "auto" ? found : choice}
+        tabIndex={0}
+        role="region"
+        aria-label="결과"
+      />
+    </section>
   );
 }
 
@@ -104,17 +447,21 @@ function Structured() {
   const [kind, setKind] = useState("json"),
     [text, setText] = useState(""),
     [out, setOut] = useState(""),
+    [made, setMade] = useState<LangId>("json"),
     [note, setNote] = useState({ ok: true, text: "" });
+  const json = kind === "json";
   function run(job: (t: string) => string | void, done: string) {
     try {
       const result = job(text);
-      if (typeof result === "string") setOut(result);
+      if (typeof result === "string") {
+        setOut(result);
+        setMade(json ? "json" : "xml");
+      }
       setNote({ ok: true, text: done });
     } catch (e) {
       setNote({ ok: false, text: message(e) });
     }
   }
-  const json = kind === "json";
   return (
     <>
       <Segments
@@ -161,8 +508,7 @@ function Structured() {
           {note.text}
         </p>
       )}
-      <Area label="결과" value={out} readOnly />
-      {out && <CopyButton text={out} label="결과 복사" />}
+      <Result text={out} found={made} />
     </>
   );
 }
@@ -224,6 +570,15 @@ function Regex() {
   }, [pattern, flags, text]);
   const toggle = (f: string) =>
     setFlags(flags.includes(f) ? flags.replace(f, "") : flags + f);
+  const parts = useMemo(() => highlightPattern(pattern.slice(0, 300)), [pattern]);
+  // Where the matches are; an empty match has nothing to mark.
+  const marks = useMemo(
+    () =>
+      result.matches
+        .filter((m) => m.text)
+        .map((m): Range => [m.index, m.index + m.text.length]),
+    [result],
+  );
   return (
     <>
       <div className="toolPair">
@@ -249,7 +604,32 @@ function Regex() {
           ))}
         </div>
       </div>
+      {pattern && (
+        <div className="regexParts" role="group" aria-label="패턴 구조">
+          <code>
+            <CodeLine line={parts} />
+          </code>
+          {[
+            ["kw", "그룹"],
+            ["str", "문자 집합"],
+            ["num", "반복"],
+            ["fn", "이스케이프"],
+            ["warn", "위치"],
+          ]
+            .filter(([k]) => parts.some(([p]) => p === k))
+            .map(([k, name]) => (
+              <small key={k} className={"syn-" + k}>
+                {name}
+              </small>
+            ))}
+        </div>
+      )}
       <Area label="대상 텍스트" value={text} set={setText} />
+      {marks.length > 0 && (
+        <pre className="regexText" aria-label="일치한 부분">
+          <CodeLine line={[["plain", text]]} ranges={marks} />
+        </pre>
+      )}
       {result.err ? (
         <p role="alert" className="warning">
           {result.err}

@@ -36,6 +36,8 @@ import { bytes } from "./fileManager";
 import { saveBookmark } from "./bookmarks";
 import { DocSkeleton, motionEnabled, useDelayedFlag } from "./motion";
 import { ThemeToggle } from "./settings";
+import { diffWords, highlight, pairLines, type Range } from "./codeHighlight";
+import { CodeLine } from "./codeView";
 import { Modal, Segments, Toast, useConfirm } from "./ui";
 import { inspectWiki, bodyFiles, dropImages, type Format } from "./wikiConv";
 import { BodyFiles, DocIcon, IconPicker } from "./wikiParts";
@@ -1953,7 +1955,10 @@ function Diff({ before, after }: { before: string; after: string }) {
     const start = i;
     while (i < rows.length && rows[i].kind !== "same") i++;
     const { rest, format } = regroup(rows.slice(start, i));
-    rest.forEach((row, j) => out.push(<Row key={start + "-" + j} row={row} />));
+    const words = changedWords(rest);
+    rest.forEach((row, j) =>
+      out.push(<Row key={start + "-" + j} row={row} ranges={words.get(row)} />),
+    );
     if (format.length)
       out.push(
         <details key={"format" + start} className="wikiFormat">
@@ -1968,12 +1973,31 @@ function Diff({ before, after }: { before: string; after: string }) {
     return <p className="wikiEmpty">현재 본문과 내용이 같습니다.</p>;
   return <div className="wikiDiff">{out}</div>;
 }
-const Row = ({ row }: { row: Line }) => (
+// The words that differ between a removed line and the line it became.
+function changedWords(rows: Line[]) {
+  const dels = rows.filter((r) => r.kind === "del"),
+    adds = rows.filter((r) => r.kind === "add"),
+    out = new Map<Line, Range[]>();
+  for (const [i, j] of pairLines(dels.map((r) => r.text), adds.map((r) => r.text))) {
+    const words = diffWords(dels[i].text, adds[j].text);
+    if (!words) continue;
+    out.set(dels[i], words.before);
+    out.set(adds[j], words.after);
+  }
+  return out;
+}
+const Row = ({ row, ranges }: { row: Line; ranges?: Range[] }) => (
   <div data-kind={row.kind}>
     <b aria-label={{ same: "", add: "추가", del: "삭제" }[row.kind]}>
       {{ same: " ", add: "+", del: "−" }[row.kind]}
     </b>
-    <span>{row.text || " "}</span>
+    <span>
+      {row.text ? (
+        <CodeLine line={highlight(row.text, "markdown")[0]} ranges={ranges} />
+      ) : (
+        " "
+      )}
+    </span>
   </div>
 );
 

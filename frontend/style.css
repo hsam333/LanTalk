@@ -49,6 +49,23 @@
   --danger-ink: #c81e1e;
   --holiday: #c03a45;
   --active-ink: #166534;
+  /* Phase 45: code and changed lines, readable on --surface and --surface-2. */
+  --syn-kw: #6d28d9;
+  --syn-str: #116329;
+  --syn-num: #9a4406;
+  --syn-com: #575a66;
+  --syn-fn: #1d4ed8;
+  --syn-type: #0369a1;
+  --syn-key: #0f4c81;
+  --syn-op: #4b5563;
+  --syn-err: #b91c1c;
+  --syn-warn: #92400e;
+  --syn-info: #1d4ed8;
+  --syn-add-bg: #e6f6ec;
+  --syn-add-word: #b7ebca;
+  --syn-del-bg: #fdebec;
+  --syn-del-word: #fbc3c7;
+  --syn-hit: #fde68a;
 }
 html[data-theme="dark"] {
   --bg: #111113;
@@ -91,6 +108,22 @@ html[data-theme="dark"] {
   --danger-ink: var(--danger);
   --holiday: #ff9ba0;
   --active-ink: #4ade80;
+  --syn-kw: #c4b5fd;
+  --syn-str: #86efac;
+  --syn-num: #fdba74;
+  --syn-com: #9ca3af;
+  --syn-fn: #93c5fd;
+  --syn-type: #7dd3fc;
+  --syn-key: #a5b4fc;
+  --syn-op: #a1a1aa;
+  --syn-err: #fca5a5;
+  --syn-warn: #fcd34d;
+  --syn-info: #93c5fd;
+  --syn-add-bg: rgba(34, 197, 94, 0.14);
+  --syn-add-word: rgba(34, 197, 94, 0.36);
+  --syn-del-bg: rgba(248, 113, 113, 0.15);
+  --syn-del-word: rgba(248, 113, 113, 0.38);
+  --syn-hit: rgba(250, 204, 21, 0.34);
 }
 body {
   font-family: "Malgun Gothic", sans-serif;

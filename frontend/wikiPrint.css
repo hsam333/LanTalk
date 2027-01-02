@@ -69,6 +69,12 @@
     font-size: 11pt;
   }
   /* Nothing scrolls on paper: a long block runs on over the pages. */
+  .lmPrint .codeBlock {
+    border-color: #ccc;
+    background: #f7f7f8;
+    break-inside: auto;
+  }
+  .lmPrint .wikiText .codeBlock > pre,
   .lmPrint .wikiText pre {
     max-height: none;
     overflow: visible;

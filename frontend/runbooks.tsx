@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -37,6 +37,8 @@ import {
 } from "./transport";
 import { useServerList } from "./chatExtras";
 import { Combo } from "./combo";
+import { splitFences } from "./codeHighlight";
+import { CodeBlock, NoteText } from "./codeView";
 import { Attachment, Preview, previewUrl, useAttachments, Viewer } from "./extras";
 import {
   message,
@@ -1770,6 +1772,11 @@ function StepCard({
       action: () => void act(() => patch({ remove_file_ids: [f.id] })),
     });
 
+  // Code in the result, as it will read once the step is closed.
+  const codes = useMemo(
+    () => splitFences(s.result_note).filter((p) => p.code),
+    [s.result_note],
+  );
   return (
     <li
       ref={card}
@@ -1793,7 +1800,7 @@ function StepCard({
         {s.require_evidence && <em>증빙 필수</em>}
         {s.require_signoff && <em>승인 필수</em>}
       </header>
-      {s.guide && <p className="runGuide">{s.guide}</p>}
+      {s.guide && <NoteText className="runGuide" text={s.guide} />}
       <div className="runBar">
         <Segments
           label={`단계 ${number} 상태`}
@@ -1831,7 +1838,11 @@ function StepCard({
           </small>
         )}
       </div>
-      {(!fixed || s.result_note) && (
+      {fixed && codes.length > 0 ? (
+        <div role="group" aria-label={`단계 ${number} 결과`}>
+          <NoteText className="runGuide" text={s.result_note} />
+        </div>
+      ) : (!fixed || s.result_note) && (
         <AutoText
           label={`단계 ${number} 결과`}
           max={4000}
@@ -1849,6 +1860,7 @@ function StepCard({
           }
         />
       )}
+      {!fixed && codes.map((c, i) => <CodeBlock key={i} text={c.text} tag={c.lang} />)}
       <Evidence files={s.files} remove={fixed || busy ? undefined : discard} />
       {att.progress}
       {!fixed && (
@@ -2023,14 +2035,14 @@ const Sheet = ({
         <h3>
           {i + 1}. {s.title} · {stepStates[s.status]}
         </h3>
-        {s.guide && <p className="runGuide">{s.guide}</p>}
+        {s.guide && <NoteText className="runGuide" text={s.guide} />}
         <p>
           담당: {s.assignee_name || "미지정"}
           {s.status === "done" && ` · 완료: ${s.done_by_name} (${stamp(s.done_at)})`}
           {s.require_signoff &&
             ` · 승인: ${s.signoff_by ? `${s.signoff_by_name} (${stamp(s.signoff_at)})` : "미승인"}`}
         </p>
-        {s.result_note && <p>결과: {s.result_note}</p>}
+        {s.result_note && <NoteText className="runGuide" lead="결과: " text={s.result_note} />}
         {s.files.map((f) =>
           shots[f.id] ? (
             <figure key={f.id}>

@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { Modal, Segments, useConfirm } from "./ui";
+import { NoteText } from "./codeView";
 import { Attachments, useAttachments } from "./extras";
 import {
   request,
@@ -295,7 +296,7 @@ function MemoCard({
           <Trash2 />
         </button>
       </header>
-      {m.content && <p className="memoText">{m.content}</p>}
+      {m.content && <NoteText className="memoText" text={m.content} />}
       {m.items.length > 0 && (
         <ul className="memoItems">
           {m.items.map((it, i) => (

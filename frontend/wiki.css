@@ -599,16 +599,13 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   background: var(--accent-soft);
 }
 .wikiText pre {
-  padding: 8px 38px 8px 10px;
+  padding: 8px 10px;
   max-height: 60vh;
   overflow: auto;
   white-space: pre;
-  color: #f3f3f6;
-  background: #18181b;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
   border-radius: 8px;
-}
-[data-theme="dark"] .wikiText pre {
-  background: #0b0b0d;
 }
 .wikiText pre code {
   padding: 0;
@@ -1308,10 +1305,10 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   overflow-wrap: anywhere;
 }
 .wikiDiff [data-kind="add"] {
-  background: #2aa98326;
+  background: var(--syn-add-bg);
 }
 .wikiDiff [data-kind="del"] {
-  background: #d9563c22;
+  background: var(--syn-del-bg);
 }
 .wikiDiff .wikiGap {
   justify-content: center;
@@ -1591,6 +1588,9 @@ body:has(dialog[open]) .wikiBody .wikiScroll {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   position: relative;
+}
+.wikiText.rtBody pre {
+  margin: 0.55em 0;
 }
 .rtBody p:empty::after,
 .rtBody p > br.ProseMirror-trailingBreak:only-child {

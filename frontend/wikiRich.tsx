@@ -68,6 +68,8 @@ import {
 } from "./wikiConv";
 import { extensions, WikiImage } from "./wikiSchema";
 import { tableFromTsv, tablesFromHtml } from "./wikiPaste";
+import { detectLanguage, resolveLangAlias, tagOf } from "./codeHighlight";
+import { LangPicker } from "./codeView";
 import { Viewer } from "./extras";
 import { desktop, type FileMeta } from "./transport";
 
@@ -1709,24 +1711,14 @@ const Rich = React.forwardRef<RichHandle, Props>(function Rich(props, ref) {
         {drop("삽입", <Plus />, insert)}
         {e.isActive("codeBlock") && (
           <>
-            <button
-              type="button"
-              className="rtText"
-              onClick={() =>
-                setPrompt({
-                  label: "코드 언어",
-                  value: e.getAttributes("codeBlock").language || "",
-                  done: (v) =>
-                    chain()
-                      .updateAttributes("codeBlock", {
-                        language: v.trim() || null,
-                      })
-                      .run(),
-                })
+            <LangPicker
+              value={resolveLangAlias(e.getAttributes("codeBlock").language) ?? "auto"}
+              written={e.getAttributes("codeBlock").language || undefined}
+              found={detectLanguage(e.state.selection.$from.parent.textContent)}
+              onChange={(v) =>
+                chain().updateAttributes("codeBlock", { language: tagOf(v) }).run()
               }
-            >
-              {e.getAttributes("codeBlock").language || "언어"}
-            </button>
+            />
             <button
               type="button"
               className="rtText"

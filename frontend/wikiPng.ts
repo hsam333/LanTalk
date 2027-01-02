@@ -44,6 +44,9 @@ const css = `
  white-space:pre-wrap;font:13px/1.55 Consolas,"D2Coding",monospace}
 .lmPng code{font-family:Consolas,"D2Coding",monospace;background:#f1f5f9;border-radius:3px;padding:0 3px}
 .lmPng pre code{background:none;padding:0}
+.lmPng .syn-kw,.lmPng .syn-tag{color:#6d28d9}.lmPng .syn-str{color:#116329}.lmPng .syn-num{color:#9a4406}
+.lmPng .syn-com{color:#575a66}.lmPng .syn-fn,.lmPng .syn-info{color:#1d4ed8}.lmPng .syn-type,.lmPng .syn-attr{color:#0369a1}
+.lmPng .syn-key{color:#0f4c81}.lmPng .syn-op{color:#4b5563}.lmPng .syn-err{color:#b91c1c}.lmPng .syn-warn{color:#92400e}
 .lmPng table{border-collapse:collapse;margin:.7em 0;max-width:100%}
 .lmPng table.ltFixed{table-layout:fixed}
 .lmPng th,.lmPng td{border:1px solid #cbd5e1;padding:5px 9px;vertical-align:top;text-align:left}
@@ -151,7 +154,7 @@ async function article(
     root.unmount();
   }
   box.querySelectorAll("details").forEach((d) => (d.open = true));
-  box.querySelectorAll(".codeBlock > button, svg").forEach((e) => e.remove());
+  box.querySelectorAll(".codeBlock > header, svg").forEach((e) => e.remove());
   for (const button of box.querySelectorAll<HTMLElement>("[data-file]")) {
     signal.throwIfAborted();
     const src = await original(page.id, button.dataset.file!, signal);

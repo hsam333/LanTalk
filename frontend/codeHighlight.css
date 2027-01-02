@@ -1,0 +1,104 @@
+/* Phase 45: code. The colours are --syn-* in style.css, readable on both
+   grounds in both themes. */
+.syn-kw { color: var(--syn-kw); }
+.syn-str { color: var(--syn-str); }
+.syn-num { color: var(--syn-num); }
+.syn-com { color: var(--syn-com); }
+.syn-fn { color: var(--syn-fn); }
+.syn-type { color: var(--syn-type); }
+.syn-tag { color: var(--syn-kw); }
+.syn-attr { color: var(--syn-type); }
+.syn-op { color: var(--syn-op); }
+.syn-key { color: var(--syn-key); }
+.syn-err { color: var(--syn-err); font-weight: 700; }
+.syn-warn { color: var(--syn-warn); font-weight: 700; }
+.syn-info { color: var(--syn-info); font-weight: 700; }
+
+.codeBlock { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); color: var(--ink); overflow: hidden; }
+.workspace :is(.codeBlock, .toolSlot, .toolResult) > header { margin: 0; }
+.workspace .codeBlock > header, .codeBlock > header { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 26px; padding: 1px 3px 1px 4px; border-bottom: 1px solid var(--line); }
+.workspace .codeBlock > header button { min-height: 22px; margin: 0; padding: 1px 6px; color: var(--muted); background: none; font-size: 11.5px; font-weight: 500; }
+.workspace .codeBlock > header button:where(:not(:disabled)):hover { color: var(--ink); background: var(--hover); }
+:is(.post .text, .wikiText, .workspace, .lmPrint) .codeBlock > pre { margin: 0; padding: 7px 10px; max-height: 40vh; overflow: auto; overscroll-behavior: contain; border: 0; border-radius: 0; background: none; color: inherit; white-space: pre; font: 12.5px/1.55 Consolas, "D2Coding", "Malgun Gothic", monospace; letter-spacing: 0; tab-size: 4; }
+.wikiText .codeBlock > pre { max-height: 60vh; }
+.codeBlock > pre:focus { outline: none; }
+.codeBlock > pre:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+:is(.post .text, .wikiText, .workspace, .lmPrint) .codeBlock > pre code { padding: 0; border-radius: 0; background: none; color: inherit; font: inherit; letter-spacing: 0; }
+
+.langPicker { display: inline-flex; min-width: 0; }
+.langPicker > button { gap: 3px; white-space: nowrap; }
+.langPicker svg { width: 12px; height: 12px; }
+.comboList.langList { width: max-content; min-width: 168px; overscroll-behavior: contain; }
+
+/* The viewer of text files: only the lines scroll. */
+.panel.textViewer { width: min(960px, 95vw); height: min(84vh, 780px); }
+.textViewer > .modalBody { display: flex; flex-direction: column; padding: 0; overflow: hidden; scrollbar-gutter: auto; }
+.textViewer > .modalBody > .stretchBody { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; min-height: 0; padding: 0; margin: 0; }
+.textViewer .modalHead h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.textViewer .modalBody :is(.warning, .emptyState) { margin: 14px; }
+.textBar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.textBar > small { color: var(--muted); white-space: nowrap; }
+.textFind { display: inline-flex; align-items: center; gap: 3px; margin-left: auto; }
+.textFind input { width: 180px; margin: 0; }
+.textFind small { min-width: 62px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
+.textLines { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--surface-2); font: 12.5px/19px Consolas, "D2Coding", "Malgun Gothic", monospace; letter-spacing: 0; tab-size: 8; }
+.textLines:focus { outline: none; }
+.textLines:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.textRow { display: flex; height: 19px; white-space: pre; }
+.textRow:hover { background: var(--hover); }
+.textRow > i { position: sticky; left: 0; flex: none; box-sizing: content-box; width: var(--digits); padding: 0 8px 0 10px; margin-right: 10px; border-right: 1px solid var(--line); background: var(--surface-2); color: var(--muted); font-style: normal; text-align: right; user-select: none; }
+.textRow code { font: inherit; letter-spacing: 0; }
+.textRow mark, .regexText mark { border-radius: 2px; background: var(--syn-hit); color: inherit; }
+.textRow mark[data-on] { outline: 2px solid var(--brand); }
+
+/* Two versions of a text. */
+.diffPane { min-width: 0; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font: 12.5px/1.55 Consolas, "D2Coding", "Malgun Gothic", monospace; letter-spacing: 0; tab-size: 4; }
+.diffRow { display: grid; grid-template-columns: calc(var(--digits) + 12px) calc(var(--digits) + 8px) 2ch minmax(0, 1fr); padding-right: 8px; }
+.diffRow > i { padding: 0 6px 0 2px; color: var(--muted); font-style: normal; text-align: right; user-select: none; }
+.diffRow > b { color: var(--muted); font-weight: 400; user-select: none; }
+.diffRow > span { min-width: 0; min-height: 1.55em; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diffPane[data-view="split"] .diffRow { grid-template-columns: calc(var(--digits) + 16px) minmax(0, 1fr) calc(var(--digits) + 16px) minmax(0, 1fr); padding: 0; }
+.diffPane[data-view="split"] .diffRow > i { padding-right: 9px; }
+.diffPane[data-view="split"] .diffRow > span { padding-right: 6px; }
+.diffPane[data-view="split"] .diffRow > i:nth-of-type(2) { border-left: 1px solid var(--line-strong); }
+.diffRow[data-op="+"], .diffRow > [data-op="+"] { background: var(--syn-add-bg); }
+.diffRow[data-op="-"], .diffRow > [data-op="-"] { background: var(--syn-del-bg); }
+.diffRow > [data-op="0"] { background: var(--surface-2); }
+.diffRow[data-here] > :first-child { box-shadow: inset 3px 0 var(--brand); }
+:is([data-op="+"], [data-kind="add"]) mark { border-radius: 2px; background: var(--syn-add-word); color: inherit; }
+:is([data-op="-"], [data-kind="del"]) mark { border-radius: 2px; background: var(--syn-del-word); color: inherit; }
+.workspace .diffPane > button { width: 100%; min-height: 24px; justify-content: center; border-radius: 0; border-block: 1px solid var(--line); background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 400; }
+.workspace .diffPane > button:hover { color: var(--ink); }
+.diffPane > p { margin: 0; padding: 14px; color: var(--muted); text-align: center; }
+
+/* The toolbox around them. */
+.toolSlot { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(64px, 1fr); gap: 4px; min-width: 0; }
+.toolSlot > header { display: flex; align-items: center; gap: 4px; min-height: 26px; }
+.toolSlot > header b { flex: none; font-size: 12.5px; font-weight: 600; }
+.toolSlot > header small { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.toolSlot[data-over] textarea { border-color: var(--brand); background: var(--accent-soft); }
+.toolSlot textarea { margin: 0; white-space: pre; }
+.toolBody > .toolPair:has(.toolSlot) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.toolboxWin .toolBody > .toolPair:has(.toolSlot) { flex: 1 1 96px; min-height: 96px; }
+.diffBar .segments legend { position: absolute; clip-path: inset(50%); }
+.toolboxWin .toolBody > .diffPane { flex: 2.4 1 150px; min-height: 150px; }
+.toolBody .segments { margin: 0; }
+.toolBody > .toolButtons > small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.toolButtons > .pushed { margin-left: auto; }
+.toolResult { display: flex; flex: 1 1 130px; flex-direction: column; gap: 4px; min-width: 0; min-height: 110px; }
+.toolResult > header { display: flex; align-items: center; gap: 6px; min-height: 26px; }
+.toolResult > header b { margin-right: auto; font-size: 12.5px; font-weight: 400; }
+.toolResult > pre { flex: 1 1 0; min-height: 0; margin: 0; padding: 7px 10px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); white-space: pre; font: 12.5px/1.55 Consolas, "D2Coding", "Malgun Gothic", monospace; letter-spacing: 0; }
+.toolResult code { font: inherit; }
+.regexParts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-height: 22px; }
+.regexParts code { overflow-wrap: anywhere; font: 13px/1.5 Consolas, "D2Coding", monospace; letter-spacing: 0; }
+.regexParts small { font-size: 11.5px; font-weight: 400; }
+.regexText { margin: 0; max-height: 9em; overflow: auto; overscroll-behavior: contain; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.55 Consolas, "D2Coding", "Malgun Gothic", monospace; letter-spacing: 0; }
+.regexText mark[data-odd] { box-shadow: inset 0 -2px var(--syn-num); }
+.memoText + .codeBlock, .codeBlock + .memoText, .runGuide + .codeBlock, .codeBlock + .runGuide { margin-top: 4px; }
+
+.attachment:has(> .peek) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.attachment:has(> .peek) > :not(dialog) { margin: 0; }
+@media print {
+  .codeBlock > header { display: none; }
+}

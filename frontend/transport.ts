@@ -10,7 +10,7 @@ export type FileMeta = {
 export type Selection = { Key: string; Name: string };
 export type NativePrefs = { Close: string; Startup: boolean; Warning: string };
 // The one version of this build; versions.test.mjs holds the other three to it.
-export const APP_VERSION = "0.44.0.0";
+export const APP_VERSION = "0.45.0.0";
 let serverVersion = "";
 export const serverVersionSeen = () => serverVersion;
 export function noteServerVersion(v: unknown) {
@@ -114,6 +114,8 @@ type Native = {
   CancelFile: (id: string) => Promise<void>;
   FinishFile: (id: string) => Promise<string>;
   Preview: (id: string) => Promise<string>;
+  // The bytes of a small text file as base64.
+  PreviewText: (id: string) => Promise<string>;
   WikiOriginalImage: (page: string, id: string) => Promise<string>;
   CancelWikiOriginalImage: () => Promise<void>;
   Download: (

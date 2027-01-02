@@ -5,6 +5,7 @@ import React, { memo, useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import { useCopy } from "./copy";
 import { ChatLink, plainLinks, splitLinks } from "./links";
+import { FencedCode } from "./codeView";
 import { pref, alertSound } from "./settings";
 import { NewPassword, fields } from "./password";
 import {
@@ -48,18 +49,7 @@ export const MessageText = memo(function MessageText({
       <Markdown
         remarkPlugins={plugins}
         components={{
-          pre: ({ children }) => (
-            <div className="codeBlock">
-              <CopyButton
-                text={String(
-                  (children as React.ReactElement<{ children: string }>).props
-                    .children,
-                )}
-                code
-              />
-              <pre>{children}</pre>
-            </div>
-          ),
+          pre: FencedCode,
           img: ({ alt }) => <span>[이미지 · {alt || "자동 표시 안 함"}]</span>,
           // The real address stays in sight when the label says otherwise.
           a: ({ children, href }) => {
@@ -460,7 +450,8 @@ export function CopyButton({
   code = false,
   label,
 }: {
-  text: string;
+  // A long text is only put together when it is asked for.
+  text: string | (() => string);
   code?: boolean;
   label?: string;
 }) {
@@ -469,7 +460,7 @@ export function CopyButton({
     <>
       <button
         aria-label={label || (code ? "코드 복사" : "메시지 복사")}
-        onClick={() => void copy(text)}
+        onClick={() => void copy(typeof text === "string" ? text : text())}
       >
         {note?.ok ? <Check className="copied" /> : <Copy />}
         {label}

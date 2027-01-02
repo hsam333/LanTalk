@@ -88,25 +88,6 @@
   position: absolute;
   clip-path: inset(100%);
 }
-.codeBlock {
-  position: relative;
-}
-.codeBlock > button {
-  position: absolute;
-  top: 4px;
-  right: 6px;
-}
-.workspace .codeBlock > button {
-  color: #fff;
-  background: #3f3f46;
-}
-.workspace .codeBlock > button:where(:not(:disabled)):hover {
-  color: #fff;
-  background: #52525b;
-}
-.post .text .codeBlock pre {
-  padding-right: 38px;
-}
 .gallery {
   display: grid;
   max-width: 360px;

@@ -9,6 +9,7 @@ import {
   Rows3,
   Copy,
   ExternalLink,
+  FileSearch,
   RefreshCw,
   MoreVertical,
   Trash2,
@@ -22,11 +23,19 @@ import {
   BookOpen,
   Bookmark,
 } from "lucide-react";
-import { desktop, request, type Channel, type Post } from "./transport";
+import {
+  desktop,
+  request,
+  type Channel,
+  type FileMeta,
+  type Post,
+} from "./transport";
 import { saveBookmark } from "./bookmarks";
 import { Segments, Modal, Toast, menuPoint, useConfirm } from "./ui";
 import { Combo, type Option } from "./combo";
 import { bytes } from "./fileManager";
+import { isTextFile } from "./codeHighlight";
+import { TextViewer } from "./codeView";
 import { Attachment, Preview, Viewer } from "./extras";
 import { RowsSkeleton, useDelayedFlag } from "./motion";
 import { DownloadPanel, startDownload, startDownloads } from "./downloads";
@@ -171,6 +180,7 @@ export function FileBrowserModal({
     [err, error] = useState(""),
     [expanded, expand] = useState<Set<string>>(new Set()),
     [viewer, setViewer] = useState(-1),
+    [reading, read] = useState<FileMeta>(),
     [menu, setMenu] = useState<{ x: number; y: number; item: FileItem }>(),
     [toast, tell] = useState({ text: "", key: 0 }),
     [selected, choose] = useState<Set<string>>(new Set()),
@@ -703,14 +713,19 @@ export function FileBrowserModal({
                     <button
                       className="fbThumb"
                       aria-label={
-                        f.name + (f.preview ? " 미리보기" : " (미리보기 없음)")
+                        f.name +
+                        (f.preview
+                          ? " 미리보기"
+                          : isTextFile(f)
+                            ? " 내용 보기"
+                            : " (미리보기 없음)")
                       }
                       onClick={() =>
                         f.preview
                           ? setViewer(images.findIndex((i) => i.id === f.id))
-                          : undefined
+                          : read(toMeta(f))
                       }
-                      disabled={!f.preview}
+                      disabled={!f.preview && !isTextFile(f)}
                     >
                       {f.preview ? (
                         <Preview file={toMeta(f)} />
@@ -794,14 +809,19 @@ export function FileBrowserModal({
                     <button
                       className="fbThumb"
                       aria-label={
-                        f.name + (f.preview ? " 미리보기" : " (미리보기 없음)")
+                        f.name +
+                        (f.preview
+                          ? " 미리보기"
+                          : isTextFile(f)
+                            ? " 내용 보기"
+                            : " (미리보기 없음)")
                       }
                       onClick={() =>
                         f.preview
                           ? setViewer(images.findIndex((i) => i.id === f.id))
-                          : undefined
+                          : read(toMeta(f))
                       }
-                      disabled={!f.preview}
+                      disabled={!f.preview && !isTextFile(f)}
                     >
                       {f.preview ? (
                         <Preview file={toMeta(f)} />
@@ -874,6 +894,16 @@ export function FileBrowserModal({
               <Image /> 이미지 미리보기
             </button>
           )}
+          {!menu.item.preview && isTextFile(menu.item) && (
+            <button
+              onClick={() => {
+                read(toMeta(menu.item));
+                setMenu(undefined);
+              }}
+            >
+              <FileSearch /> 내용 보기
+            </button>
+          )}
           <button
             onClick={() => {
               copyName(menu.item);
@@ -913,6 +943,7 @@ export function FileBrowserModal({
           close={() => setViewer(-1)}
         />
       )}
+      {reading && <TextViewer file={reading} close={() => read(undefined)} />}
       <DownloadPanel />
       {toast.text && <Toast key={toast.key} text={toast.text} />}
       {dialog}

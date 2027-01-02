@@ -5,7 +5,7 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { Meter, motionEnabled } from "./motion";
-import { Download, Paperclip, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Download, FileSearch, Paperclip, X, ZoomIn, ZoomOut } from "lucide-react";
 import {
   desktop,
   request,
@@ -15,6 +15,8 @@ import {
   type Selection,
 } from "./transport";
 
+import { isTextFile } from "./codeHighlight";
+import { TextViewer } from "./codeView";
 import { bytes } from "./fileManager";
 import { Modal } from "./ui";
 import { registerDropTarget } from "./drop";
@@ -318,7 +320,8 @@ export function Attachment({
   // For rows that already show the name and size.
   compact?: boolean;
 }) {
-  const [err, error] = useState("");
+  const [err, error] = useState(""),
+    [reading, read] = useState(false);
   const url = "/api/v1/files/" + f.id;
   const label = (
     <>
@@ -396,7 +399,20 @@ export function Attachment({
   return (
     <div className="attachment">
       {save}
+      {!compact && !f.deleted && isTextFile(f) && (
+        <button
+          type="button"
+          className="peek"
+          aria-label={f.name + " 내용 보기"}
+          title="내용 보기"
+          onClick={() => read(true)}
+        >
+          <FileSearch />
+          내용 보기
+        </button>
+      )}
       {err && <small role="alert">{err}</small>}
+      {reading && <TextViewer file={f} close={() => read(false)} />}
     </div>
   );
 }

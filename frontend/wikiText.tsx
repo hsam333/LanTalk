@@ -9,7 +9,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { Preview, Viewer } from "./extras";
-import { CopyButton } from "./phase4";
+import { FencedCode } from "./codeView";
 import type { FileMeta } from "./transport";
 import { remarkWiki, type Format } from "./wikiConv";
 import { DocIcon, saveFile } from "./wikiParts";
@@ -88,18 +88,7 @@ const Body = memo(function Body({
         footnoteBackLabel: "본문으로",
       }}
       components={{
-        pre: ({ children }) => (
-          <div className="codeBlock">
-            <CopyButton
-              text={String(
-                (children as React.ReactElement<{ children?: string }>).props
-                  .children ?? "",
-              )}
-              code
-            />
-            <pre>{children}</pre>
-          </div>
-        ),
+        pre: FencedCode,
         table: ({ children, className, style }) => (
           <div className="wikiTable">
             <table className={className} style={style}>

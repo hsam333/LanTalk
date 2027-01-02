@@ -279,6 +279,40 @@ func (c *Client) Preview(id string) (string, error) {
 	}
 	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(b), nil
 }
+
+const maxTextPreview = 1 << 20
+
+// PreviewText preserves the original encoding for the shared frontend decoder.
+func (c *Client) PreviewText(id string) (string, error) {
+	u, err := uuid.Parse(id)
+	if err != nil {
+		return "", err
+	}
+	t, err := c.transfer()
+	if err != nil {
+		return "", err
+	}
+	resp, err := c.transferRequest(t, "GET", "files/"+u.String(), nil)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	const tooLarge = "미리보기는 1MB 이하 텍스트 파일만 지원합니다."
+	if resp.ContentLength > maxTextPreview {
+		// Never drain a potentially multi-gigabyte download in full.
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return "", errors.New(tooLarge)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxTextPreview+1))
+	if len(b) > maxTextPreview {
+		return "", errors.New(tooLarge)
+	}
+	if err != nil || !c.current(t) {
+		return "", errors.New("미리보기 실패")
+	}
+	return base64.StdEncoding.EncodeToString(b), nil
+}
+
 func (c *Client) cancelWikiOriginalLocked() {
 	c.originalGeneration++
 	if c.originalCancel != nil {
