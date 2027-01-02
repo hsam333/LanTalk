@@ -2,6 +2,7 @@ import React, {
   memo,
   useDeferredValue,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -15,7 +16,6 @@ import {
   Pause,
   Play,
   RotateCcw,
-  Wrench,
   X,
 } from "lucide-react";
 import {
@@ -34,7 +34,14 @@ import { CodeLine, CodeText, LangPicker } from "./codeView";
 import { Segments, walkChoices } from "./ui";
 import { CopyButton } from "./phase4";
 import { alertSound, usePrefs } from "./settings";
-import { ToolWinBar, useSync } from "./popup";
+import {
+  onToolboxNav,
+  ToolWinBar,
+  useSync,
+  utilityTools,
+  type UtilityTool,
+} from "./popup";
+import { ToolHelp } from "./toolHelp";
 import "./workspace.css";
 import "./phase4.css";
 import {
@@ -60,15 +67,6 @@ import {
 // text typed here; nothing is stored or sent.
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const tools = {
-  diff: "텍스트 비교",
-  json: "JSON / XML",
-  encode: "인코딩 · 해시",
-  regex: "정규식",
-  count: "글자 · 바이트",
-  qr: "QR 생성",
-  timer: "타이머",
-};
 
 function Area({
   label,
@@ -843,24 +841,48 @@ function Timer() {
   );
 }
 
-// The toolbox in its own window. It needs the server only to know that the
-// session is still there, so a lost connection changes nothing here.
+const views: Record<UtilityTool, () => React.ReactNode> = {
+  diff: Diff,
+  json: Structured,
+  encode: Encoding,
+  regex: Regex,
+  count: Counter,
+  qr: Qr,
+  timer: Timer,
+};
+
+// The seven tools share one window, which is named after the one it shows. It
+// needs the server only to know that the session is still there, so a lost
+// connection changes nothing here.
 export function ToolboxApp({ exit }: { exit: () => void }) {
   usePrefs();
   useSync(exit, () => {});
-  const [tool, setTool] = useState<keyof typeof tools>("diff");
-  const View = {
-    diff: Diff,
-    json: Structured,
-    encode: Encoding,
-    regex: Regex,
-    count: Counter,
-    qr: Qr,
-    timer: Timer,
-  }[tool];
+  const [tool, turn] = useState<UtilityTool>("diff"),
+    // A tool that was opened stays: what was typed and a running timer survive
+    // a look at another one.
+    [opened, keep] = useState<UtilityTool[]>([]);
+  function go(next: UtilityTool) {
+    turn(next);
+    keep((old) => (old.includes(next) ? old : [...old, next]));
+  }
+  // Before the first paint, so that the tool asked for is the first one seen.
+  useLayoutEffect(() => {
+    let asked = false;
+    const stop = onToolboxNav((next) => {
+      asked = true;
+      go(next);
+    });
+    if (!asked) go("diff");
+    return stop;
+  }, []);
+  const { name, Icon } = utilityTools[tool];
+  useEffect(() => {
+    document.title = name + " · 랜톡";
+    (window as any).runtime?.WindowSetTitle?.(document.title);
+  }, [name]);
   return (
     <div className="workspace toolWin toolboxWin">
-      <ToolWinBar icon={<Wrench aria-hidden="true" />} title="미니 툴박스" />
+      <ToolWinBar icon={<Icon aria-hidden="true" />} title={name} />
       <div className="modalBar">
         <div
           className="chipList"
@@ -868,26 +890,37 @@ export function ToolboxApp({ exit }: { exit: () => void }) {
           aria-label="도구"
           onKeyDown={walkChoices}
         >
-          {(Object.entries(tools) as [keyof typeof tools, string][]).map(
-            ([id, name]) => (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tool === id}
-                tabIndex={tool === id ? 0 : -1}
-                key={id}
-                onClick={() => setTool(id)}
-              >
-                {name}
-              </button>
-            ),
-          )}
+          {(Object.keys(utilityTools) as UtilityTool[]).map((id) => (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tool === id}
+              tabIndex={tool === id ? 0 : -1}
+              key={id}
+              onClick={() => go(id)}
+            >
+              {utilityTools[id].name}
+            </button>
+          ))}
         </div>
       </div>
+      <ToolHelp key={tool} tool={tool} />
       <div className="modalBody">
-        <div className="toolBody" role="tabpanel" aria-label={tools[tool]} key={tool}>
-          <View />
-        </div>
+        {opened.map((id) => {
+          const View = views[id];
+          return (
+            <div
+              className="toolBody"
+              role="tabpanel"
+              aria-label={utilityTools[id].name}
+              key={id}
+              data-tool={id}
+              hidden={tool !== id}
+            >
+              <View />
+            </div>
+          );
+        })}
       </div>
     </div>
   );

@@ -28,6 +28,7 @@ import {
   type Memo,
 } from "./transport";
 import type { PostRef } from "./chatExtras";
+import { ToolHelp } from "./toolHelp";
 
 // The owner's own notes, checklists, files and bookmarks. Only this user ever
 // receives them; the server hides them from every other account.
@@ -452,6 +453,7 @@ export function PersonalVault({
       title="개인 보관함"
       bar={
         <>
+          <ToolHelp tool="vault" />
           <small>나만 볼 수 있습니다. 다른 사용자와 관리자에게도 보이지 않습니다.</small>
           <Segments
             label="보관함 종류"

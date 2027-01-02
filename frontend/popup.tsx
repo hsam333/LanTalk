@@ -1,5 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Hash, LockKeyhole, UserRound } from "lucide-react";
+import {
+  Binary,
+  Braces,
+  CaseSensitive,
+  FileDiff,
+  Hash,
+  LockKeyhole,
+  QrCode,
+  Regex,
+  Timer,
+  UserRound,
+} from "lucide-react";
 import { ThemeToggle } from "./settings";
 import {
   desktop,
@@ -13,15 +24,27 @@ import {
 export const toolWindows = {
   wiki: { title: "공용 위키", width: 1140, height: 760 },
   calendar: { title: "팀 일정", width: 980, height: 680 },
-  toolbox: { title: "미니 툴박스", width: 880, height: 680 },
+  toolbox: { title: "도구", width: 880, height: 680 },
   whiteboard: { title: "화이트보드", width: 1140, height: 760 },
   diagram: { title: "다이어그램", width: 1200, height: 780 },
   workhub: { title: "업무 허브", width: 1100, height: 740 },
-  reconcile: { title: "CSV 대사기", width: 1180, height: 760 },
+  reconcile: { title: "CSV · 표 비교", width: 1180, height: 760 },
 };
 export type ToolWindow = keyof typeof toolWindows;
 export const isToolWindow = (mode: unknown): mode is ToolWindow =>
   typeof mode === "string" && Object.hasOwn(toolWindows, mode);
+
+// The small tools that share the toolbox window, in the order of its tabs.
+export const utilityTools = {
+  diff: { name: "텍스트 비교", Icon: FileDiff },
+  json: { name: "JSON / XML", Icon: Braces },
+  encode: { name: "인코딩 · 해시", Icon: Binary },
+  regex: { name: "정규식", Icon: Regex },
+  count: { name: "글자 · 바이트", Icon: CaseSensitive },
+  qr: { name: "QR 생성", Icon: QrCode },
+  timer: { name: "타이머", Icon: Timer },
+};
+export type UtilityTool = keyof typeof utilityTools;
 
 // Browser counterpart of the desktop window lock: one named window per tool.
 // An open window keeps its state and only comes forward.
@@ -113,13 +136,24 @@ export type HubNav = {
   run_id?: string;
 };
 const hubKey = "lm:nav:workhub";
-export function tellHub(nav: HubNav) {
+function tell(key: string, nav: object) {
   try {
-    localStorage.setItem(hubKey, JSON.stringify({ ...nav, ts: Date.now() }));
+    localStorage.setItem(key, JSON.stringify({ ...nav, ts: Date.now() }));
   } catch {}
 }
+export const tellHub = (nav: HubNav) => tell(hubKey, nav);
 export function onHubNav(go: (nav: HubNav) => void) {
   const { consume, stop } = take<HubNav>(hubKey, go);
+  consume();
+  return stop;
+}
+// The same for the toolbox window: which of its tools to show.
+const toolboxKey = "lm:nav:toolbox";
+export const tellToolbox = (tool: UtilityTool) => tell(toolboxKey, { tool });
+export function onToolboxNav(go: (tool: UtilityTool) => void) {
+  const { consume, stop } = take<{ tool: UtilityTool }>(toolboxKey, ({ tool }) => {
+    if (Object.hasOwn(utilityTools, tool)) go(tool);
+  });
   consume();
   return stop;
 }

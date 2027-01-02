@@ -167,7 +167,7 @@ func (c *Client) OpenCalendarWindow() error {
 }
 
 func (c *Client) OpenToolboxWindow() error {
-	return c.openWindow("미니 툴박스", "--popout", "--toolbox")
+	return c.openWindow("도구", "--popout", "--toolbox")
 }
 
 func (c *Client) OpenWhiteboardWindow() error {
@@ -179,7 +179,7 @@ func (c *Client) OpenWorkhubWindow() error {
 }
 
 func (c *Client) OpenReconcileWindow() error {
-	return c.openWindow("CSV 대사기", "--popout", "--"+reconcilePopout)
+	return c.openWindow("CSV · 표 비교", "--popout", "--"+reconcilePopout)
 }
 
 func (c *Client) OpenDiagramWindow() error {

@@ -892,12 +892,15 @@ html[data-reduce="yes"] img[data-fade] {
 body:has(dialog[open]) .toolWin > .modalBody { overflow: hidden; }
 
 /* What is typed into takes the height that is left. */
+.toolboxWin .toolBody[hidden] { display: none; }
 .toolboxWin .toolBody { display: flex; flex-direction: column; min-height: 100%; }
 .toolboxWin .toolBody > :is(label, .toolPair):has(textarea) { flex: 1 0 94px; min-height: 94px; }
 .toolboxWin .toolBody :is(label, .toolPair > label):has(textarea) { grid-template-rows: auto minmax(72px, 1fr); }
 .toolboxWin .toolBody textarea { height: 100%; resize: none; }
 .toolboxWin .timerFace { margin-top: auto; font-size: clamp(56px, 15vw, 120px); line-height: 1.2; }
 .toolboxWin .timerFace + .toolButtons { justify-content: center; margin-bottom: auto; }
+/* The whole code and its button stay in view in the smallest window. */
+@media (max-height: 560px) { .toolboxWin :is(.qrBox, .qrCanvas) { width: 176px; height: 176px; } }
 
 /* The whole board is always in view, as large as the window allows. */
 .whiteboardWin > .modalBody { display: flex; flex-direction: column; gap: 8px; padding-right: 16px; scrollbar-gutter: auto; }
@@ -913,8 +916,8 @@ body:has(dialog[open]) .toolWin > .modalBody { overflow: hidden; }
 .whiteboardWin .stageScroll { display: grid; flex: 1 1 0; min-height: 200px; place-items: center; container-type: size; }
 .whiteboardWin .canvasStage { width: min(100cqw, 160cqh - 2px); }
 
-/* Phase 41: the 협업 도구 menu in groups, each row with its own pin. */
-.launcher { width: 218px; }
+/* Phase 41: the 도구 menu in groups, each row with its own pin. */
+.launcher { width: 218px; overflow: hidden auto; overscroll-behavior: contain; }
 .launcher section + section { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
 .launcher h4 { margin: 0; padding: 4px 8px 2px; color: var(--muted); font-size: 11px; font-weight: 600; }
 .launchRow { display: flex; align-items: center; gap: 2px; }

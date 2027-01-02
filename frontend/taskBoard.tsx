@@ -8,6 +8,7 @@ import {
   type Task,
 } from "./transport";
 import type { PostRef } from "./chatExtras";
+import { ToolHelp } from "./toolHelp";
 
 // Personal and channel task board (3-column kanban). Calendar shows the due
 // dates read-only; every change is made here.
@@ -279,6 +280,7 @@ export function TaskBoard({
       title="업무 보드"
       bar={
         <>
+          <ToolHelp tool="tasks" />
           <RadioChips
             label="보드 범위"
             options={choices}

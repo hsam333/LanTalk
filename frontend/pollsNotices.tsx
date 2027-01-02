@@ -14,7 +14,6 @@ import {
   Check,
   ChevronDown,
   ClipboardCheck,
-  FileDiff,
   Inbox,
   LayoutGrid,
   ListTodo,
@@ -26,13 +25,19 @@ import {
   Plus,
   Trash2,
   PenTool,
+  Sheet,
   Workflow,
-  Wrench,
   X,
 } from "lucide-react";
 import { Modal, Segments, useConfirm, RadioChips } from "./ui";
 import { due, useReminders } from "./chatExtras";
-import type { HubNav, ToolWindow } from "./popup";
+import {
+  utilityTools,
+  type HubNav,
+  type ToolWindow,
+  type UtilityTool,
+} from "./popup";
+import { ToolHelp, type ToolId } from "./toolHelp";
 import {
   request,
   type Channel,
@@ -775,6 +780,7 @@ export function NoticeBoard({
       bar={
         !open && (
           <>
+            <ToolHelp tool="notices" />
             <Segments
               label="공지 종류"
               choices={{ all: "전체", global: "전체 공지", channel: "채널 공지" }}
@@ -871,15 +877,23 @@ export function NoticeBoard({
 // ---- the launcher ------------------------------------------------------------
 
 type Tool = {
-  id: string;
+  id: ToolId;
   name: string;
-  Icon: typeof Wrench;
+  Icon: typeof Sheet;
   // A dialog of this window, or a window of its own.
   modal?: "notices" | "tasks" | "vault";
   win?: ToolWindow;
   // The page of the work hub it opens.
   page?: HubNav["tab"];
+  // The tool the toolbox window shows.
+  tool?: UtilityTool;
 };
+const utility = (tool: UtilityTool): Tool => ({
+  id: tool,
+  ...utilityTools[tool],
+  win: "toolbox",
+  tool,
+});
 const launcher: [string, Tool[]][] = [
   [
     "업무 · 허브",
@@ -892,10 +906,13 @@ const launcher: [string, Tool[]][] = [
     ],
   ],
   [
-    "도구 · 분석",
+    "비교 · 코드",
     [
-      { id: "toolbox", name: "미니 툴박스", Icon: Wrench, win: "toolbox" },
-      { id: "reconcile", name: "CSV 대사기", Icon: FileDiff, win: "reconcile" },
+      { id: "reconcile", name: "CSV · 표 비교", Icon: Sheet, win: "reconcile" },
+      utility("diff"),
+      utility("json"),
+      utility("regex"),
+      utility("encode"),
     ],
   ],
   [
@@ -906,9 +923,11 @@ const launcher: [string, Tool[]][] = [
       { id: "vault", name: "개인 보관함", Icon: Bookmark, modal: "vault" },
     ],
   ],
+  ["편의", [utility("count"), utility("qr"), utility("timer")]],
 ];
 const allTools = launcher.flatMap(([, list]) => list);
 const pinsKey = "lm:pinnedTools";
+// Pins of tools that are gone, such as the old toolbox, are left out.
 function readPins(): string[] {
   try {
     const list = JSON.parse(localStorage.getItem(pinsKey) || "[]");
@@ -925,7 +944,7 @@ export function ToolsButton({
   openWindow,
 }: {
   open: (what: "notices" | "tasks" | "vault") => void;
-  openWindow: (what: ToolWindow, page?: HubNav["tab"]) => void;
+  openWindow: (what: ToolWindow, page?: HubNav["tab"], tool?: UtilityTool) => void;
 }) {
   const [menu, setMenu] = useState(false),
     [pins, setPins] = useState(readPins);
@@ -936,7 +955,7 @@ export function ToolsButton({
   const count: Record<string, number> = { workhub: waiting, notices: unread };
   const at = () => {
     const r = document
-      .querySelector<HTMLElement>('.brandTools [aria-label="협업 도구"]')
+      .querySelector<HTMLElement>(".brandTools .toolsEntry")
       ?.getBoundingClientRect();
     return { x: r ? r.left : 8, y: r ? r.bottom + 4 : 40 };
   };
@@ -961,8 +980,8 @@ export function ToolsButton({
     <>
       <button
         className="toolsEntry"
-        title="협업 도구"
-        aria-label="협업 도구"
+        title="도구"
+        aria-label="도구"
         aria-haspopup="menu"
         aria-expanded={menu}
         onClick={() => {
@@ -971,12 +990,12 @@ export function ToolsButton({
         }}
       >
         <LayoutGrid />
-        <span>협업 도구</span>
+        <span>도구</span>
         {waiting > 0 && <em className="unreadBadge">{waiting}</em>}
       </button>
       {menu && (
         <Modal
-          label="협업 도구"
+          label="도구"
           className="contextMenu launcher"
           close={() => setMenu(false)}
           at={at()}
@@ -984,7 +1003,7 @@ export function ToolsButton({
           {shown.map(([name, list], s) => (
             <section key={name} aria-label={name}>
               <h4>{name}</h4>
-              {list.map(({ id, name, Icon, modal, win, page }, i) => (
+              {list.map(({ id, name, Icon, modal, win, page, tool }, i) => (
                 <div className="launchRow" key={id}>
                   <button
                     data-focus={!s && !i ? true : undefined}
@@ -994,7 +1013,7 @@ export function ToolsButton({
                     onClick={() => {
                       setMenu(false);
                       if (modal) open(modal);
-                      else openWindow(win!, page);
+                      else openWindow(win!, page, tool);
                     }}
                   >
                     <Icon />

@@ -5,9 +5,9 @@ import {
   ClipboardPaste,
   Copy,
   Download,
-  FileDiff,
   FileUp,
   Play,
+  Sheet,
   X,
 } from "lucide-react";
 import {
@@ -33,6 +33,7 @@ import { saveTarget } from "./localSave";
 import { usePrefs } from "./settings";
 import { ToolWinBar, useSync } from "./popup";
 import { Modal, RadioChips, Segments } from "./ui";
+import { ToolHelp } from "./toolHelp";
 import "./workspace.css";
 import "./phase4.css";
 import "./reconcile.css";
@@ -154,7 +155,7 @@ function FileSlot({
         {table ? (
           <b title={table.name}>{table.name}</b>
         ) : (
-          <small>CSV · TSV · TXT 파일을 끌어 놓거나 선택하세요.</small>
+          <small>CSV · TSV 파일 선택 · 드롭, 또는 엑셀 표 붙여넣기</small>
         )}
         {table && (
           <button
@@ -183,7 +184,7 @@ function FileSlot({
           disabled={busy}
           onClick={() => paste(true)}
         >
-          <ClipboardPaste /> 붙여넣기
+          <ClipboardPaste /> {table ? "붙여넣기" : "엑셀 표 붙여넣기"}
         </button>
         {table && !pasted && (
           <Segments
@@ -542,7 +543,7 @@ export function ReconcileApp({ exit }: { exit: () => void }) {
     });
   const summaryText = () =>
     [
-      "[CSV 대사 결과]",
+      "[CSV · 표 비교 결과]",
       `기준: ${a!.name} (${number(sum!.rowsA)}행)`,
       `비교: ${b!.name} (${number(sum!.rowsB)}행)`,
       `키: ${sum!.keys.join(" + ")}`,
@@ -571,7 +572,8 @@ export function ReconcileApp({ exit }: { exit: () => void }) {
   );
   return (
     <div className="workspace toolWin csvWin">
-      <ToolWinBar icon={<FileDiff aria-hidden="true" />} title="CSV 대사기" />
+      <ToolWinBar icon={<Sheet aria-hidden="true" />} title="CSV · 표 비교" />
+      <ToolHelp tool="reconcile" />
       <div className="modalBody">
         {/* Once there is a result the files step back to one line each. */}
         <div className="csvSlots" data-compact={(sum && !editing) || undefined}>
@@ -580,9 +582,9 @@ export function ReconcileApp({ exit }: { exit: () => void }) {
         </div>
         {!(a && b) && (
           <div className="emptyState">
-            <FileDiff aria-hidden="true" />
+            <Sheet aria-hidden="true" />
             <p>
-              두 파일을 불러오면 키를 기준으로 변경 · 누락 · 추가 · 중복을
+              두 표를 불러오면 키를 기준으로 변경 · 누락 · 추가 · 중복을
               찾습니다.
             </p>
             <small>

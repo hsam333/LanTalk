@@ -50,6 +50,7 @@ import {
   type HubNav,
   type MainNav,
 } from "./popup";
+import { ToolHelp } from "./toolHelp";
 import "./workspace.css";
 import "./phase4.css";
 import "./workhub.css";
@@ -869,6 +870,7 @@ export function WorkHubApp({
         </button>
       </ToolWinBar>
       <OfflineBar offline={offline} />
+      <ToolHelp key={page} tool={page === "today" ? "workhub" : page} />
       {page === "today" && <Today offline={offline} listen={listen} go={go} />}
       {opened.map((id) => {
         const Page = editors[id as keyof typeof editors];

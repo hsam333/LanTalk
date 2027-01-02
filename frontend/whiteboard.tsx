@@ -40,6 +40,7 @@ import { CanvasStage, StrokeControls, type Tool } from "./canvasStage";
 import { OfflineBar, SyncState, ToolWinBar, useSync } from "./popup";
 import { message } from "./hubParts";
 import { SendPicture } from "./sendPicture";
+import { ToolHelp } from "./toolHelp";
 import "./workspace.css";
 import "./phase4.css";
 
@@ -390,6 +391,7 @@ export function WhiteboardApp({
         <SyncState offline={offline} />
       </ToolWinBar>
       <OfflineBar offline={offline} />
+      <ToolHelp tool="whiteboard" />
       <div className="modalBody">
         <div className="chipList" role="tablist" aria-label="저장된 보드" onKeyDown={(e) => walkChoices(e, false)}>
           <button type="button" onClick={fresh} aria-label="새 보드">

@@ -39,7 +39,7 @@ func defaultAppOptions(client *Client, title, dir, runtimeDir string) *options.A
 		opts.Width, opts.Height = 980, 680
 		opts.MinWidth, opts.MinHeight = 620, 520
 	case toolboxPopout:
-		opts.Title = "미니 툴박스 · 랜톡"
+		opts.Title = "도구 · 랜톡"
 		opts.Width, opts.Height = 880, 680
 		opts.MinWidth, opts.MinHeight = 620, 520
 	case whiteboardPopout:
@@ -55,7 +55,7 @@ func defaultAppOptions(client *Client, title, dir, runtimeDir string) *options.A
 		opts.Width, opts.Height = 1200, 780
 		opts.MinWidth, opts.MinHeight = 780, 580
 	case reconcilePopout:
-		opts.Title = "CSV 대사기 · 랜톡"
+		opts.Title = "CSV · 표 비교 · 랜톡"
 		opts.Width, opts.Height = 1180, 760
 		opts.MinWidth, opts.MinHeight = 760, 560
 	case "":

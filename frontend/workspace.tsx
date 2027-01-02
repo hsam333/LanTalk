@@ -106,6 +106,7 @@ import {
   onMainNav,
   openPopup,
   tellHub,
+  tellToolbox,
   type HubNav,
   type MainNav,
   type ToolWindow,
@@ -450,7 +451,7 @@ export function Workspace({
   const [note, say] = useState({ text: "", key: 0 });
   const [filesOpen, showFiles] = useState(false);
   const [reminding, remindAt] = useState<Post>();
-  // 협업 도구: the notice board, the task board and their editors.
+  // 도구: the notice board, the task board and their editors.
   const [tool, setTool] = useState<"" | "notices" | "tasks" | "vault">("");
   const [firstNotice, showNotice] = useState({ id: "", key: 0 });
   const [pollOpen, setPollOpen] = useState(false);
@@ -1726,9 +1727,11 @@ export function Workspace({
                     showNotice({ id: "", key: 0 });
                     setTool(what);
                   }}
-                  openWindow={(win, tab) =>
-                    tab ? openHub({ tab }) : openTool(win)
-                  }
+                  openWindow={(win, tab, tool) => {
+                    if (tab) return openHub({ tab });
+                    if (tool) tellToolbox(tool);
+                    openTool(win);
+                  }}
                 />
               </div>
             </div>

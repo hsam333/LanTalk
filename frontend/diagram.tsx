@@ -74,6 +74,7 @@ import { SendPicture } from "./sendPicture";
 import { usePrefs } from "./settings";
 import { request, type Channel, type Diagram, type DiagramSummary } from "./transport";
 import { Segments, useConfirm } from "./ui";
+import { ToolHelp } from "./toolHelp";
 import "./workspace.css";
 import "./phase4.css";
 // The list on the left is the one of the work hub.
@@ -636,6 +637,7 @@ export function DiagramApp({
         <SyncState offline={offline} />
       </ToolWinBar>
       <OfflineBar offline={offline} />
+      <ToolHelp tool="diagram" />
       <div className="dgSplit" data-rail={rail || undefined}>
         {rail && (
           <aside className="meetRail" aria-label="저장된 다이어그램">
